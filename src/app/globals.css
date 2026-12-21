@@ -409,17 +409,6 @@ h2 {
   transform: translateZ(0);
 }
 
-.collectible-clip::before {
-  content: "";
-  position: absolute;
-  width: 108px;
-  height: 108px;
-  border-radius: 50%;
-  background: radial-gradient(circle, var(--glow), transparent 68%);
-  top: 28%;
-  animation: halo 1.8s ease-in-out infinite;
-}
-
 .collectible small {
   font-size: 11px;
   letter-spacing: 0.08em;
@@ -649,9 +638,7 @@ h2 {
 }
 
 .collectible .collectible-front .collectible-clip {
-  background:
-    radial-gradient(circle at 50% 38%, #ffffff14, transparent 46%),
-    linear-gradient(165deg, #24104a, #120628 72%);
+  background: linear-gradient(165deg, #24104a, #120628 72%);
 }
 
 .collectible .collectible-front .card-art,
@@ -662,11 +649,6 @@ h2 {
 @keyframes glare-sweep {
   0% { transform: translateX(-55%) rotate(8deg); }
   100% { transform: translateX(55%) rotate(8deg); }
-}
-
-@keyframes halo {
-  0%, 100% { opacity: 0.35; }
-  50% { opacity: 1; }
 }
 
 @keyframes dazzle {
