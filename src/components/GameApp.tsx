@@ -5,7 +5,6 @@ import { AvocadoCoin, Guacha } from "./Avocado";
 import { BUILDS, CARDS, CHALLENGE, LINKS, QUIZ, SHOP, SNAPSHOT_DATE } from "@/lib/data";
 
 type Player = {
-  id: string;
   name: string;
   guac: number;
   streak: number;
@@ -22,23 +21,12 @@ type Player = {
 type Tab = "home" | "gioca" | "carte" | "classifica" | "guac";
 type PlayMode = "menu" | "quiz" | "challenge" | "predict";
 
-const KEY = "guacha-league-player";
-
-function playerId() {
-  const existing = localStorage.getItem(KEY);
-  if (existing) return existing;
-  const id = crypto.randomUUID();
-  localStorage.setItem(KEY, id);
-  return id;
-}
-
 async function api(path: string, init?: RequestInit) {
-  const id = playerId();
   const res = await fetch(path, {
     ...init,
+    credentials: "include",
     headers: {
       "content-type": "application/json",
-      "x-guacha-player": id,
       ...(init?.headers ?? {}),
     },
   });
@@ -57,7 +45,7 @@ export function GameApp() {
   const [jump, setJump] = useState(false);
   const [answers, setAnswers] = useState<number[]>([]);
   const [step, setStep] = useState(0);
-  const [board, setBoard] = useState<{ id?: string; name: string; title: string | null; week: number; sample?: boolean }[]>([]);
+  const [board, setBoard] = useState<{ name: string; title: string | null; week: number; sample?: boolean; you?: boolean }[]>([]);
   const [ledger, setLedger] = useState<{ amount: number; reason: string }[]>([]);
 
   const frame = player?.cosmetics.includes("frame-ciano") ? "ciano" : "";
@@ -108,11 +96,11 @@ export function GameApp() {
   useEffect(() => {
     if (tab !== "classifica") return;
     api("/api/leaderboard").then(({ data }) => {
-      const live = (data.live ?? []) as { id?: string; name: string; title: string | null; week: number }[];
+      const live = (data.live ?? []) as { name: string; title: string | null; week: number; you?: boolean }[];
       const sampleRows = (data.sample ?? []) as { name: string; title: string | null; week: number }[];
       const merged = [
         ...live.map((row) => ({ ...row, sample: false })),
-        ...sampleRows.map((row) => ({ ...row, sample: true })),
+        ...sampleRows.map((row) => ({ ...row, sample: true, you: false })),
       ].sort((a, b) => b.week - a.week);
       setBoard(merged);
     });
@@ -348,7 +336,7 @@ export function GameApp() {
               <span>
                 {i + 1}. {row.name}{row.title ? ` · ${row.title}` : ""}
                 {row.sample ? " · esempio" : ""}
-                {!row.sample && row.id === player.id ? " · tu" : ""}
+                {row.you ? " · tu" : ""}
               </span>
               <b>{row.week}</b>
             </div>

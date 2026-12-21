@@ -1,9 +1,9 @@
 import { submitQuiz } from "@/lib/game";
-import { json, playerIdFrom } from "@/lib/http";
+import { json, requirePlayer } from "@/lib/http";
 
 export async function POST(request: Request) {
-  const id = playerIdFrom(request);
-  if (!id) return json({ error: "Giocatore non valido" }, 400);
+  const auth = await requirePlayer(request, true);
+  if (auth.error) return auth.error;
   let answers: number[] = [];
   try {
     const body = (await request.json()) as { answers?: unknown };
@@ -11,7 +11,7 @@ export async function POST(request: Request) {
   } catch {
     return json({ error: "Richiesta non valida" }, 400);
   }
-  const result = await submitQuiz(id, answers);
+  const result = await submitQuiz(auth.player.id, answers);
   if (result.error && result.gained === 0 && result.error !== "Il quiz di oggi è già fatto") {
     return json(result, result.error === "Giocatore non trovato" ? 404 : 400);
   }

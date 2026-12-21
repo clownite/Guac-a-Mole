@@ -22,7 +22,3 @@ export function cleanName(raw: string): string {
   return name.length >= 2 ? name : "Avocado";
 }
 
-export function cleanPlayerId(raw: string | null): string | null {
-  if (!raw) return null;
-  return /^[a-zA-Z0-9_-]{8,80}$/.test(raw) ? raw : null;
-}

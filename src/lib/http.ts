@@ -1,12 +1,16 @@
-import { cleanPlayerId } from "./time";
+import { currentPlayer, refuseCrossSite } from "./session";
 
-export function playerIdFrom(request: Request): string | null {
-  return cleanPlayerId(request.headers.get("x-guacha-player"));
+export function json(data: unknown, status = 200, extra?: HeadersInit) {
+  const headers = new Headers(extra);
+  headers.set("cache-control", "private, no-store");
+  return Response.json(data, { status, headers });
 }
 
-export function json(data: unknown, status = 200) {
-  return Response.json(data, {
-    status,
-    headers: { "cache-control": "no-store" },
-  });
+export async function requirePlayer(request: Request, mutate = false) {
+  if (mutate && refuseCrossSite(request)) {
+    return { error: json({ error: "Richiesta non valida" }, 403) };
+  }
+  const player = await currentPlayer(request);
+  if (!player) return { error: json({ error: "Sessione mancante" }, 401) };
+  return { player };
 }

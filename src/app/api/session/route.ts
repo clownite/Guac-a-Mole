@@ -1,10 +1,10 @@
-import { ensurePlayer } from "@/lib/game";
-import { json, playerIdFrom } from "@/lib/http";
+import { getPlayer } from "@/lib/game";
+import { json } from "@/lib/http";
+import { openSession, refuseCrossSite } from "@/lib/session";
 import { cleanName } from "@/lib/time";
 
 export async function POST(request: Request) {
-  const id = playerIdFrom(request);
-  if (!id) return json({ error: "Giocatore non valido" }, 400);
+  if (refuseCrossSite(request)) return json({ error: "Richiesta non valida" }, 403);
   let name = "Avocado";
   try {
     const body = (await request.json()) as { name?: unknown };
@@ -12,6 +12,9 @@ export async function POST(request: Request) {
   } catch {
     name = "Avocado";
   }
-  const player = await ensurePlayer(id, name);
-  return json({ player });
+  const opened = await openSession(request, name);
+  const player = await getPlayer(opened.playerId);
+  const headers = new Headers();
+  if (opened.setCookie) headers.set("set-cookie", opened.setCookie);
+  return json({ player }, 200, headers);
 }
