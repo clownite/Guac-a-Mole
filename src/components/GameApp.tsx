@@ -62,6 +62,7 @@ export function GameApp() {
   const [watching, setWatching] = useState<Card | null>(null);
   const [reveal, setReveal] = useState<Card | null>(null);
   const lastReport = useRef(0);
+  const watchToken = useRef("");
 
   const frame = player?.cosmetics.includes("frame-ciano") ? "ciano" : "";
 
@@ -346,7 +347,12 @@ export function GameApp() {
                       return;
                     }
                     setWatching(card);
-                    api("/api/watch", { method: "POST", body: JSON.stringify({ cardId: card.id }) }).catch(() => undefined);
+                    watchToken.current = "";
+                    api("/api/watch", { method: "POST", body: JSON.stringify({ cardId: card.id }) })
+                      .then(({ data }) => {
+                        if (typeof data.token === "string") watchToken.current = data.token;
+                      })
+                      .catch(() => undefined);
                   }}
                 />
               );
@@ -360,11 +366,12 @@ export function GameApp() {
         <WatchPlayer
           card={watching}
           onClose={() => setWatching(null)}
-          onProgress={(ended, playing, position) => {
+          onProgress={(ended) => {
             const now = Date.now();
             if (!ended && now - lastReport.current < 4000) return;
             lastReport.current = now;
-            api("/api/watch", { method: "POST", body: JSON.stringify({ cardId: watching.id, heartbeat: true, playing, position }) }).then(async ({ data }) => {
+            if (!watchToken.current) return;
+            api("/api/watch", { method: "POST", body: JSON.stringify({ cardId: watching.id, heartbeat: true, token: watchToken.current }) }).then(async ({ data }) => {
               if (!data.complete) return;
               const unlocked = await api("/api/unlock", { method: "POST", body: JSON.stringify({ cardId: watching.id }) });
               if (unlocked.data.player) setPlayer(unlocked.data.player);

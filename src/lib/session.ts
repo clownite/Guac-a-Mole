@@ -347,12 +347,11 @@ export async function openSession(request: Request, name: string): Promise<OpenS
       if (chosen.length >= 2) await sql("update players set name = $2 where id = $1", [existing.id, clean]);
       return { playerId: existing.id, setCookie: await rememberSession(request, existing.id) };
     }
-    if (chosen.length < 2) return { needsName: true };
     if (!(await allowNewPlayer(request))) return { error: "Troppi accessi nuovi. Riprova tra poco.", status: 429 };
     const id = randomUUID();
     await sql(
       "insert into players (id, name, guac, week_key, week_earned, identity_sub) values ($1, $2, 40, $3, 40, $4)",
-      [id, clean, romeWeek(), key],
+      [id, chosen.length >= 2 ? clean : publicGameName(), romeWeek(), key],
     );
     await sql("insert into ledger (player_id, amount, reason) values ($1, $2, $3)", [id, 40, "Benvenuto nella League"]);
     return { playerId: id, setCookie: await rememberSession(request, id) };
@@ -367,14 +366,5 @@ export async function openSession(request: Request, name: string): Promise<OpenS
     }
   }
 
-  if (chosen.length < 2) return { needsName: true };
-  if (!(await allowNewPlayer(request))) return { error: "Troppi accessi nuovi. Riprova tra poco.", status: 429 };
-  const id = randomUUID();
-  const fresh = randomBytes(32).toString("base64url");
-  await sql(
-    "insert into players (id, name, guac, week_key, week_earned, session_hash) values ($1, $2, 40, $3, 40, $4)",
-    [id, clean, romeWeek(), hashToken(fresh)],
-  );
-  await sql("insert into ledger (player_id, amount, reason) values ($1, $2, $3)", [id, 40, "Benvenuto nella League"]);
-  return { playerId: id, setCookie: cookieHeader(fresh, request) };
+  return { needsName: true };
 }
