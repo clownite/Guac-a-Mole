@@ -5,7 +5,11 @@ import type { Card } from "@/lib/data";
 
 type YoutubePlayer = {
   destroy: () => void;
+  getPlayerState?: () => number;
+  getCurrentTime?: () => number;
 };
+
+export type PlaybackSample = { playing: boolean; position: number };
 
 type WatchQuestion = {
   prompt: string;
@@ -51,6 +55,7 @@ export function WatchPlayer({
   onAnswer,
   onPick,
   onClose,
+  onPlayback,
 }: {
   card: Card;
   percent: number;
@@ -59,9 +64,13 @@ export function WatchPlayer({
   onAnswer: (answers: number[]) => void;
   onPick: () => void;
   onClose: () => void;
+  onPlayback: (sample: PlaybackSample) => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
+  const playerRef = useRef<YoutubePlayer | null>(null);
+  const playbackRef = useRef(onPlayback);
   const [picked, setPicked] = useState<number[]>([]);
+  playbackRef.current = onPlayback;
 
   useEffect(() => {
     let player: YoutubePlayer | null = null;
@@ -72,12 +81,34 @@ export function WatchPlayer({
         videoId: card.youtubeId,
         playerVars: { rel: 0, modestbranding: 1, playsinline: 1 },
       });
+      playerRef.current = player;
     });
     return () => {
       cancelled = true;
+      playerRef.current = null;
       player?.destroy();
     };
   }, [card]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      const player = playerRef.current;
+      if (!player?.getPlayerState || !player.getCurrentTime) {
+        playbackRef.current({ playing: false, position: 0 });
+        return;
+      }
+      try {
+        const position = player.getCurrentTime();
+        playbackRef.current({
+          playing: player.getPlayerState() === 1 && Number.isFinite(position),
+          position: Number.isFinite(position) ? position : 0,
+        });
+      } catch {
+        playbackRef.current({ playing: false, position: 0 });
+      }
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [card.id]);
 
   useEffect(() => {
     setPicked([]);
@@ -93,7 +124,7 @@ export function WatchPlayer({
         <p className="muted">
           {questions
             ? "Il server ha contato il tempo del video. Rispondi alle domande sul video per prendere la carta."
-            : "Tieni aperto il video fino alla fine. Il tempo lo conta il server, poi rispondi alle domande sul video."}
+            : "Fai partire il video e tienilo in riproduzione. Il server conta solo quel tempo, poi rispondi alle domande sul video."}
         </p>
         <div className="watch-frame"><div ref={host} /></div>
         <p className="note">Visto {shown}%</p>

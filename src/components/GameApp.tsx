@@ -64,6 +64,7 @@ export function GameApp() {
   const [reveal, setReveal] = useState<Card | null>(null);
   const [telegramOpen, setTelegramOpen] = useState(false);
   const watchToken = useRef("");
+  const playback = useRef({ playing: false, position: 0 });
   const [watchPercent, setWatchPercent] = useState(0);
   const [watchQuestions, setWatchQuestions] = useState<{ prompt: string; options: string[] }[] | null>(null);
   const [watchError, setWatchError] = useState("");
@@ -153,7 +154,8 @@ export function GameApp() {
     const pull = () => {
       const token = watchToken.current;
       if (!token) return;
-      api("/api/watch", { method: "POST", body: JSON.stringify({ cardId: watching.id, sync: true, token }) }).then(async ({ data }) => {
+      const { playing, position } = playback.current;
+      api("/api/watch", { method: "POST", body: JSON.stringify({ cardId: watching.id, sync: true, token, playing, position }) }).then(async ({ data }) => {
         if (cancelled) return;
         if (typeof data.watchedSeconds === "number" && typeof data.needed === "number" && data.needed > 0) {
           setWatchPercent((data.watchedSeconds / data.needed) * 100);
@@ -163,6 +165,7 @@ export function GameApp() {
         }
       }).catch(() => undefined);
     };
+    pull();
     const timer = window.setInterval(pull, 4000);
     return () => {
       cancelled = true;
@@ -404,6 +407,7 @@ export function GameApp() {
                     setWatchQuestions(null);
                     setWatchError("");
                     watchToken.current = "";
+                    playback.current = { playing: false, position: 0 };
                     api("/api/watch", { method: "POST", body: JSON.stringify({ cardId: card.id }) })
                       .then(({ data }) => {
                         if (typeof data.token === "string") watchToken.current = data.token;
@@ -430,6 +434,9 @@ export function GameApp() {
           questions={watchQuestions}
           error={watchError}
           onPick={() => setWatchError("")}
+          onPlayback={(sample) => {
+            playback.current = sample;
+          }}
           onAnswer={(answers) => {
             setWatchError("");
             api("/api/unlock", { method: "POST", body: JSON.stringify({ cardId: watching.id, answers }) })

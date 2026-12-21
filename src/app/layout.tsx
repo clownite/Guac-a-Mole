@@ -21,6 +21,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <meta property="og:image:width" content="1200" />
         <meta property="og:image:height" content="630" />
         <meta name="twitter:card" content="summary_large_image" />
+        <link rel="preload" as="image" href="/logo.png" fetchPriority="high" />
       </head>
       <body className={`${display.variable} ${body.variable}`}>{children}</body>
     </html>

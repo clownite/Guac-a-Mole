@@ -1,5 +1,5 @@
 export function AvocadoLogo({ className = "logo-img", alt = "" }: { className?: string; alt?: string }) {
-  return <img className={className} src="/logo.png" alt={alt} width={448} height={607} />;
+  return <img className={className} src="/logo.png" alt={alt} width={448} height={607} fetchPriority="high" loading="eager" decoding="sync" />;
 }
 
 export function AvocadoCoin({ className = "coin" }: { className?: string }) {

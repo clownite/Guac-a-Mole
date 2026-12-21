@@ -309,8 +309,7 @@ export async function startWatch(
   if (!(await youtubeVideoIsPublic(card.youtubeId))) return { error: "Il video non è disponibile su YouTube" };
   await sql(
     `update card_watches
-     set watched_seconds = session_base_seconds + greatest(0, floor(extract(epoch from (now() - session_started_at)))::int),
-         session_running = false,
+     set session_running = false,
          watch_token = null,
          updated_at = now()
      where player_id = $1 and session_running = true`,
@@ -353,6 +352,8 @@ export async function syncWatch(
   id: string,
   cardId: string,
   token: string,
+  playing: boolean,
+  position: number,
 ): Promise<{
   player: PublicPlayer;
   complete: boolean;
@@ -372,7 +373,33 @@ export async function syncWatch(
 
   const credited = await sql<{ watched_seconds: number }>(
     `update card_watches
-     set watched_seconds = least($4, session_base_seconds + greatest(0, floor(extract(epoch from (now() - session_started_at)))::int)),
+     set watched_seconds = least($4, watched_seconds + case
+           when $5::boolean
+             and last_position is not null
+             and $6::float8 > last_position + 0.4
+           then least(
+             floor($6::float8 - last_position)::int,
+             greatest(0, floor(extract(epoch from (now() - session_started_at)))::int),
+             8
+           )
+           else 0
+         end),
+         session_base_seconds = least($4, watched_seconds + case
+           when $5::boolean
+             and last_position is not null
+             and $6::float8 > last_position + 0.4
+           then least(
+             floor($6::float8 - last_position)::int,
+             greatest(0, floor(extract(epoch from (now() - session_started_at)))::int),
+             8
+           )
+           else 0
+         end),
+         session_started_at = now(),
+         last_position = case
+           when $6::float8 >= 0 and $6::float8 <= $4::float8 + 30 then $6::float8
+           else last_position
+         end,
          updated_at = now()
      where player_id = $1 and card_id = $2 and watch_token = $3 and session_running = true
        and exists (
@@ -380,7 +407,7 @@ export async function syncWatch(
          where id = $1 and active_watch_card = $2 and active_watch_token = $3
        )
      returning watched_seconds`,
-    [id, cardId, token, card.seconds],
+    [id, cardId, token, card.seconds, playing, Number.isFinite(position) ? position : -1],
   );
   if (!credited[0]) {
     return { player: toPublic(row), complete: false, watchedSeconds: 0, needed, error: "Visione non valida" };
@@ -408,13 +435,12 @@ export async function stopWatch(id: string, cardId: string, token: string): Prom
   if (!(await readWatch(id, cardId, token))) return { watchedSeconds: 0, error: "Visione non valida" };
   const saved = await sql<{ watched_seconds: number }>(
     `update card_watches
-     set watched_seconds = least($4, session_base_seconds + greatest(0, floor(extract(epoch from (now() - session_started_at)))::int)),
-         session_running = false,
+     set session_running = false,
          watch_token = null,
          updated_at = now()
      where player_id = $1 and card_id = $2 and watch_token = $3
      returning watched_seconds`,
-    [id, cardId, token, card.seconds],
+    [id, cardId, token],
   );
   await sql(
     `update players
