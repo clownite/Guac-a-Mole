@@ -43,7 +43,6 @@ async function api(path: string, init?: RequestInit) {
 
 export function GameApp() {
   const [ready, setReady] = useState(false);
-  const [name, setName] = useState("");
   const [player, setPlayer] = useState<Player | null>(null);
   const [tab, setTab] = useState<Tab>("home");
   const [play, setPlay] = useState<PlayMode>("menu");
@@ -95,18 +94,10 @@ export function GameApp() {
       const tg = (window as unknown as { Telegram?: { WebApp?: { ready: () => void; expand: () => void; initData?: string } } }).Telegram?.WebApp;
       tg?.ready();
       tg?.expand();
-      const saved = localStorage.getItem("guacha-league-name") || "";
       const telegramResult = new URLSearchParams(window.location.search).get("telegram");
-      if (telegramResult === "errore") setError("Collegamento Telegram non riuscito. Riprova.");
+      if (telegramResult === "errore") setError("Accesso Telegram non riuscito. Riprova.");
       if (telegramResult) window.history.replaceState({}, "", "/");
-      if (tg?.initData) {
-        boot("").finally(() => setReady(true));
-      } else if (telegramResult === "ok" || saved) {
-        setName(saved);
-        boot(saved).finally(() => setReady(true));
-      } else {
-        setReady(true);
-      }
+      boot("").finally(() => setReady(true));
     };
     if ((window as unknown as { Telegram?: unknown }).Telegram) {
       start();
@@ -154,23 +145,10 @@ export function GameApp() {
   if (!player) {
     return (
       <main className="name-gate">
-        <form
-          className="panel"
-          onSubmit={(e) => {
-            e.preventDefault();
-            boot(name || "Avocado");
-          }}
-        >
+        <section className="panel">
           <AvocadoLogo className="logo-img gate-logo" alt="Logo avocado di Guach a Mole" />
           <h2>Guacha League</h2>
-          <p className="muted">Scegli il nome con cui comparirai tra gli Avocadi. I progressi restano salvati sul server. Da Telegram ritrovi lo stesso account ogni volta che riapri l&apos;app.</p>
-          <input type="text" value={name} onChange={(e) => setName(e.target.value)} maxLength={24} placeholder="Il tuo nome" />
-          {error ? <p className="err">{error}</p> : null}
-          <button className="btn" type="submit">Entra nella League</button>
-        </form>
-        <section className="panel">
-          <h2>Ho già un account</h2>
-          <p className="muted">Se hai già giocato da Telegram, collega il tuo profilo. Ritrovi Guac e carte anche dal PC o da un altro telefono.</p>
+          <p className="muted">Accedi con Telegram. L&apos;app carica il profilo collegato, anche dal PC.</p>
           {error ? <p className="err">{error}</p> : null}
           <TelegramLogin />
         </section>

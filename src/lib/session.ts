@@ -277,12 +277,11 @@ export async function openSession(request: Request, name: string): Promise<OpenS
         if (linked) return { playerId: linked.id, setCookie: await rememberSession(request, linked.id) };
       }
     }
-    if (chosen.length < 2) return { needsName: true };
     if (!(await allowNewPlayer(request))) return { error: "Troppi accessi nuovi. Riprova tra poco.", status: 429 };
     const id = randomUUID();
     await sql(
       "insert into players (id, name, guac, week_key, week_earned, telegram_id) values ($1, $2, 40, $3, 40, $4)",
-      [id, clean, romeWeek(), telegram.id],
+      [id, cleanName(chosen.length >= 2 ? chosen : telegram.name ?? ""), romeWeek(), telegram.id],
     );
     await sql("insert into ledger (player_id, amount, reason) values ($1, $2, $3)", [id, 40, "Benvenuto nella League"]);
     return { playerId: id, setCookie: await issueCookie(id, request) };

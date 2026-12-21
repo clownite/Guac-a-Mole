@@ -28,9 +28,11 @@ export function telegramUserFrom(request: Request): TelegramUser | null {
   if (!authDate || Date.now() / 1000 - authDate > 86400) return null;
 
   try {
-    const user = JSON.parse(params.get("user") ?? "") as { id?: unknown };
+    const user = JSON.parse(params.get("user") ?? "") as { id?: unknown; first_name?: unknown; last_name?: unknown; username?: unknown };
     if (typeof user.id !== "number" && typeof user.id !== "string") return null;
-    return { id: String(user.id) };
+    const parts = [user.first_name, user.last_name].filter((part) => typeof part === "string") as string[];
+    const name = parts.join(" ").trim() || (typeof user.username === "string" ? user.username : "");
+    return { id: String(user.id), name: name || undefined };
   } catch {
     return null;
   }
