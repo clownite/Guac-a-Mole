@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
-import { Archivo_Black, Inter } from "next/font/google";
+import { Fredoka, Titan_One } from "next/font/google";
 import "./globals.css";
 
-const archivo = Archivo_Black({ weight: "400", subsets: ["latin"], variable: "--font-archivo" });
-const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
+const display = Titan_One({ weight: "400", subsets: ["latin"], variable: "--font-display" });
+const body = Fredoka({ subsets: ["latin"], variable: "--font-body" });
 
 export const metadata: Metadata = {
   title: "Guacha League",
@@ -22,7 +22,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <meta property="og:image:height" content="630" />
         <meta name="twitter:card" content="summary_large_image" />
       </head>
-      <body className={`${archivo.variable} ${inter.variable}`}>{children}</body>
+      <body className={`${display.variable} ${body.variable}`}>{children}</body>
     </html>
   );
 }
