@@ -359,11 +359,11 @@ export function GameApp() {
         <WatchPlayer
           card={watching}
           onClose={() => setWatching(null)}
-          onProgress={(ended) => {
+          onProgress={(ended, playing, position) => {
             const now = Date.now();
             if (!ended && now - lastReport.current < 4000) return;
             lastReport.current = now;
-            api("/api/watch", { method: "POST", body: JSON.stringify({ cardId: watching.id, heartbeat: true }) }).then(async ({ data }) => {
+            api("/api/watch", { method: "POST", body: JSON.stringify({ cardId: watching.id, heartbeat: true, playing, position }) }).then(async ({ data }) => {
               if (!data.complete) return;
               const unlocked = await api("/api/unlock", { method: "POST", body: JSON.stringify({ cardId: watching.id }) });
               if (unlocked.data.player) setPlayer(unlocked.data.player);
@@ -504,7 +504,6 @@ function TelegramLogin() {
       const authUrl = new URL("/api/telegram-callback", window.location.origin);
       authUrl.searchParams.set("state", data.state);
       script.setAttribute("data-auth-url", authUrl.toString());
-      script.setAttribute("data-request-access", "write");
       box.current.replaceChildren(script);
     }).catch(() => {
       if (!cancelled) setNote("Non riesco ad aprire il collegamento Telegram.");

@@ -220,20 +220,28 @@ export async function startWatch(id: string, cardId: string): Promise<{ error?: 
   await sql(
     `insert into card_watches (player_id, card_id)
      values ($1, $2)
-     on conflict (player_id, card_id) do update set updated_at = now()`,
+     on conflict (player_id, card_id) do update set updated_at = now(), last_position = null`,
     [id, cardId],
   );
   return {};
 }
 
-export async function reportWatch(id: string, cardId: string): Promise<{ player: PublicPlayer; complete: boolean; error?: string }> {
+export async function reportWatch(
+  id: string,
+  cardId: string,
+  playing: boolean,
+  position: number,
+): Promise<{ player: PublicPlayer; complete: boolean; error?: string }> {
   const row = await readPlayer(id);
   if (!row) return { player: null as unknown as PublicPlayer, complete: false, error: "Giocatore non trovato" };
   const card = CARDS.find((item) => item.id === cardId);
   if (!card) return { player: toPublic(row), complete: false, error: "Carta sconosciuta" };
+  if (!Number.isFinite(position) || position < 0 || position > card.seconds + 5) {
+    return { player: toPublic(row), complete: false, error: "Visione non valida" };
+  }
 
-  const watches = await sql<{ watched_seconds: number; elapsed: string }>(
-    `select watched_seconds, extract(epoch from (now() - updated_at))::text as elapsed
+  const watches = await sql<{ watched_seconds: number; last_position: number | null; elapsed: string }>(
+    `select watched_seconds, last_position, extract(epoch from (now() - updated_at))::text as elapsed
      from card_watches where player_id = $1 and card_id = $2`,
     [id, cardId],
   );
@@ -241,14 +249,21 @@ export async function reportWatch(id: string, cardId: string): Promise<{ player:
   if (!watch) return { player: toPublic(row), complete: false, error: "Apri il video prima di continuare" };
 
   const elapsed = Number(watch.elapsed);
-  const credit = Number.isFinite(elapsed) && elapsed > 0 && elapsed <= 20 ? Math.min(elapsed, 15) : 0;
+  const previous = watch.last_position;
+  const advanced = previous == null ? 0 : position - previous;
+  const steady = previous != null && advanced > 0.4 && advanced <= elapsed * 1.35 + 2;
+  const credit =
+    playing && steady && Number.isFinite(elapsed) && elapsed > 0 && elapsed <= 20
+      ? Math.min(elapsed, advanced, 15)
+      : 0;
   const watchedSeconds = Math.min(card.seconds, watch.watched_seconds + Math.floor(credit));
   await sql(
-    "update card_watches set watched_seconds = $3, updated_at = now() where player_id = $1 and card_id = $2",
-    [id, cardId, watchedSeconds],
+    "update card_watches set watched_seconds = $3, last_position = $4, updated_at = now() where player_id = $1 and card_id = $2",
+    [id, cardId, watchedSeconds, position],
   );
 
-  const complete = watchedSeconds >= Math.floor(card.seconds * 0.92);
+  const needed = Math.floor(card.seconds * 0.92);
+  const complete = watchedSeconds >= needed && position >= needed;
   if (complete) {
     await sql(
       `update players
