@@ -1,6 +1,6 @@
 import { getPlayer } from "@/lib/game";
 import { json } from "@/lib/http";
-import { ensureRecoveryCode, openSession, refuseCrossSite } from "@/lib/session";
+import { openSession, refuseCrossSite } from "@/lib/session";
 
 export async function POST(request: Request) {
   if (refuseCrossSite(request)) return json({ error: "Richiesta non valida" }, 403);
@@ -15,8 +15,7 @@ export async function POST(request: Request) {
   if ("needsName" in opened) return json({ needsName: true });
   if ("error" in opened) return json({ error: opened.error }, opened.status);
   const player = await getPlayer(opened.playerId);
-  const recoveryCode = await ensureRecoveryCode(opened.playerId);
   const headers = new Headers();
   if (opened.setCookie) headers.set("set-cookie", opened.setCookie);
-  return json({ player, recoveryCode }, 200, headers);
+  return json({ player }, 200, headers);
 }

@@ -16,7 +16,7 @@ Si gioca, si guadagnano **Guac** (la valuta avocado) e si sbloccano le carte dei
 
 I Guac sono punti di gioco. Non sono un token e non si convertono in denaro.
 
-I progressi restano nel database dell'app. Da Telegram l'account torna all'apertura. Fuori da Telegram si rientra con il codice di recupero, e la sessione del browser si rinnova a ogni visita.
+I progressi restano nel database dell'app. Da Telegram l'account torna all'apertura. Dal PC o da un altro telefono si collega lo stesso profilo Telegram. Perché il pulsante funzioni, in BotFather va impostato il dominio `guacha-league.apps.grok.bot` con `/setdomain`.
 
 I dati PortWatch sono uno snapshot del 21 dicembre 2026, con link alla classifica pubblica e senza link di download.
 

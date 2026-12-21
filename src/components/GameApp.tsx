@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AvocadoCoin, AvocadoLogo, Guacha } from "./Avocado";
 import { BUILDS, CARDS, CHALLENGE, LINKS, QUIZ, SHOP, SNAPSHOT_DATE } from "@/lib/data";
 
@@ -16,6 +16,7 @@ type Player = {
   cosmetics: string[];
   title: string | null;
   weekEarned: number;
+  telegramLinked: boolean;
 };
 
 type Tab = "home" | "gioca" | "carte" | "classifica" | "guac";
@@ -53,8 +54,6 @@ export function GameApp() {
   const [step, setStep] = useState(0);
   const [board, setBoard] = useState<{ name: string; title: string | null; week: number; sample?: boolean; you?: boolean }[]>([]);
   const [ledger, setLedger] = useState<{ amount: number; reason: string }[]>([]);
-  const [recoveryCode, setRecoveryCode] = useState("");
-  const [recoverInput, setRecoverInput] = useState("");
   const [saved, setSaved] = useState(false);
 
   const frame = player?.cosmetics.includes("frame-ciano") ? "ciano" : "";
@@ -73,22 +72,6 @@ export function GameApp() {
     }
     if (!data.player) {
       setError(data.error || "Non riesco ad entrare nella League");
-      return;
-    }
-    setPlayer(data.player);
-    localStorage.setItem("guacha-league-name", data.player.name);
-    if (data.recoveryCode) setRecoveryCode(data.recoveryCode);
-    const state = await api("/api/state");
-    if (state.data.player) setPlayer(state.data.player);
-    if (state.data.ledger) setLedger(state.data.ledger);
-    setSaved(Boolean(state.data.player));
-  }
-
-  async function recover() {
-    setError("");
-    const { data } = await api("/api/recover", { method: "POST", body: JSON.stringify({ code: recoverInput }) });
-    if (!data.player) {
-      setError(data.error || "Codice non valido");
       return;
     }
     setPlayer(data.player);
@@ -113,9 +96,12 @@ export function GameApp() {
       tg?.ready();
       tg?.expand();
       const saved = localStorage.getItem("guacha-league-name") || "";
+      const telegramResult = new URLSearchParams(window.location.search).get("telegram");
+      if (telegramResult === "errore") setError("Collegamento Telegram non riuscito. Riprova.");
+      if (telegramResult) window.history.replaceState({}, "", "/");
       if (tg?.initData) {
         boot("").finally(() => setReady(true));
-      } else if (saved) {
+      } else if (telegramResult === "ok" || saved) {
         setName(saved);
         boot(saved).finally(() => setReady(true));
       } else {
@@ -182,18 +168,12 @@ export function GameApp() {
           {error ? <p className="err">{error}</p> : null}
           <button className="btn" type="submit">Entra nella League</button>
         </form>
-        <form
-          className="panel"
-          onSubmit={(e) => {
-            e.preventDefault();
-            recover();
-          }}
-        >
+        <section className="panel">
           <h2>Ho già un account</h2>
-          <p className="muted">Inserisci il codice di recupero per ritrovare Guac e carte su questo telefono.</p>
-          <input type="text" value={recoverInput} onChange={(e) => setRecoverInput(e.target.value)} maxLength={24} placeholder="Codice di recupero" autoCapitalize="characters" autoCorrect="off" spellCheck={false} />
-          <button className="btn ghost" type="submit">Recupera account</button>
-        </form>
+          <p className="muted">Se hai già giocato da Telegram, collega il tuo profilo. Ritrovi Guac e carte anche dal PC o da un altro telefono.</p>
+          {error ? <p className="err">{error}</p> : null}
+          <TelegramLogin />
+        </section>
       </main>
     );
   }
@@ -212,15 +192,6 @@ export function GameApp() {
 
   return (
     <main className="app">
-      {recoveryCode ? (
-        <section className="panel">
-          <h2>Codice di recupero</h2>
-          <p className="muted">Salvalo. I Guac restano sul server, e questo codice li riporta su un altro telefono o browser.</p>
-          <p className="big-code">{recoveryCode}</p>
-          <button className="btn ghost" type="button" onClick={() => setRecoveryCode("")}>L&apos;ho salvato</button>
-        </section>
-      ) : null}
-
       <header className="top">
         <div className="brand"><AvocadoLogo className="logo-img coin" alt="" /> Guacha League</div>
         <button className="guac-pill" type="button" onClick={() => setTab("guac")}>
@@ -458,20 +429,15 @@ export function GameApp() {
             ))}
           </section>
           <section className="panel">
-            <h2>Codice di recupero</h2>
-            <p className="muted">L&apos;account resta salvato. Da Telegram lo ritrovi riaprendo l&apos;app. Su un altro telefono o browser usa questo codice. Crearne uno nuovo annulla il precedente.</p>
-            {recoveryCode ? <p className="big-code">{recoveryCode}</p> : null}
-            <button
-              className="btn ghost"
-              type="button"
-              onClick={async () => {
-                const { data } = await api("/api/recovery", { method: "POST", body: "{}" });
-                if (data.recoveryCode) setRecoveryCode(data.recoveryCode);
-                else setError(data.error || "Non riesco a creare il codice");
-              }}
-            >
-              Crea un nuovo codice
-            </button>
+            <h2>Telegram</h2>
+            {player.telegramLinked ? (
+              <p className="muted">Telegram è collegato. Da Telegram, dal PC o da un altro telefono ritrovi questo stesso profilo.</p>
+            ) : (
+              <>
+                <p className="muted">Collega Telegram per ritrovare questo profilo dal PC o da un altro telefono.</p>
+                <TelegramLogin />
+              </>
+            )}
           </section>
           <section className="panel">
             <h2>Movimenti</h2>
@@ -501,5 +467,43 @@ export function GameApp() {
         ))}
       </nav>
     </main>
+  );
+}
+
+function TelegramLogin() {
+  const box = useRef<HTMLDivElement>(null);
+  const [note, setNote] = useState("Carico il collegamento Telegram…");
+
+  useEffect(() => {
+    let cancelled = false;
+    api("/api/telegram-bot").then(({ data }) => {
+      if (cancelled || !box.current) return;
+      if (!data.username) {
+        setNote(data.error || "Il collegamento Telegram è disponibile sull'app pubblicata.");
+        return;
+      }
+      setNote("");
+      const script = document.createElement("script");
+      script.src = "https://telegram.org/js/telegram-widget.js?22";
+      script.async = true;
+      script.setAttribute("data-telegram-login", data.username);
+      script.setAttribute("data-size", "large");
+      script.setAttribute("data-radius", "12");
+      script.setAttribute("data-auth-url", `${window.location.origin}/api/telegram-callback`);
+      script.setAttribute("data-request-access", "write");
+      box.current.replaceChildren(script);
+    }).catch(() => {
+      if (!cancelled) setNote("Non riesco ad aprire il collegamento Telegram.");
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  return (
+    <div>
+      <div className="telegram-login" ref={box} />
+      {note ? <p className="muted">{note}</p> : null}
+    </div>
   );
 }

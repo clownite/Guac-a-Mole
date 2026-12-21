@@ -231,6 +231,30 @@ export type OpenSessionResult =
   | { needsName: true }
   | { error: string; status: number };
 
+export async function openTelegramLogin(request: Request, telegram: { id: string; name?: string }): Promise<OpenSessionResult> {
+  const existing = await findByTelegram(telegram.id);
+  if (existing) return { playerId: existing.id, setCookie: await rememberSession(request, existing.id) };
+
+  const token = readCookie(request);
+  if (token) {
+    const cookiePlayer = await findBySession(token);
+    if (cookiePlayer) {
+      await sql("update players set telegram_id = $2 where id = $1 and telegram_id is null", [cookiePlayer.id, telegram.id]);
+      const linked = await findByTelegram(telegram.id);
+      if (linked) return { playerId: linked.id, setCookie: await rememberSession(request, linked.id) };
+    }
+  }
+
+  if (!(await allowNewPlayer(request))) return { error: "Troppi accessi nuovi. Riprova tra poco.", status: 429 };
+  const id = randomUUID();
+  await sql(
+    "insert into players (id, name, guac, week_key, week_earned, telegram_id) values ($1, $2, 40, $3, 40, $4)",
+    [id, cleanName(telegram.name ?? ""), romeWeek(), telegram.id],
+  );
+  await sql("insert into ledger (player_id, amount, reason) values ($1, $2, $3)", [id, 40, "Benvenuto nella League"]);
+  return { playerId: id, setCookie: await issueCookie(id, request) };
+}
+
 export async function openSession(request: Request, name: string): Promise<OpenSessionResult> {
   const initData = request.headers.get("x-telegram-init-data")?.trim() ?? "";
   if (initData && !(process.env.BOT_TOKEN?.trim())) {

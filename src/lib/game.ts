@@ -19,6 +19,7 @@ export type PlayerRow = {
   title: string | null;
   week_key: string | null;
   week_earned: number;
+  telegram_id: string | null;
 };
 
 export type PublicPlayer = {
@@ -35,6 +36,7 @@ export type PublicPlayer = {
   weekEarned: number;
   today: string;
   week: string;
+  telegramLinked: boolean;
 };
 
 function asCards(value: unknown): string[] {
@@ -73,6 +75,7 @@ function toPublic(row: PlayerRow): PublicPlayer {
     weekEarned: row.week_key === week ? row.week_earned : 0,
     today,
     week,
+    telegramLinked: Boolean(row.telegram_id),
   };
 }
 
@@ -82,7 +85,8 @@ async function readPlayer(id: string): Promise<PlayerRow | null> {
             last_checkin::text as last_checkin,
             quiz_day::text as quiz_day,
             challenge_day::text as challenge_day,
-            predict_week, predict_build, predict_settled_week, cards, cosmetics, title, week_key, week_earned
+            predict_week, predict_build, predict_settled_week, cards, cosmetics, title, week_key, week_earned,
+            telegram_id
      from players where id = $1`,
     [id],
   );

@@ -297,7 +297,14 @@ h2 {
   padding: 24px;
 }
 
-.name-gate form { width: min(420px, 100%); }
+.name-gate form, .name-gate .panel { width: min(420px, 100%); }
+
+.telegram-login {
+  display: flex;
+  justify-content: center;
+}
+
+.telegram-login:empty { display: none; }
 
 .big-code {
   font: 400 22px/1.2 var(--tit);

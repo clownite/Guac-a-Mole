@@ -1,6 +1,8 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 
-export type TelegramUser = { id: string };
+export type TelegramUser = { id: string; name?: string };
+
+const LOGIN_FIELDS = ["auth_date", "first_name", "id", "last_name", "photo_url", "username"] as const;
 
 export function telegramUserFrom(request: Request): TelegramUser | null {
   const token = process.env.BOT_TOKEN?.trim() ?? "";
@@ -32,4 +34,46 @@ export function telegramUserFrom(request: Request): TelegramUser | null {
   } catch {
     return null;
   }
+}
+
+export function telegramLoginFrom(fields: Record<string, string>): TelegramUser | null {
+  const token = process.env.BOT_TOKEN?.trim() ?? "";
+  const hash = fields.hash ?? "";
+  if (!token || !/^[0-9a-f]{64}$/i.test(hash)) return null;
+
+  const data: Record<string, string> = {};
+  for (const key of Object.keys(fields)) {
+    if (key === "hash") continue;
+    if (!LOGIN_FIELDS.includes(key as (typeof LOGIN_FIELDS)[number])) return null;
+    if (fields[key]) data[key] = fields[key];
+  }
+  if (!/^\d{1,20}$/.test(data.id ?? "") || !/^\d{1,12}$/.test(data.auth_date ?? "")) return null;
+
+  const dataCheck = Object.keys(data)
+    .sort()
+    .map((key) => `${key}=${data[key]}`)
+    .join("\n");
+  const secret = createHash("sha256").update(token).digest();
+  const computed = createHmac("sha256", secret).update(dataCheck).digest("hex");
+  const left = Buffer.from(computed, "hex");
+  const right = Buffer.from(hash, "hex");
+  if (left.length !== right.length || !timingSafeEqual(left, right)) return null;
+  if (Date.now() / 1000 - Number(data.auth_date) > 86400) return null;
+
+  const name = [data.first_name, data.last_name].filter(Boolean).join(" ").trim();
+  return { id: data.id, name: name || data.username || "Avocado" };
+}
+
+export async function telegramBotUsername(): Promise<string | null> {
+  const token = process.env.BOT_TOKEN?.trim() ?? "";
+  if (!token) return null;
+  const cache = globalThis as unknown as { telegramBotUsername?: string };
+  if (cache.telegramBotUsername) return cache.telegramBotUsername;
+  const response = await fetch(`https://api.telegram.org/bot${token}/getMe`, { cache: "no-store" });
+  if (!response.ok) return null;
+  const body = (await response.json()) as { ok?: boolean; result?: { username?: unknown } };
+  const username = typeof body.result?.username === "string" ? body.result.username : "";
+  if (!body.ok || !/^[A-Za-z0-9_]{5,32}$/.test(username)) return null;
+  cache.telegramBotUsername = username;
+  return username;
 }
