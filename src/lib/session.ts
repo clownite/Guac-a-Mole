@@ -7,7 +7,8 @@ import { cleanName, romeWeek } from "./time";
 
 const COOKIE = "guacha_session";
 const TELEGRAM_STATE_COOKIE = "guacha_tg_state";
-const COOKIE_MAX_AGE = 60 * 60 * 24 * 400;
+const SESSION_DAYS = 30;
+const COOKIE_MAX_AGE = 60 * 60 * 24 * SESSION_DAYS;
 const TELEGRAM_STATE_MAX_AGE = 60 * 10;
 const RECOVERY_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 const scryptAsync = promisify(scrypt);
@@ -94,7 +95,8 @@ async function findByIdentity(key: string) {
 
 async function findBySession(token: string) {
   const rows = await sql<{ id: string; telegram_disconnected: boolean }>(
-    "select id, telegram_disconnected from players where session_hash = $1",
+    `select id, telegram_disconnected from players
+     where session_hash = $1 and session_expires_at > now()`,
     [hashToken(token)],
   );
   return rows[0] ?? null;
@@ -152,7 +154,12 @@ export async function currentPlayer(request: Request): Promise<SessionPlayer | n
 
 async function issueCookie(playerId: string, request: Request) {
   const fresh = randomBytes(32).toString("base64url");
-  await sql("update players set session_hash = $2 where id = $1", [playerId, hashToken(fresh)]);
+  await sql(
+    `update players
+     set session_hash = $2, session_expires_at = now() + ($3 * interval '1 day')
+     where id = $1`,
+    [playerId, hashToken(fresh), SESSION_DAYS],
+  );
   return cookieHeader(fresh, request);
 }
 
@@ -160,7 +167,18 @@ export async function rememberSession(request: Request, playerId: string) {
   const token = readCookie(request);
   if (token) {
     const existing = await findBySession(token);
-    if (existing?.id === playerId) return cookieHeader(token, request);
+    if (existing?.id === playerId) {
+      await sql(
+        `update players
+         set session_expires_at = now() + ($3 * interval '1 day')
+         where id = $1
+           and session_hash = $2
+           and session_expires_at > now()
+           and session_expires_at < now() + (($3 - 1) * interval '1 day')`,
+        [playerId, hashToken(token), SESSION_DAYS],
+      );
+      return cookieHeader(token, request);
+    }
   }
   return issueCookie(playerId, request);
 }
