@@ -1,0 +1,425 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { AvocadoCoin, Guacha } from "./Avocado";
+import { BUILDS, CARDS, CHALLENGE, LINKS, QUIZ, SHOP, SNAPSHOT_DATE } from "@/lib/data";
+
+type Player = {
+  id: string;
+  name: string;
+  guac: number;
+  streak: number;
+  checkedInToday: boolean;
+  quizDone: boolean;
+  challengeDone: boolean;
+  prediction: string | null;
+  cards: string[];
+  cosmetics: string[];
+  title: string | null;
+  weekEarned: number;
+};
+
+type Tab = "home" | "gioca" | "carte" | "classifica" | "guac";
+type PlayMode = "menu" | "quiz" | "challenge" | "predict";
+
+const KEY = "guacha-league-player";
+
+function playerId() {
+  const existing = localStorage.getItem(KEY);
+  if (existing) return existing;
+  const id = crypto.randomUUID();
+  localStorage.setItem(KEY, id);
+  return id;
+}
+
+async function api(path: string, init?: RequestInit) {
+  const id = playerId();
+  const res = await fetch(path, {
+    ...init,
+    headers: {
+      "content-type": "application/json",
+      "x-guacha-player": id,
+      ...(init?.headers ?? {}),
+    },
+  });
+  const data = await res.json();
+  return { ok: res.ok, data };
+}
+
+export function GameApp() {
+  const [ready, setReady] = useState(false);
+  const [name, setName] = useState("");
+  const [player, setPlayer] = useState<Player | null>(null);
+  const [tab, setTab] = useState<Tab>("home");
+  const [play, setPlay] = useState<PlayMode>("menu");
+  const [toast, setToast] = useState("");
+  const [error, setError] = useState("");
+  const [jump, setJump] = useState(false);
+  const [answers, setAnswers] = useState<number[]>([]);
+  const [step, setStep] = useState(0);
+  const [board, setBoard] = useState<{ id?: string; name: string; title: string | null; week: number; sample?: boolean }[]>([]);
+  const [ledger, setLedger] = useState<{ amount: number; reason: string }[]>([]);
+
+  const frame = player?.cosmetics.includes("frame-ciano") ? "ciano" : "";
+
+  function flash(text: string) {
+    setToast(text);
+    window.setTimeout(() => setToast(""), 2200);
+  }
+
+  async function boot(chosen: string) {
+    setError("");
+    const { data } = await api("/api/session", { method: "POST", body: JSON.stringify({ name: chosen }) });
+    if (!data.player) {
+      setError(data.error || "Non riesco ad entrare nella League");
+      return;
+    }
+    setPlayer(data.player);
+    localStorage.setItem("guacha-league-name", chosen);
+    const state = await api("/api/state");
+    if (state.data.ledger) setLedger(state.data.ledger);
+  }
+
+  useEffect(() => {
+    const start = () => {
+      const tg = (window as unknown as { Telegram?: { WebApp?: { ready: () => void; expand: () => void; initDataUnsafe?: { user?: { first_name?: string } } } } }).Telegram?.WebApp;
+      tg?.ready();
+      tg?.expand();
+      const saved = localStorage.getItem("guacha-league-name") || tg?.initDataUnsafe?.user?.first_name || "";
+      if (saved) {
+        setName(saved);
+        boot(saved).finally(() => setReady(true));
+      } else {
+        setReady(true);
+      }
+    };
+    if ((window as unknown as { Telegram?: unknown }).Telegram) {
+      start();
+      return;
+    }
+    const script = document.createElement("script");
+    script.src = "https://telegram.org/js/telegram-web-app.js";
+    script.async = true;
+    script.onload = start;
+    script.onerror = start;
+    document.body.appendChild(script);
+  }, []);
+
+  useEffect(() => {
+    if (tab !== "classifica") return;
+    api("/api/leaderboard").then(({ data }) => {
+      const live = (data.live ?? []) as { id?: string; name: string; title: string | null; week: number }[];
+      const sampleRows = (data.sample ?? []) as { name: string; title: string | null; week: number }[];
+      const merged = [
+        ...live.map((row) => ({ ...row, sample: false })),
+        ...sampleRows.map((row) => ({ ...row, sample: true })),
+      ].sort((a, b) => b.week - a.week);
+      setBoard(merged);
+    });
+  }, [tab, player?.weekEarned]);
+
+  const quiz = QUIZ;
+  const challenge = CHALLENGE;
+  const current = play === "quiz" ? quiz[step] : challenge[step];
+
+  const owned = useMemo(() => new Set(player?.cards ?? []), [player]);
+
+  if (!ready) return <main className="name-gate"><p>Guacha sta scaldando i Guac…</p></main>;
+
+  if (!player) {
+    return (
+      <main className="name-gate">
+        <form
+          className="panel"
+          onSubmit={(e) => {
+            e.preventDefault();
+            boot(name || "Avocado");
+          }}
+        >
+          <h2>Guacha League</h2>
+          <p className="muted">Scegli il nome con cui comparirai tra gli Avocadi.</p>
+          <input value={name} onChange={(e) => setName(e.target.value)} maxLength={24} placeholder="Il tuo nome" />
+          {error ? <p className="err">{error}</p> : null}
+          <button className="btn" type="submit">Entra nella League</button>
+        </form>
+      </main>
+    );
+  }
+
+  async function act(path: string, body?: unknown) {
+    setError("");
+    const { data } = await api(path, { method: "POST", body: JSON.stringify(body ?? {}) });
+    if (data.player) setPlayer(data.player);
+    if (data.error) setError(data.error);
+    const state = await api("/api/state");
+    if (state.data.ledger) setLedger(state.data.ledger);
+    return data;
+  }
+
+  return (
+    <main className="app">
+      <header className="top">
+        <div className="brand">Guacha League</div>
+        <button className="guac-pill" type="button" onClick={() => setTab("guac")}>
+          <AvocadoCoin />
+          {player.guac} Guac
+        </button>
+      </header>
+
+      {tab === "home" ? (
+        <>
+          <section className="hero">
+            <button
+              className={`mascot ${jump ? "salta" : ""}`}
+              type="button"
+              aria-label="Tocca Guacha"
+              onClick={() => {
+                setJump(true);
+                window.setTimeout(() => setJump(false), 700);
+              }}
+            >
+              <Guacha jumping={jump} />
+            </button>
+            <p className="bubble">
+              <b>Ciao {player.name}</b>
+              Tocca l&apos;avocado. Poi gioca, prendi Guac e riempi la collezione.
+            </p>
+          </section>
+
+          <section className={`panel ${frame}`}>
+            <h2>Oggi</h2>
+            <p className="muted">Serie: {player.streak} giorni · questa settimana {player.weekEarned} Guac</p>
+            <button
+              className="btn"
+              type="button"
+              disabled={player.checkedInToday}
+              onClick={async () => {
+                const data = await act("/api/checkin");
+                if (data.gained) flash(`+${data.gained} Guac`);
+              }}
+            >
+              {player.checkedInToday ? "Guac di oggi già presi" : "Ritira i Guac di oggi"}
+            </button>
+          </section>
+
+          <div className="grid2">
+            <button className="tile" type="button" onClick={() => { setTab("gioca"); setPlay("quiz"); setStep(0); setAnswers([]); }}>
+              <b>Quiz</b>
+              <span>{player.quizDone ? "Fatto per oggi" : "5 domande sul canale"}</span>
+            </button>
+            <button className="tile" type="button" onClick={() => { setTab("gioca"); setPlay("challenge"); setStep(0); setAnswers([]); }}>
+              <b>PortWatch</b>
+              <span>{player.challengeDone ? "Sfida chiusa" : "Chi è più forte oggi?"}</span>
+            </button>
+            <button className="tile" type="button" onClick={() => { setTab("gioca"); setPlay("predict"); }}>
+              <b>Pronostico</b>
+              <span>{player.prediction ? "Pick salvato" : "Chi sarà in testa?"}</span>
+            </button>
+            <button className="tile" type="button" onClick={() => setTab("carte")}>
+              <b>Carte</b>
+              <span>{player.cards.length}/10 documentari</span>
+            </button>
+          </div>
+        </>
+      ) : null}
+
+      {tab === "gioca" ? (
+        <section className="panel">
+          {play === "menu" ? (
+            <>
+              <h2>Gioca</h2>
+              <p className="muted">Ogni giorno un quiz, una sfida PortWatch e un pronostico a settimana.</p>
+              <button className="btn" type="button" onClick={() => { setPlay("quiz"); setStep(0); setAnswers([]); }}>Quiz del giorno</button>
+              <div style={{ height: 10 }} />
+              <button className="btn ghost" type="button" onClick={() => { setPlay("challenge"); setStep(0); setAnswers([]); }}>Sfida PortWatch</button>
+              <div style={{ height: 10 }} />
+              <button className="btn ghost" type="button" onClick={() => setPlay("predict")}>Pronostico settimanale</button>
+            </>
+          ) : null}
+
+          {(play === "quiz" || play === "challenge") && current ? (
+            <>
+              <h2>{play === "quiz" ? "Quiz" : "Sfida"} {step + 1}/{(play === "quiz" ? quiz : challenge).length}</h2>
+              <p>{current.prompt}</p>
+              {current.options.map((opt, i) => (
+                <button
+                  key={opt}
+                  className={`choice ${answers[step] === i ? "on" : ""}`}
+                  type="button"
+                  onClick={() => {
+                    const next = [...answers];
+                    next[step] = i;
+                    setAnswers(next);
+                  }}
+                >
+                  {opt}
+                </button>
+              ))}
+              <button
+                className="btn"
+                type="button"
+                disabled={answers[step] === undefined}
+                onClick={async () => {
+                  const list = play === "quiz" ? quiz : challenge;
+                  if (step < list.length - 1) {
+                    setStep(step + 1);
+                    return;
+                  }
+                  const data = await act(play === "quiz" ? "/api/quiz" : "/api/challenge", { answers });
+                  if (!data.error) flash(`${data.correct} giuste · +${data.gained} Guac`);
+                  setPlay("menu");
+                }}
+              >
+                {step < (play === "quiz" ? quiz : challenge).length - 1 ? "Avanti" : "Consegna"}
+              </button>
+            </>
+          ) : null}
+
+          {play === "predict" ? (
+            <>
+              <h2>Pronostico</h2>
+              <p className="muted">
+                Snapshot PortWatch del {SNAPSHOT_DATE}. Scegli chi pensi resterà in testa. Il link porta alla classifica pubblica, non ai download.
+              </p>
+              {BUILDS.map((b) => (
+                <button
+                  key={b.id}
+                  className={`choice ${player.prediction === b.id ? "on" : ""}`}
+                  type="button"
+                  disabled={Boolean(player.prediction)}
+                  onClick={async () => {
+                    const data = await act("/api/predict", { buildId: b.id });
+                    if (data.gained) flash(`Pronostico salvato · +${data.gained} Guac`);
+                  }}
+                >
+                  {b.name} · {b.score}% · {b.fps} fps
+                </button>
+              ))}
+              <p className="note">
+                Fonte: <a href={LINKS.portwatch} target="_blank" rel="noreferrer">PortWatch VI</a>
+              </p>
+              <button className="btn ghost" type="button" onClick={() => setPlay("menu")}>Torna ai giochi</button>
+            </>
+          ) : null}
+          {error ? <p className="err">{error}</p> : null}
+        </section>
+      ) : null}
+
+      {tab === "carte" ? (
+        <section>
+          <h2>Collezione</h2>
+          <p className="muted">Le carte dei documentari si sbloccano con i Guac. Poi puoi riaprire il video su YouTube.</p>
+          <div className="cards">
+            {CARDS.map((card) => {
+              const have = owned.has(card.id);
+              return (
+                <article key={card.id} className={`doc ${card.rarity} ${have ? "" : "locked"}`}>
+                  <small>{card.rarity}</small>
+                  <b>{card.title}</b>
+                  <small>{card.blurb}</small>
+                  {have ? (
+                    <p><a href={card.youtube} target="_blank" rel="noreferrer">Guarda</a></p>
+                  ) : (
+                    <button
+                      className="btn"
+                      type="button"
+                      onClick={async () => {
+                        const data = await act("/api/unlock", { cardId: card.id });
+                        if (!data.error) flash(`Sbloccata: ${card.title}`);
+                      }}
+                    >
+                      {card.cost} Guac
+                    </button>
+                  )}
+                </article>
+              );
+            })}
+          </div>
+          {error ? <p className="err">{error}</p> : null}
+        </section>
+      ) : null}
+
+      {tab === "classifica" ? (
+        <section className="panel ciano">
+          <h2>Avocadi</h2>
+          <p className="muted">Guac guadagnati questa settimana. I nomi di esempio restano finché la League non si riempie.</p>
+          {board.map((row, i) => (
+            <div className="row" key={`${row.name}-${i}`}>
+              <span>
+                {i + 1}. {row.name}{row.title ? ` · ${row.title}` : ""}
+                {row.sample ? " · esempio" : ""}
+                {!row.sample && row.id === player.id ? " · tu" : ""}
+              </span>
+              <b>{row.week}</b>
+            </div>
+          ))}
+        </section>
+      ) : null}
+
+      {tab === "guac" ? (
+        <>
+          <section className="panel">
+            <div className="wallet-hero">
+              <AvocadoCoin className="coin" />
+              <div className="big">{player.guac}</div>
+              <p className="muted">Guac, la valuta avocado della League</p>
+            </div>
+            <p className="note">
+              I Guac si guadagnano giocando e si spendono in carte e titoli. Sono punti di gioco: non sono un token, non si comprano e non si convertono in denaro.
+            </p>
+          </section>
+          <section className="panel ciano">
+            <h2>Bottega</h2>
+            {SHOP.map((item) => (
+              <div className="row" key={item.id}>
+                <span>
+                  <b>{item.name}</b>
+                  <br />
+                  <small className="muted">{item.blurb}</small>
+                </span>
+                <button
+                  className="btn"
+                  style={{ width: 110 }}
+                  type="button"
+                  disabled={item.kind !== "pack" && player.cosmetics.includes(item.id)}
+                  onClick={async () => {
+                    const data = await act("/api/shop", { itemId: item.id });
+                    if (data.unlocked) flash(`Trovata: ${data.unlocked}`);
+                    else if (!data.error) flash(`Preso: ${item.name}`);
+                  }}
+                >
+                  {item.kind !== "pack" && player.cosmetics.includes(item.id) ? "Tuo" : `${item.cost}`}
+                </button>
+              </div>
+            ))}
+          </section>
+          <section className="panel">
+            <h2>Movimenti</h2>
+            {ledger.map((row, i) => (
+              <div className="row" key={`${row.reason}-${i}`}>
+                <span>{row.reason}</span>
+                <b>{row.amount > 0 ? `+${row.amount}` : row.amount}</b>
+              </div>
+            ))}
+          </section>
+        </>
+      ) : null}
+
+      {toast ? <div className="toast">{toast}</div> : null}
+
+      <nav className="nav">
+        {([
+          ["home", "Home"],
+          ["gioca", "Gioca"],
+          ["carte", "Carte"],
+          ["classifica", "Classifica"],
+          ["guac", "Guac"],
+        ] as [Tab, string][]).map(([id, label]) => (
+          <button key={id} className={tab === id ? "on" : ""} type="button" onClick={() => { setTab(id); if (id === "gioca") setPlay("menu"); }}>
+            {label}
+          </button>
+        ))}
+      </nav>
+    </main>
+  );
+}
