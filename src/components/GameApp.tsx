@@ -62,8 +62,9 @@ export function GameApp() {
   const [watching, setWatching] = useState<Card | null>(null);
   const [reveal, setReveal] = useState<Card | null>(null);
   const [telegramOpen, setTelegramOpen] = useState(false);
-  const lastReport = useRef(0);
   const watchToken = useRef("");
+  const watchRunning = useRef(false);
+  const [watchPercent, setWatchPercent] = useState(0);
 
   const frame = player?.cosmetics.includes("frame-ciano") ? "ciano" : "";
 
@@ -143,6 +144,36 @@ export function GameApp() {
       document.removeEventListener("visibilitychange", tick);
     };
   }, [player?.name]);
+
+  useEffect(() => {
+    if (!watching) return;
+    let cancelled = false;
+    const pull = () => {
+      const token = watchToken.current;
+      if (!token) return;
+      api("/api/watch", { method: "POST", body: JSON.stringify({ cardId: watching.id, sync: true, token }) }).then(async ({ data }) => {
+        if (cancelled) return;
+        if (typeof data.watchedSeconds === "number" && typeof data.needed === "number" && data.needed > 0) {
+          setWatchPercent((data.watchedSeconds / data.needed) * 100);
+        }
+        if (!data.complete) return;
+        const unlocked = await api("/api/unlock", { method: "POST", body: JSON.stringify({ cardId: watching.id }) });
+        if (cancelled) return;
+        if (unlocked.data.player) setPlayer(unlocked.data.player);
+        if (!unlocked.data.error) {
+          watchToken.current = "";
+          setReveal(watching);
+          setWatching(null);
+          setFlipped(watching.id);
+        }
+      }).catch(() => undefined);
+    };
+    const timer = window.setInterval(pull, 4000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [watching]);
 
   const quiz = QUIZ;
   const challenge = CHALLENGE;
@@ -374,11 +405,16 @@ export function GameApp() {
                       return;
                     }
                     setWatching(card);
+                    setWatchPercent(0);
+                    watchRunning.current = false;
                     watchToken.current = "";
                     api("/api/watch", { method: "POST", body: JSON.stringify({ cardId: card.id }) })
                       .then(({ data }) => {
                         if (typeof data.token === "string") watchToken.current = data.token;
                         else if (typeof data.error === "string") setError(data.error);
+                        if (typeof data.watchedSeconds === "number" && typeof data.needed === "number" && data.needed > 0) {
+                          setWatchPercent((data.watchedSeconds / data.needed) * 100);
+                        }
                       })
                       .catch(() => setError("Il video non si è aperto. Riprova."));
                   }}
@@ -393,22 +429,28 @@ export function GameApp() {
       {watching ? (
         <WatchPlayer
           card={watching}
-          onClose={() => setWatching(null)}
-          onProgress={(ended) => {
-            const now = Date.now();
-            if (!ended && now - lastReport.current < 4000) return;
-            lastReport.current = now;
-            if (!watchToken.current) return;
-            api("/api/watch", { method: "POST", body: JSON.stringify({ cardId: watching.id, heartbeat: true, token: watchToken.current }) }).then(async ({ data }) => {
-              if (!data.complete) return;
-              const unlocked = await api("/api/unlock", { method: "POST", body: JSON.stringify({ cardId: watching.id }) });
-              if (unlocked.data.player) setPlayer(unlocked.data.player);
-              if (!unlocked.data.error) {
-                setReveal(watching);
-                setWatching(null);
-                setFlipped(watching.id);
+          percent={watchPercent}
+          onPlaying={(playing) => {
+            const token = watchToken.current;
+            if (!token || watchRunning.current === playing) return;
+            watchRunning.current = playing;
+            api("/api/watch", { method: "POST", body: JSON.stringify({ cardId: watching.id, token, running: playing }) }).then(({ data }) => {
+              if (typeof data.watchedSeconds === "number" && typeof data.needed === "number" && data.needed > 0) {
+                setWatchPercent((data.watchedSeconds / data.needed) * 100);
               }
-            }).catch(() => undefined);
+            }).catch(() => {
+              watchRunning.current = !playing;
+            });
+          }}
+          onClose={() => {
+            const token = watchToken.current;
+            const cardId = watching.id;
+            watchToken.current = "";
+            watchRunning.current = false;
+            setWatching(null);
+            if (token) {
+              api("/api/watch", { method: "POST", body: JSON.stringify({ cardId, token, stop: true }) }).catch(() => undefined);
+            }
           }}
         />
       ) : null}

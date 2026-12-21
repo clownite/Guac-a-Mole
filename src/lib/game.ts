@@ -217,65 +217,72 @@ export async function placePrediction(id: string, buildId: string): Promise<{ pl
   return { player: (await getPlayer(id))!, gained: 0 };
 }
 
-export async function startWatch(id: string, cardId: string): Promise<{ error?: string; token?: string }> {
+function watchNeeded(seconds: number) {
+  return Math.floor(seconds * 0.92);
+}
+
+async function readWatch(id: string, cardId: string, token: string) {
+  if (!/^[A-Za-z0-9_-]{20,64}$/.test(token)) return null;
+  const watches = await sql<{ watch_token: string | null }>(
+    "select watch_token from card_watches where player_id = $1 and card_id = $2",
+    [id, cardId],
+  );
+  const watch = watches[0];
+  if (!watch?.watch_token || watch.watch_token.length !== token.length) return null;
+  if (!timingSafeEqual(Buffer.from(watch.watch_token), Buffer.from(token))) return null;
+  return watch;
+}
+
+export async function startWatch(
+  id: string,
+  cardId: string,
+): Promise<{ error?: string; token?: string; watchedSeconds?: number; needed?: number }> {
   const card = CARDS.find((item) => item.id === cardId);
   if (!card) return { error: "Carta sconosciuta" };
   if (!(await youtubeVideoIsPublic(card.youtubeId))) return { error: "Il video non è disponibile su YouTube" };
   const token = randomBytes(24).toString("base64url");
-  await sql(
-    `insert into card_watches (player_id, card_id, watch_token, session_started_at, session_base_seconds)
-     values ($1, $2, $3, now(), 0)
+  const saved = await sql<{ watched_seconds: number }>(
+    `insert into card_watches (player_id, card_id, watch_token, session_started_at, session_base_seconds, session_running)
+     values ($1, $2, $3, now(), 0, false)
      on conflict (player_id, card_id) do update
        set updated_at = now(), last_position = null, watch_token = $3, session_started_at = now(),
-           session_base_seconds = card_watches.watched_seconds`,
+           session_base_seconds = card_watches.watched_seconds, session_running = false
+     returning watched_seconds`,
     [id, cardId, token],
   );
-  return { token };
+  return { token, watchedSeconds: saved[0]?.watched_seconds ?? 0, needed: watchNeeded(card.seconds) };
 }
 
-export async function reportWatch(
+export async function syncWatch(
   id: string,
   cardId: string,
   token: string,
-): Promise<{ player: PublicPlayer; complete: boolean; error?: string }> {
+): Promise<{ player: PublicPlayer; complete: boolean; watchedSeconds: number; needed: number; error?: string }> {
   const row = await readPlayer(id);
-  if (!row) return { player: null as unknown as PublicPlayer, complete: false, error: "Giocatore non trovato" };
   const card = CARDS.find((item) => item.id === cardId);
-  if (!card) return { player: toPublic(row), complete: false, error: "Carta sconosciuta" };
-  if (!/^[A-Za-z0-9_-]{20,64}$/.test(token)) {
-    return { player: toPublic(row), complete: false, error: "Visione non valida" };
+  const needed = card ? watchNeeded(card.seconds) : 0;
+  if (!row) return { player: null as unknown as PublicPlayer, complete: false, watchedSeconds: 0, needed, error: "Giocatore non trovato" };
+  if (!card) return { player: toPublic(row), complete: false, watchedSeconds: 0, needed, error: "Carta sconosciuta" };
+  if (!(await readWatch(id, cardId, token))) {
+    return { player: toPublic(row), complete: false, watchedSeconds: 0, needed, error: "Apri il video prima di continuare" };
   }
 
-  const watches = await sql<{ watch_token: string | null; elapsed: string }>(
-    `select watch_token, extract(epoch from (now() - updated_at))::text as elapsed
-     from card_watches where player_id = $1 and card_id = $2`,
-    [id, cardId],
-  );
-  const watch = watches[0];
-  if (!watch?.watch_token || watch.watch_token.length !== token.length || !timingSafeEqual(Buffer.from(watch.watch_token), Buffer.from(token))) {
-    return { player: toPublic(row), complete: false, error: "Apri il video prima di continuare" };
-  }
-
-  const elapsed = Number(watch.elapsed);
-  const credit = Number.isFinite(elapsed) && elapsed >= 3 && elapsed <= 8 ? Math.min(Math.floor(elapsed), 8) : 0;
-
-  const credited = await sql<{ watched_seconds: number; session_base_seconds: number; open_for: string }>(
+  const credited = await sql<{ watched_seconds: number }>(
     `update card_watches
-     set watched_seconds = least($4, watched_seconds + $5),
+     set watched_seconds = case
+           when session_running then least($4, session_base_seconds + greatest(0, floor(extract(epoch from (now() - session_started_at)))::int))
+           else watched_seconds
+         end,
          updated_at = now()
      where player_id = $1 and card_id = $2 and watch_token = $3
-     returning watched_seconds, session_base_seconds,
-               extract(epoch from (now() - session_started_at))::text as open_for`,
-    [id, cardId, token, card.seconds, credit],
+     returning watched_seconds`,
+    [id, cardId, token, card.seconds],
   );
   if (!credited[0]) {
-    return { player: toPublic(row), complete: false, error: "Visione non valida" };
+    return { player: toPublic(row), complete: false, watchedSeconds: 0, needed, error: "Visione non valida" };
   }
   const watchedSeconds = credited[0].watched_seconds;
-  const needed = Math.floor(card.seconds * 0.92);
-  const remaining = Math.max(0, needed - Number(credited[0].session_base_seconds));
-  const openFor = Number(credited[0].open_for);
-  const complete = watchedSeconds >= needed && Number.isFinite(openFor) && openFor >= remaining;
+  const complete = watchedSeconds >= needed;
   if (complete) {
     await sql(
       `update players
@@ -284,7 +291,57 @@ export async function reportWatch(
       [id, cardId],
     );
   }
-  return { player: (await getPlayer(id))!, complete };
+  return { player: (await getPlayer(id))!, complete, watchedSeconds, needed };
+}
+
+export async function setWatchRunning(
+  id: string,
+  cardId: string,
+  token: string,
+  running: boolean,
+): Promise<{ watchedSeconds: number; needed: number; error?: string }> {
+  const card = CARDS.find((item) => item.id === cardId);
+  const needed = card ? watchNeeded(card.seconds) : 0;
+  if (!card) return { watchedSeconds: 0, needed, error: "Carta sconosciuta" };
+  if (!(await readWatch(id, cardId, token))) return { watchedSeconds: 0, needed, error: "Apri il video prima di continuare" };
+  const saved = await sql<{ watched_seconds: number }>(
+    `update card_watches
+     set watched_seconds = case
+           when session_running then least($4, session_base_seconds + greatest(0, floor(extract(epoch from (now() - session_started_at)))::int))
+           else watched_seconds
+         end,
+         session_base_seconds = case
+           when session_running then least($4, session_base_seconds + greatest(0, floor(extract(epoch from (now() - session_started_at)))::int))
+           else watched_seconds
+         end,
+         session_started_at = now(),
+         session_running = $5,
+         updated_at = now()
+     where player_id = $1 and card_id = $2 and watch_token = $3
+     returning watched_seconds`,
+    [id, cardId, token, card.seconds, running],
+  );
+  return { watchedSeconds: saved[0]?.watched_seconds ?? 0, needed };
+}
+
+export async function stopWatch(id: string, cardId: string, token: string): Promise<{ watchedSeconds: number; error?: string }> {
+  const card = CARDS.find((item) => item.id === cardId);
+  if (!card) return { watchedSeconds: 0, error: "Carta sconosciuta" };
+  if (!(await readWatch(id, cardId, token))) return { watchedSeconds: 0, error: "Visione non valida" };
+  const saved = await sql<{ watched_seconds: number }>(
+    `update card_watches
+     set watched_seconds = case
+           when session_running then least($4, session_base_seconds + greatest(0, floor(extract(epoch from (now() - session_started_at)))::int))
+           else watched_seconds
+         end,
+         session_running = false,
+         watch_token = null,
+         updated_at = now()
+     where player_id = $1 and card_id = $2 and watch_token = $3
+     returning watched_seconds`,
+    [id, cardId, token, card.seconds],
+  );
+  return { watchedSeconds: saved[0]?.watched_seconds ?? 0 };
 }
 
 export async function unlockCard(id: string, cardId: string): Promise<{ player: PublicPlayer; error?: string }> {

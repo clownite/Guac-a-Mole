@@ -1,10 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import type { Card } from "@/lib/data";
 
 type YoutubePlayer = {
-  getCurrentTime: () => number;
   getPlayerState: () => number;
   destroy: () => void;
 };
@@ -17,10 +16,9 @@ declare global {
         options: {
           videoId: string;
           playerVars?: Record<string, number | string>;
-          events?: { onStateChange?: (event: { data: number }) => void };
         },
       ) => YoutubePlayer;
-      PlayerState: { PLAYING: number; ENDED: number };
+      PlayerState: { PLAYING: number };
     };
     onYouTubeIframeAPIReady?: () => void;
   }
@@ -44,19 +42,18 @@ function loadYoutubeApi() {
 
 export function WatchPlayer({
   card,
-  onProgress,
+  percent,
+  onPlaying,
   onClose,
 }: {
   card: Card;
-  onProgress: (ended: boolean) => void;
+  percent: number;
+  onPlaying: (playing: boolean) => void;
   onClose: () => void;
 }) {
+  const playing = useRef(onPlaying);
+  playing.current = onPlaying;
   const host = useRef<HTMLDivElement>(null);
-  const watched = useRef(0);
-  const lastTime = useRef(0);
-  const progress = useRef(onProgress);
-  const [seen, setSeen] = useState(0);
-  progress.current = onProgress;
 
   useEffect(() => {
     let player: YoutubePlayer | null = null;
@@ -67,35 +64,21 @@ export function WatchPlayer({
       player = new window.YT.Player(host.current, {
         videoId: card.youtubeId,
         playerVars: { rel: 0, modestbranding: 1, playsinline: 1 },
-        events: {
-          onStateChange: (event) => {
-            if (event.data === window.YT?.PlayerState.ENDED) {
-              progress.current(true);
-            }
-          },
-        },
       });
       timer = window.setInterval(() => {
         if (!player || !window.YT) return;
-        const playing = player.getPlayerState() === window.YT.PlayerState.PLAYING;
-        const now = player.getCurrentTime();
-        if (playing) {
-          const delta = now - lastTime.current;
-          if (delta > 0 && delta < 2.5) watched.current += delta;
-          setSeen(Math.floor(watched.current));
-          progress.current(false);
-        }
-        lastTime.current = now;
+        playing.current(player.getPlayerState() === window.YT.PlayerState.PLAYING);
       }, 1000);
     });
     return () => {
       cancelled = true;
       window.clearInterval(timer);
+      playing.current(false);
       player?.destroy();
     };
   }, [card]);
 
-  const percent = Math.min(100, Math.round((seen / card.seconds) * 100));
+  const shown = Math.min(100, Math.max(0, Math.round(percent)));
 
   return (
     <div className="watch-sheet">
@@ -103,7 +86,7 @@ export function WatchPlayer({
         <h2>{card.title}</h2>
         <p className="muted">Guarda il video fino alla fine. Poi la carta entra nella collezione.</p>
         <div className="watch-frame"><div ref={host} /></div>
-        <p className="note">Visto {percent}%</p>
+        <p className="note">Visto {shown}%</p>
         <button className="btn ghost" type="button" onClick={onClose}>Chiudi</button>
       </div>
     </div>
