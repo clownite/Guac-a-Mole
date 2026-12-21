@@ -1,4 +1,5 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { sql } from "./db";
 
 export type TelegramUser = { id: string; name?: string };
 
@@ -60,10 +61,22 @@ export function telegramLoginFrom(fields: Record<string, string>): TelegramUser 
   const left = Buffer.from(computed, "hex");
   const right = Buffer.from(hash, "hex");
   if (left.length !== right.length || !timingSafeEqual(left, right)) return null;
-  if (Date.now() / 1000 - Number(data.auth_date) > 86400) return null;
+  const age = Date.now() / 1000 - Number(data.auth_date);
+  if (age < -60 || age > 600) return null;
 
   const name = [data.first_name, data.last_name].filter(Boolean).join(" ").trim();
   return { id: data.id, name: name || data.username || "Avocado" };
+}
+
+export async function consumeTelegramLogin(hash: string): Promise<boolean> {
+  if (!/^[0-9a-f]{64}$/i.test(hash)) return false;
+  const rows = await sql<{ hash: string }>(
+    `insert into telegram_login_hashes (hash) values ($1)
+     on conflict (hash) do nothing
+     returning hash`,
+    [hash.toLowerCase()],
+  );
+  return Boolean(rows[0]);
 }
 
 export async function telegramBotUsername(): Promise<string | null> {

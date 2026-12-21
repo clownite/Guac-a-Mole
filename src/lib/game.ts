@@ -237,8 +237,6 @@ export async function reportWatch(
   id: string,
   cardId: string,
   token: string,
-  playing: boolean,
-  position: number,
 ): Promise<{ player: PublicPlayer; complete: boolean; error?: string }> {
   const row = await readPlayer(id);
   if (!row) return { player: null as unknown as PublicPlayer, complete: false, error: "Giocatore non trovato" };
@@ -247,16 +245,9 @@ export async function reportWatch(
   if (!/^[A-Za-z0-9_-]{20,64}$/.test(token)) {
     return { player: toPublic(row), complete: false, error: "Visione non valida" };
   }
-  if (!playing) return { player: toPublic(row), complete: false, error: "Il video non è in riproduzione" };
-  if (!Number.isFinite(position) || position < 0 || position > card.seconds + 8) {
-    return { player: toPublic(row), complete: false, error: "Posizione del video non valida" };
-  }
-  if (!(await youtubeVideoIsPublic(card.youtubeId))) {
-    return { player: toPublic(row), complete: false, error: "Il video non è disponibile su YouTube" };
-  }
 
-  const watches = await sql<{ watch_token: string | null; last_position: number | null; elapsed: string }>(
-    `select watch_token, last_position, extract(epoch from (now() - updated_at))::text as elapsed
+  const watches = await sql<{ watch_token: string | null; elapsed: string }>(
+    `select watch_token, extract(epoch from (now() - updated_at))::text as elapsed
      from card_watches where player_id = $1 and card_id = $2`,
     [id, cardId],
   );
@@ -266,23 +257,16 @@ export async function reportWatch(
   }
 
   const elapsed = Number(watch.elapsed);
-  const previous = watch.last_position == null ? null : Number(watch.last_position);
-  const advance = previous == null ? 0 : position - previous;
-  const steady = Number.isFinite(elapsed) && elapsed > 0 && elapsed <= 20;
-  const credit = previous != null && advance > 0 && advance <= elapsed + 2 && steady
-    ? Math.min(Math.floor(elapsed), Math.floor(advance), 15)
-    : 0;
+  const credit = Number.isFinite(elapsed) && elapsed >= 3 && elapsed <= 8 ? Math.min(Math.floor(elapsed), 8) : 0;
 
-  const credited = await sql<{ watched_seconds: number; last_position: number | null; session_base_seconds: number; open_for: string }>(
+  const credited = await sql<{ watched_seconds: number; session_base_seconds: number; open_for: string }>(
     `update card_watches
-     set watched_seconds = least($5, watched_seconds + $6),
-         last_position = $4,
+     set watched_seconds = least($4, watched_seconds + $5),
          updated_at = now()
      where player_id = $1 and card_id = $2 and watch_token = $3
-       and last_position is not distinct from $7
-     returning watched_seconds, last_position, session_base_seconds,
+     returning watched_seconds, session_base_seconds,
                extract(epoch from (now() - session_started_at))::text as open_for`,
-    [id, cardId, token, position, card.seconds, credit, previous],
+    [id, cardId, token, card.seconds, credit],
   );
   if (!credited[0]) {
     return { player: toPublic(row), complete: false, error: "Visione non valida" };
@@ -291,8 +275,7 @@ export async function reportWatch(
   const needed = Math.floor(card.seconds * 0.92);
   const remaining = Math.max(0, needed - Number(credited[0].session_base_seconds));
   const openFor = Number(credited[0].open_for);
-  const reachedEnd = Number(credited[0].last_position ?? 0) >= needed;
-  const complete = watchedSeconds >= needed && reachedEnd && Number.isFinite(openFor) && openFor >= remaining;
+  const complete = watchedSeconds >= needed && Number.isFinite(openFor) && openFor >= remaining;
   if (complete) {
     await sql(
       `update players

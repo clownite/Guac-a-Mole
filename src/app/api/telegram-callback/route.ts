@@ -1,6 +1,6 @@
 import { getPlayer } from "@/lib/game";
 import { clearTelegramLoginState, openTelegramLogin, telegramLoginStateMatches } from "@/lib/session";
-import { telegramLoginFrom } from "@/lib/telegram";
+import { consumeTelegramLogin, telegramLoginFrom } from "@/lib/telegram";
 
 function redirect(request: Request, location: string, sessionCookie?: string) {
   const headers = new Headers({ location });
@@ -19,7 +19,7 @@ export async function GET(request: Request) {
     if (key !== "state") fields[key] = value;
   });
   const telegram = telegramLoginFrom(fields);
-  if (!telegram) return redirect(request, "/?telegram=errore");
+  if (!telegram || !(await consumeTelegramLogin(fields.hash ?? ""))) return redirect(request, "/?telegram=errore");
 
   const opened = await openTelegramLogin(request, telegram);
   if ("error" in opened || !("playerId" in opened)) return redirect(request, "/?telegram=errore");
