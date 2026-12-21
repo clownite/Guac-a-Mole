@@ -393,12 +393,12 @@ export function GameApp() {
         <WatchPlayer
           card={watching}
           onClose={() => setWatching(null)}
-          onProgress={(ended) => {
+          onProgress={(ended, playing, position) => {
             const now = Date.now();
             if (!ended && now - lastReport.current < 4000) return;
             lastReport.current = now;
             if (!watchToken.current) return;
-            api("/api/watch", { method: "POST", body: JSON.stringify({ cardId: watching.id, heartbeat: true, token: watchToken.current }) }).then(async ({ data }) => {
+            api("/api/watch", { method: "POST", body: JSON.stringify({ cardId: watching.id, heartbeat: true, token: watchToken.current, playing, position }) }).then(async ({ data }) => {
               if (!data.complete) return;
               const unlocked = await api("/api/unlock", { method: "POST", body: JSON.stringify({ cardId: watching.id }) });
               if (unlocked.data.player) setPlayer(unlocked.data.player);
