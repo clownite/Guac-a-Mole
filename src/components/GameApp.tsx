@@ -47,7 +47,9 @@ async function api(path: string, init?: RequestInit) {
 }
 
 export function GameApp() {
-  const [ready, setReady] = useState(false);
+  const [bootDone, setBootDone] = useState(false);
+  const [progress, setProgress] = useState(8);
+  const [entered, setEntered] = useState(false);
   const [player, setPlayer] = useState<Player | null>(null);
   const [tab, setTab] = useState<Tab>("home");
   const [play, setPlay] = useState<PlayMode>("menu");
@@ -65,6 +67,8 @@ export function GameApp() {
   const [telegramOpen, setTelegramOpen] = useState(false);
   const watchToken = useRef("");
   const playback = useRef({ playing: false, position: 0 });
+  const bootDoneRef = useRef(false);
+  bootDoneRef.current = bootDone;
   const [watchPercent, setWatchPercent] = useState(0);
   const [watchQuestions, setWatchQuestions] = useState<{ prompt: string; options: string[] }[] | null>(null);
   const [watchError, setWatchError] = useState("");
@@ -111,7 +115,7 @@ export function GameApp() {
       const telegramResult = new URLSearchParams(window.location.search).get("telegram");
       if (telegramResult === "errore") setError("Accesso Telegram non riuscito. Riprova.");
       if (telegramResult) window.history.replaceState({}, "", "/");
-      boot("").finally(() => setReady(true));
+      boot("").finally(() => setBootDone(true));
     };
     if ((window as unknown as { Telegram?: unknown }).Telegram) {
       start();
@@ -124,6 +128,31 @@ export function GameApp() {
     script.onerror = start;
     document.body.appendChild(script);
   }, []);
+
+  useEffect(() => {
+    let frame = 0;
+    const started = performance.now();
+    const minMs = 1800;
+    const step = (now: number) => {
+      const ratio = Math.min(1, (now - started) / minMs);
+      const eased = 1 - (1 - ratio) ** 2;
+      const next = !bootDoneRef.current
+        ? Math.max(8, Math.round(Math.min(eased, 1) * 90))
+        : ratio < 1
+          ? Math.max(90, Math.round(90 + eased * 10))
+          : 100;
+      setProgress((current) => (current === next ? current : next));
+      if (next < 100) frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, []);
+
+  useEffect(() => {
+    if (!bootDone || progress < 100) return;
+    const timer = window.setTimeout(() => setEntered(true), 280);
+    return () => window.clearTimeout(timer);
+  }, [bootDone, progress]);
 
   useEffect(() => {
     if (tab !== "classifica") return;
@@ -179,7 +208,18 @@ export function GameApp() {
 
   const owned = useMemo(() => new Set(player?.cards ?? []), [player]);
 
-  if (!ready) return <main className="name-gate"><div><AvocadoLogo className="logo-img gate-logo" alt="" /><p>Guacha sta scaldando i Guac…</p></div></main>;
+  if (!entered) {
+    return (
+      <main className="boot" aria-busy="true" aria-live="polite">
+        <AvocadoLogo className="logo-img boot-logo" alt="" />
+        <h1>Guacha League</h1>
+        <div className="boot-track" role="progressbar" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100} aria-label="Caricamento">
+          <span style={{ width: `${progress}%` }} />
+        </div>
+        <p>Caricamento {progress}%</p>
+      </main>
+    );
+  }
 
   if (!player) {
     return (
