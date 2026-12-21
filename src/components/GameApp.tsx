@@ -61,6 +61,7 @@ export function GameApp() {
   const [flipped, setFlipped] = useState<string | null>(null);
   const [watching, setWatching] = useState<Card | null>(null);
   const [reveal, setReveal] = useState<Card | null>(null);
+  const [telegramOpen, setTelegramOpen] = useState(false);
   const lastReport = useRef(0);
   const watchToken = useRef("");
 
@@ -188,7 +189,7 @@ export function GameApp() {
       </header>
 
       {tab === "home" ? (
-        <>
+        <div className="page">
           <section className="hero">
             <button
               className={`mascot ${jump ? "salta" : ""}`}
@@ -208,8 +209,12 @@ export function GameApp() {
           </section>
 
           <section className={`panel ${frame}`}>
-            <h2>Oggi</h2>
-            <p className="muted">Serie: {player.streak} giorni · questa settimana {player.weekEarned} Guac</p>
+            <p className="kicker">Oggi</p>
+            <h2>Guac del giorno</h2>
+            <div className="stat-row">
+              <span><b>{player.streak}</b> giorni di serie</span>
+              <span><b>{player.weekEarned}</b> Guac in settimana</span>
+            </div>
             <p className="note">{saved ? "Progressi salvati e sincronizzati." : "Sto sincronizzando i progressi…"}</p>
             <button
               className="btn"
@@ -224,38 +229,52 @@ export function GameApp() {
             </button>
           </section>
 
-          <div className="grid2">
-            <button className="tile" type="button" onClick={() => { setTab("gioca"); setPlay("quiz"); setStep(0); setAnswers([]); }}>
-              <b>Quiz</b>
-              <span>{player.quizDone ? "Fatto per oggi" : "5 domande sul canale"}</span>
-            </button>
-            <button className="tile" type="button" onClick={() => { setTab("gioca"); setPlay("challenge"); setStep(0); setAnswers([]); }}>
-              <b>PortWatch</b>
-              <span>{player.challengeDone ? "Sfida chiusa" : "Chi è più forte oggi?"}</span>
-            </button>
-            <button className="tile" type="button" onClick={() => { setTab("gioca"); setPlay("predict"); }}>
-              <b>Pronostico</b>
-              <span>{player.prediction ? "Pick salvato" : "Chi sarà in testa?"}</span>
-            </button>
-            <button className="tile" type="button" onClick={() => setTab("carte")}>
-              <b>Carte</b>
-              <span>{player.cards.length}/10 documentari</span>
-            </button>
-          </div>
-        </>
+          <section className="panel">
+            <p className="kicker">Scorciatoie</p>
+            <h2>Cosa fare</h2>
+            <div className="grid2">
+              <button className="tile" type="button" onClick={() => { setTab("gioca"); setPlay("quiz"); setStep(0); setAnswers([]); }}>
+                <b>Quiz</b>
+                <span>{player.quizDone ? "Fatto per oggi" : "5 domande sul canale"}</span>
+              </button>
+              <button className="tile" type="button" onClick={() => { setTab("gioca"); setPlay("challenge"); setStep(0); setAnswers([]); }}>
+                <b>PortWatch</b>
+                <span>{player.challengeDone ? "Sfida chiusa" : "Chi è più forte oggi?"}</span>
+              </button>
+              <button className="tile" type="button" onClick={() => { setTab("gioca"); setPlay("predict"); }}>
+                <b>Pronostico</b>
+                <span>{player.prediction ? "Pick salvato" : "Chi sarà in testa?"}</span>
+              </button>
+              <button className="tile" type="button" onClick={() => setTab("carte")}>
+                <b>Carte</b>
+                <span>{player.cards.length}/10 documentari</span>
+              </button>
+            </div>
+          </section>
+        </div>
       ) : null}
 
       {tab === "gioca" ? (
-        <section className="panel">
+        <section className="panel page">
           {play === "menu" ? (
             <>
+              <p className="kicker">Ogni giorno</p>
               <h2>Gioca</h2>
-              <p className="muted">Ogni giorno un quiz, una sfida PortWatch e un pronostico a settimana.</p>
-              <button className="btn" type="button" onClick={() => { setPlay("quiz"); setStep(0); setAnswers([]); }}>Quiz del giorno</button>
-              <div style={{ height: 10 }} />
-              <button className="btn ghost" type="button" onClick={() => { setPlay("challenge"); setStep(0); setAnswers([]); }}>Sfida PortWatch</button>
-              <div style={{ height: 10 }} />
-              <button className="btn ghost" type="button" onClick={() => setPlay("predict")}>Pronostico settimanale</button>
+              <p className="muted">Un quiz, una sfida PortWatch e un pronostico a settimana.</p>
+              <div className="play-list">
+                <button className="play-card" type="button" onClick={() => { setPlay("quiz"); setStep(0); setAnswers([]); }}>
+                  <b>Quiz del giorno</b>
+                  <span>{player.quizDone ? "Già fatto oggi" : "5 domande sul canale"}</span>
+                </button>
+                <button className="play-card" type="button" onClick={() => { setPlay("challenge"); setStep(0); setAnswers([]); }}>
+                  <b>Sfida PortWatch</b>
+                  <span>{player.challengeDone ? "Sfida chiusa" : "Chi è più forte oggi?"}</span>
+                </button>
+                <button className="play-card" type="button" onClick={() => setPlay("predict")}>
+                  <b>Pronostico settimanale</b>
+                  <span>{player.prediction ? "Pick salvato" : "Chi resterà in testa?"}</span>
+                </button>
+              </div>
             </>
           ) : null}
 
@@ -294,11 +313,13 @@ export function GameApp() {
               >
                 {step < (play === "quiz" ? quiz : challenge).length - 1 ? "Avanti" : "Consegna"}
               </button>
+              <button className="btn ghost back" type="button" onClick={() => setPlay("menu")}>Torna ai giochi</button>
             </>
           ) : null}
 
           {play === "predict" ? (
             <>
+              <p className="kicker">Settimana</p>
               <h2>Pronostico</h2>
               <p className="muted">
                 Snapshot PortWatch del {SNAPSHOT_DATE}. Scegli chi pensi resterà in testa. Se a fine settimana è ancora primo, prendi 20 Guac. Il link porta alla classifica pubblica, non ai download.
@@ -320,7 +341,7 @@ export function GameApp() {
               <p className="note">
                 Fonte: <a href={LINKS.portwatch} target="_blank" rel="noreferrer">PortWatch VI</a>
               </p>
-              <button className="btn ghost" type="button" onClick={() => setPlay("menu")}>Torna ai giochi</button>
+              <button className="btn ghost back" type="button" onClick={() => setPlay("menu")}>Torna ai giochi</button>
             </>
           ) : null}
           {error ? <p className="err">{error}</p> : null}
@@ -328,8 +349,14 @@ export function GameApp() {
       ) : null}
 
       {tab === "carte" ? (
-        <section>
-          <h2>Collezione</h2>
+        <section className="page">
+          <div className="page-head">
+            <div>
+              <p className="kicker">Documentari</p>
+              <h2>Collezione</h2>
+            </div>
+            <b className="count">{player.cards.length}/10</b>
+          </div>
           <p className="muted">Ogni carta è un pezzo unico dell&apos;avocado. Si ottiene solo dopo aver visto il video, poi puoi girarla con un tocco.</p>
           <div className="cards">
             {CARDS.map((card) => {
@@ -396,49 +423,37 @@ export function GameApp() {
       ) : null}
 
       {tab === "classifica" ? (
-        <section className="panel ciano">
+        <section className="panel ciano page">
+          <p className="kicker">Questa settimana</p>
           <h2>Avocadi</h2>
-          <p className="muted">Guac guadagnati questa settimana.</p>
+          <p className="muted">Guac guadagnati da lunedì. Tu ne hai {player.weekEarned}.</p>
           {board.length === 0 ? <p className="muted">Ancora nessuno in classifica questa settimana.</p> : null}
-          {board.map((row, i) => (
-            <div className="row" key={`${row.name}-${i}`}>
-              <span>
-                {i + 1}. {row.name}{row.title ? ` · ${row.title}` : ""}
-                {row.you ? " · tu" : ""}
-              </span>
-              <b>{row.week}</b>
-            </div>
-          ))}
+          <div className="board">
+            {board.map((row, i) => (
+              <div className={`board-row ${i < 3 ? "top" : ""} ${row.you ? "you" : ""}`} key={`${row.name}-${i}`}>
+                <span className="rank">{i + 1}</span>
+                <span>
+                  {row.name}{row.title ? ` · ${row.title}` : ""}
+                  {row.you ? " · tu" : ""}
+                </span>
+                <b>{row.week}</b>
+              </div>
+            ))}
+          </div>
         </section>
       ) : null}
 
       {tab === "guac" ? (
-        <>
+        <div className="page">
           <section className="panel wallet">
             <div className="wallet-top">
               <div>
                 <small>Portafoglio</small>
                 <b>{player.name}</b>
               </div>
-              <div className="wallet-tg">
-                {player.telegramLinked ? (
-                  <>
-                    <span>Telegram collegato</span>
-                    <button
-                      className="btn ghost wallet-unlink"
-                      type="button"
-                      onClick={async () => {
-                        const data = await act("/api/telegram-unlink");
-                        if (!data.error) flash("Telegram scollegato");
-                      }}
-                    >
-                      Scollega
-                    </button>
-                  </>
-                ) : (
-                  <TelegramLogin />
-                )}
-              </div>
+              <button className="tg-chip" type="button" onClick={() => setTelegramOpen(true)}>
+                {player.telegramLinked ? "Telegram collegato" : "Collega Telegram"}
+              </button>
             </div>
             <div className="wallet-hero">
               <AvocadoCoin className="coin" />
@@ -450,6 +465,7 @@ export function GameApp() {
             </p>
           </section>
           <section className="panel ciano">
+            <p className="kicker">Spendi Guac</p>
             <h2>Bottega</h2>
             {SHOP.map((item) => (
               <div className="row" key={item.id}>
@@ -459,8 +475,7 @@ export function GameApp() {
                   <small className="muted">{item.blurb}</small>
                 </span>
                 <button
-                  className="btn"
-                  style={{ width: 110 }}
+                  className="btn shop-buy"
                   type="button"
                   disabled={player.cosmetics.includes(item.id)}
                   onClick={async () => {
@@ -474,20 +489,55 @@ export function GameApp() {
             ))}
           </section>
           <section className="panel">
+            <p className="kicker">Storico</p>
             <h2>Movimenti</h2>
+            {ledger.length === 0 ? <p className="muted">Ancora nessun movimento.</p> : null}
             {ledger.map((row, i) => (
               <div className="row" key={`${row.reason}-${i}`}>
                 <span>{row.reason}</span>
-                <b>{row.amount > 0 ? `+${row.amount}` : row.amount}</b>
+                <b className={row.amount > 0 ? "plus" : ""}>{row.amount > 0 ? `+${row.amount}` : row.amount}</b>
               </div>
             ))}
           </section>
-        </>
+        </div>
+      ) : null}
+
+      {telegramOpen ? (
+        <div className="watch-sheet" role="dialog" aria-modal="true" aria-labelledby="telegram-title">
+          <div className="watch-panel telegram-popup">
+            <p className="kicker">Profilo</p>
+            <h2 id="telegram-title">Telegram</h2>
+            {player.telegramLinked ? (
+              <>
+                <p className="muted">Il profilo è collegato. Dal telefono e dal PC ritrovi gli stessi Guac e le stesse carte.</p>
+                <button
+                  className="btn ghost"
+                  type="button"
+                  onClick={async () => {
+                    const data = await act("/api/telegram-unlink");
+                    if (!data.error) {
+                      flash("Telegram scollegato");
+                      setTelegramOpen(false);
+                    }
+                  }}
+                >
+                  Scollega
+                </button>
+              </>
+            ) : (
+              <>
+                <p className="muted">Collega Telegram per aprire lo stesso profilo anche dal PC.</p>
+                <TelegramLogin />
+              </>
+            )}
+            <button className="btn ghost back" type="button" onClick={() => setTelegramOpen(false)}>Chiudi</button>
+          </div>
+        </div>
       ) : null}
 
       {toast ? <div className="toast">{toast}</div> : null}
 
-      <nav className="nav">
+      <nav className="nav" aria-label="Sezioni">
         {([
           ["home", "Home"],
           ["gioca", "Gioca"],
@@ -495,12 +545,28 @@ export function GameApp() {
           ["classifica", "Classifica"],
           ["guac", "Guac"],
         ] as [Tab, string][]).map(([id, label]) => (
-          <button key={id} className={tab === id ? "on" : ""} type="button" onClick={() => { setTab(id); if (id === "gioca") setPlay("menu"); }}>
-            {label}
+          <button key={id} className={tab === id ? "on" : ""} type="button" onClick={() => { setTab(id); if (id === "gioca") setPlay("menu"); setTelegramOpen(false); }}>
+            <NavIcon id={id} />
+            <span>{label}</span>
           </button>
         ))}
       </nav>
     </main>
+  );
+}
+
+function NavIcon({ id }: { id: Tab }) {
+  if (id === "guac") return <AvocadoCoin className="nav-coin" />;
+  const paths: Record<Exclude<Tab, "guac">, string> = {
+    home: "M4 11.5 12 4l8 7.5V20a1 1 0 0 1-1 1h-5v-6H10v6H5a1 1 0 0 1-1-1z",
+    gioca: "M8 6.5v11l9-5.5z",
+    carte: "M7 5h9a2 2 0 0 1 2 2v12H9a2 2 0 0 1-2-2zm-2 3h1v11a1 1 0 0 0 1 1h9v1H7a2 2 0 0 1-2-2z",
+    classifica: "M8 20V10h3v10zm5 0V4h3v16zM3 20v-6h3v6z",
+  };
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d={paths[id]} />
+    </svg>
   );
 }
 
