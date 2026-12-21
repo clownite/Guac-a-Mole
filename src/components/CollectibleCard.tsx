@@ -4,17 +4,34 @@ import type { CSSProperties } from "react";
 import type { Card } from "@/lib/data";
 import { AvocadoLogo } from "./Avocado";
 
+const FINISHES = ["Lucida", "Olografica", "Satinata", "Cromo"];
+const MARKS = ["Corona", "Alone", "Scintilla", "Nocciolo"];
+
+function pieceFor(seed: string, cardId: string) {
+  let hash = 2166136261;
+  for (const char of `${seed}:${cardId}`) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619);
+  const value = hash >>> 0;
+  return {
+    serial: (value % 9000 + 1000).toString(),
+    finish: FINISHES[value % FINISHES.length],
+    mark: MARKS[Math.floor(value / 7) % MARKS.length],
+  };
+}
+
 export function CollectibleCard({
   card,
   owned,
   flipped,
+  seed,
   onFlip,
 }: {
   card: Card;
   owned: boolean;
   flipped: boolean;
+  seed: string;
   onFlip: () => void;
 }) {
+  const piece = pieceFor(seed, card.id);
   return (
     <button
       className={`collectible ${owned ? "owned" : "locked"} ${flipped ? "flipped" : ""}`}
@@ -25,10 +42,10 @@ export function CollectibleCard({
     >
       <span className="collectible-inner">
         <span className="collectible-face collectible-front">
-          <small>{card.rarity}</small>
+          <small>{owned ? `#${piece.serial} · ${card.rarity}` : card.rarity}</small>
           <AvocadoLogo className="collectible-avo" alt="" />
           <b>{card.title}</b>
-          <em>{card.blurb}</em>
+          <em>{owned ? `${piece.finish} · ${piece.mark}` : card.blurb}</em>
         </span>
         <span className="collectible-face collectible-back">
           <AvocadoLogo className="collectible-avo" alt="" />

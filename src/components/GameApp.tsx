@@ -329,7 +329,7 @@ export function GameApp() {
       {tab === "carte" ? (
         <section>
           <h2>Collezione</h2>
-          <p className="muted">Ogni carta si ottiene solo dopo aver visto il video. Poi puoi girarla con un tocco.</p>
+          <p className="muted">Ogni carta è un pezzo unico dell&apos;avocado. Si ottiene solo dopo aver visto il video, poi puoi girarla con un tocco.</p>
           <div className="cards">
             {CARDS.map((card) => {
               const have = owned.has(card.id);
@@ -339,6 +339,7 @@ export function GameApp() {
                   card={card}
                   owned={have}
                   flipped={flipped === card.id}
+                  seed={player.name}
                   onFlip={() => {
                     if (have) {
                       setFlipped((current) => (current === card.id ? null : card.id));
@@ -381,7 +382,7 @@ export function GameApp() {
         <div className="watch-sheet">
           <div className="watch-panel reveal-panel">
             <h2>Carta ottenuta</h2>
-            <CollectibleCard card={reveal} owned flipped={false} onFlip={() => undefined} />
+            <CollectibleCard card={reveal} owned flipped={false} seed={player.name} onFlip={() => undefined} />
             <button className="btn" type="button" onClick={() => setReveal(null)}>Mettila in collezione</button>
           </div>
         </div>
@@ -406,7 +407,32 @@ export function GameApp() {
 
       {tab === "guac" ? (
         <>
-          <section className="panel">
+          <section className="panel wallet">
+            <div className="wallet-top">
+              <div>
+                <small>Portafoglio</small>
+                <b>{player.name}</b>
+              </div>
+              <div className="wallet-tg">
+                {player.telegramLinked ? (
+                  <>
+                    <span>Telegram collegato</span>
+                    <button
+                      className="btn ghost wallet-unlink"
+                      type="button"
+                      onClick={async () => {
+                        const data = await act("/api/telegram-unlink");
+                        if (!data.error) flash("Telegram scollegato");
+                      }}
+                    >
+                      Scollega
+                    </button>
+                  </>
+                ) : (
+                  <TelegramLogin />
+                )}
+              </div>
+            </div>
             <div className="wallet-hero">
               <AvocadoCoin className="coin" />
               <div className="big">{player.guac}</div>
@@ -439,17 +465,6 @@ export function GameApp() {
                 </button>
               </div>
             ))}
-          </section>
-          <section className="panel">
-            <h2>Telegram</h2>
-            {player.telegramLinked ? (
-              <p className="muted">Telegram è collegato. Da Telegram, dal PC o da un altro telefono ritrovi questo stesso profilo.</p>
-            ) : (
-              <>
-                <p className="muted">Collega Telegram per ritrovare questo profilo dal PC o da un altro telefono.</p>
-                <TelegramLogin />
-              </>
-            )}
           </section>
           <section className="panel">
             <h2>Movimenti</h2>

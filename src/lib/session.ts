@@ -93,8 +93,25 @@ async function findByIdentity(key: string) {
 }
 
 async function findBySession(token: string) {
-  const rows = await sql<{ id: string }>("select id from players where session_hash = $1", [hashToken(token)]);
+  const rows = await sql<{ id: string; telegram_disconnected: boolean }>(
+    "select id, telegram_disconnected from players where session_hash = $1",
+    [hashToken(token)],
+  );
   return rows[0] ?? null;
+}
+
+async function linkTelegram(playerId: string, telegramId: string) {
+  await sql(
+    "update players set telegram_id = $2, telegram_disconnected = false where id = $1 and telegram_id is null",
+    [playerId, telegramId],
+  );
+}
+
+export async function unlinkTelegram(playerId: string) {
+  await sql(
+    "update players set telegram_id = null, telegram_disconnected = true where id = $1",
+    [playerId],
+  );
 }
 
 async function findByTelegram(telegramId: string) {
@@ -272,7 +289,7 @@ export async function openTelegramLogin(request: Request, telegram: { id: string
   if (token) {
     const cookiePlayer = await findBySession(token);
     if (cookiePlayer) {
-      await sql("update players set telegram_id = $2 where id = $1 and telegram_id is null", [cookiePlayer.id, telegram.id]);
+      await linkTelegram(cookiePlayer.id, telegram.id);
       const linked = await findByTelegram(telegram.id);
       if (linked) return { playerId: linked.id, setCookie: await rememberSession(request, linked.id) };
     }
@@ -304,8 +321,11 @@ export async function openSession(request: Request, name: string): Promise<OpenS
     const token = readCookie(request);
     if (token) {
       const cookiePlayer = await findBySession(token);
+      if (cookiePlayer?.telegram_disconnected) {
+        return { playerId: cookiePlayer.id, setCookie: await rememberSession(request, cookiePlayer.id) };
+      }
       if (cookiePlayer) {
-        await sql("update players set telegram_id = $2 where id = $1 and telegram_id is null", [cookiePlayer.id, telegram.id]);
+        await linkTelegram(cookiePlayer.id, telegram.id);
         const linked = await findByTelegram(telegram.id);
         if (linked) return { playerId: linked.id, setCookie: await rememberSession(request, linked.id) };
       }

@@ -373,25 +373,31 @@ h2 {
   width: min(480px, 100%);
   display: grid;
   grid-template-columns: repeat(5, 1fr);
-  gap: 4px;
-  padding: 8px 8px calc(8px + env(safe-area-inset-bottom));
-  background: #10041fcc;
-  backdrop-filter: blur(10px);
-  border-top: 2px solid #ffffff33;
+  gap: 6px;
+  padding: 12px 8px calc(10px + env(safe-area-inset-bottom));
+  background: linear-gradient(#24104a, #10041f);
+  border-top: 1px solid #ffffff44;
+  box-shadow: 0 -10px 24px #0007;
 }
 
 .nav button {
-  min-height: 52px;
+  min-height: 54px;
   border: 0;
-  border-radius: 12px;
-  background: transparent;
-  color: var(--soft);
+  border-radius: 14px;
+  background: linear-gradient(#3a1870, #1a0838);
+  color: #efe6ff;
   font-size: 11px;
   font-weight: 700;
   cursor: pointer;
+  box-shadow: 0 4px 0 #070210, inset 0 1px 0 #ffffff33;
 }
 
-.nav button.on { background: #2a0d55; color: var(--ye); }
+.nav button.on {
+  transform: translateY(-5px);
+  background: linear-gradient(#ffe566, #f7ee00);
+  color: #1a0838;
+  box-shadow: 0 6px 0 #8a6a00, 0 0 16px #f7ee0066, inset 0 1px 0 #fff8;
+}
 
 .coin {
   width: 32px;
@@ -412,6 +418,46 @@ h2 {
   text-align: center;
   padding: 8px 0 4px;
 }
+
+.wallet-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.wallet-top small {
+  display: block;
+  color: var(--soft);
+  font-size: 12px;
+}
+
+.wallet-top b { font-size: 18px; }
+
+.wallet-tg {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  max-width: 58%;
+  text-align: right;
+}
+
+.wallet-tg span {
+  color: var(--ok);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.wallet-unlink {
+  width: auto;
+  min-height: 36px;
+  padding: 0 12px;
+}
+
+.wallet .telegram-login { justify-content: flex-end; }
+.wallet .telegram-login iframe { max-width: 100%; }
 
 .wallet-hero .big {
   font: 400 52px/1 var(--tit);
