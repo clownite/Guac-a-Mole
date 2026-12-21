@@ -55,6 +55,7 @@ export function GameApp() {
   const [ledger, setLedger] = useState<{ amount: number; reason: string }[]>([]);
   const [recoveryCode, setRecoveryCode] = useState("");
   const [recoverInput, setRecoverInput] = useState("");
+  const [saved, setSaved] = useState(false);
 
   const frame = player?.cosmetics.includes("frame-ciano") ? "ciano" : "";
 
@@ -78,7 +79,9 @@ export function GameApp() {
     localStorage.setItem("guacha-league-name", data.player.name);
     if (data.recoveryCode) setRecoveryCode(data.recoveryCode);
     const state = await api("/api/state");
+    if (state.data.player) setPlayer(state.data.player);
     if (state.data.ledger) setLedger(state.data.ledger);
+    setSaved(Boolean(state.data.player));
   }
 
   async function recover() {
@@ -91,7 +94,17 @@ export function GameApp() {
     setPlayer(data.player);
     localStorage.setItem("guacha-league-name", data.player.name);
     const state = await api("/api/state");
+    if (state.data.player) setPlayer(state.data.player);
     if (state.data.ledger) setLedger(state.data.ledger);
+    setSaved(Boolean(state.data.player));
+  }
+
+  async function sync() {
+    const state = await api("/api/state");
+    if (!state.data.player) return;
+    setPlayer(state.data.player);
+    if (state.data.ledger) setLedger(state.data.ledger);
+    setSaved(true);
   }
 
   useEffect(() => {
@@ -129,6 +142,21 @@ export function GameApp() {
     });
   }, [tab, player?.weekEarned]);
 
+  useEffect(() => {
+    if (!player) return;
+    const tick = () => {
+      if (document.visibilityState === "visible") sync().catch(() => setSaved(false));
+    };
+    const timer = window.setInterval(tick, 15000);
+    window.addEventListener("focus", tick);
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", tick);
+      document.removeEventListener("visibilitychange", tick);
+    };
+  }, [player?.name]);
+
   const quiz = QUIZ;
   const challenge = CHALLENGE;
   const current = play === "quiz" ? quiz[step] : challenge[step];
@@ -149,7 +177,7 @@ export function GameApp() {
         >
           <AvocadoLogo className="logo-img gate-logo" alt="Logo avocado di Guach a Mole" />
           <h2>Guacha League</h2>
-          <p className="muted">Scegli il nome con cui comparirai tra gli Avocadi. Se apri da Telegram, questo account resta legato al tuo profilo.</p>
+          <p className="muted">Scegli il nome con cui comparirai tra gli Avocadi. I progressi restano salvati sul server. Da Telegram ritrovi lo stesso account ogni volta che riapri l&apos;app.</p>
           <input type="text" value={name} onChange={(e) => setName(e.target.value)} maxLength={24} placeholder="Il tuo nome" />
           {error ? <p className="err">{error}</p> : null}
           <button className="btn" type="submit">Entra nella League</button>
@@ -163,7 +191,7 @@ export function GameApp() {
         >
           <h2>Ho già un account</h2>
           <p className="muted">Inserisci il codice di recupero per ritrovare Guac e carte su questo telefono.</p>
-          <input type="text" value={recoverInput} onChange={(e) => setRecoverInput(e.target.value)} maxLength={12} placeholder="Codice, esempio AB12-CD34" />
+          <input type="text" value={recoverInput} onChange={(e) => setRecoverInput(e.target.value)} maxLength={24} placeholder="Codice di recupero" autoCapitalize="characters" autoCorrect="off" spellCheck={false} />
           <button className="btn ghost" type="submit">Recupera account</button>
         </form>
       </main>
@@ -176,7 +204,9 @@ export function GameApp() {
     if (data.player) setPlayer(data.player);
     if (data.error) setError(data.error);
     const state = await api("/api/state");
+    if (state.data.player) setPlayer(state.data.player);
     if (state.data.ledger) setLedger(state.data.ledger);
+    setSaved(Boolean(state.data.player));
     return data;
   }
 
@@ -185,7 +215,7 @@ export function GameApp() {
       {recoveryCode ? (
         <section className="panel">
           <h2>Codice di recupero</h2>
-          <p className="muted">Salvalo. Serve per rientrare nello stesso account da un altro browser o telefono.</p>
+          <p className="muted">Salvalo. I Guac restano sul server, e questo codice li riporta su un altro telefono o browser.</p>
           <p className="big-code">{recoveryCode}</p>
           <button className="btn ghost" type="button" onClick={() => setRecoveryCode("")}>L&apos;ho salvato</button>
         </section>
@@ -222,6 +252,7 @@ export function GameApp() {
           <section className={`panel ${frame}`}>
             <h2>Oggi</h2>
             <p className="muted">Serie: {player.streak} giorni · questa settimana {player.weekEarned} Guac</p>
+            <p className="note">{saved ? "Progressi salvati e sincronizzati." : "Sto sincronizzando i progressi…"}</p>
             <button
               className="btn"
               type="button"
@@ -428,7 +459,7 @@ export function GameApp() {
           </section>
           <section className="panel">
             <h2>Codice di recupero</h2>
-            <p className="muted">Se cambi telefono o browser, usa questo codice per ritrovare l&apos;account. Crearne uno nuovo annulla il precedente.</p>
+            <p className="muted">L&apos;account resta salvato. Da Telegram lo ritrovi riaprendo l&apos;app. Su un altro telefono o browser usa questo codice. Crearne uno nuovo annulla il precedente.</p>
             {recoveryCode ? <p className="big-code">{recoveryCode}</p> : null}
             <button
               className="btn ghost"

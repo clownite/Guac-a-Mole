@@ -1,10 +1,14 @@
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from "node:crypto";
+import { promisify } from "node:util";
 import { getIdentity } from "../../cursor/identity";
 import { sql } from "./db";
 import { telegramUserFrom } from "./telegram";
 import { cleanName, romeWeek } from "./time";
 
 const COOKIE = "guacha_session";
+const COOKIE_MAX_AGE = 60 * 60 * 24 * 400;
+const RECOVERY_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+const scryptAsync = promisify(scrypt);
 
 export type SessionPlayer = { id: string };
 
@@ -26,7 +30,9 @@ function readCookie(request: Request): string | null {
 
 function cookieHeader(token: string, request: Request) {
   const secure = new URL(request.url).protocol === "https:" || process.env.NODE_ENV === "production";
-  return `${COOKIE}=${token}; HttpOnly; Path=/; SameSite=Lax; Max-Age=31536000${secure ? "; Secure" : ""}`;
+  const crossSite = Boolean(request.headers.get("x-telegram-init-data")?.trim()) && secure;
+  const sameSite = crossSite ? "None" : "Lax";
+  return `${COOKIE}=${token}; HttpOnly; Path=/; SameSite=${sameSite}; Max-Age=${COOKIE_MAX_AGE}${secure ? "; Secure" : ""}`;
 }
 
 export function refuseCrossSite(request: Request): boolean {
@@ -78,6 +84,15 @@ async function issueCookie(playerId: string, request: Request) {
   return cookieHeader(fresh, request);
 }
 
+export async function rememberSession(request: Request, playerId: string) {
+  const token = readCookie(request);
+  if (token) {
+    const existing = await findBySession(token);
+    if (existing?.id === playerId) return cookieHeader(token, request);
+  }
+  return issueCookie(playerId, request);
+}
+
 function clientKey(request: Request) {
   const telegram = telegramUserFrom(request);
   if (telegram) return createHash("sha256").update(`tg:${telegram.id}`).digest("hex");
@@ -89,56 +104,126 @@ function clientKey(request: Request) {
   return createHash("sha256").update(`ip:${ip}`).digest("hex");
 }
 
-async function allowNewPlayer(request: Request) {
+async function allowAttempt(request: Request, kind: "new" | "recover", perKey: number, globalCap: number) {
   const key = clientKey(request);
   await sql("delete from session_attempts where created_at < now() - interval '2 hours'");
   const recent = await sql<{ n: string }>(
-    "select count(*)::text as n from session_attempts where ip_hash = $1 and created_at > now() - interval '1 hour'",
-    [key],
+    "select count(*)::text as n from session_attempts where kind = $1 and ip_hash = $2 and created_at > now() - interval '1 hour'",
+    [kind, key],
   );
   const global = await sql<{ n: string }>(
-    "select count(*)::text as n from session_attempts where created_at > now() - interval '1 hour'",
+    "select count(*)::text as n from session_attempts where kind = $1 and created_at > now() - interval '1 hour'",
+    [kind],
   );
-  if (Number(recent[0]?.n ?? 0) >= 8 || Number(global[0]?.n ?? 0) >= 300) return false;
-  await sql("insert into session_attempts (ip_hash) values ($1)", [key]);
+  if (Number(recent[0]?.n ?? 0) >= perKey || Number(global[0]?.n ?? 0) >= globalCap) return false;
+  await sql("insert into session_attempts (ip_hash, kind) values ($1, $2)", [key, kind]);
   return true;
 }
 
-export function hashRecovery(code: string) {
+async function allowNewPlayer(request: Request) {
+  return allowAttempt(request, "new", 8, 300);
+}
+
+async function allowRecovery(request: Request) {
+  return allowAttempt(request, "recover", 5, 80);
+}
+
+function normalizeRecovery(code: string) {
+  return code
+    .toUpperCase()
+    .replace(/[IL]/g, "1")
+    .replace(/O/g, "0")
+    .replace(/[^A-Z0-9]/g, "");
+}
+
+function legacyRecoveryHash(code: string) {
   return createHash("sha256").update(code.replace(/[^A-Za-z0-9]/g, "").toUpperCase()).digest("hex");
 }
 
+function lookupRecovery(code: string) {
+  return createHash("sha256").update(`lookup:${normalizeRecovery(code)}`).digest("hex");
+}
+
+async function hashRecovery(code: string, salt: string) {
+  const key = (await scryptAsync(normalizeRecovery(code), salt, 32)) as Buffer;
+  return key.toString("hex");
+}
+
+function safeEqualHex(left: string, right: string) {
+  const a = Buffer.from(left, "hex");
+  const b = Buffer.from(right, "hex");
+  return a.length === b.length && a.length > 0 && timingSafeEqual(a, b);
+}
+
 export function freshRecoveryCode() {
-  const raw = randomBytes(4).toString("hex").toUpperCase();
-  return `${raw.slice(0, 4)}-${raw.slice(4)}`;
+  const bytes = randomBytes(16);
+  let raw = "";
+  for (const byte of bytes) raw += RECOVERY_ALPHABET[byte % RECOVERY_ALPHABET.length];
+  return `${raw.slice(0, 4)}-${raw.slice(4, 8)}-${raw.slice(8, 12)}-${raw.slice(12)}`;
+}
+
+async function storeRecovery(playerId: string, code: string) {
+  const salt = randomBytes(16).toString("hex");
+  const hash = await hashRecovery(code, salt);
+  await sql(
+    "update players set recovery_hash = $2, recovery_salt = $3, recovery_lookup = $4 where id = $1",
+    [playerId, hash, salt, lookupRecovery(code)],
+  );
 }
 
 export async function ensureRecoveryCode(playerId: string): Promise<string | null> {
   const rows = await sql<{ recovery_hash: string | null }>("select recovery_hash from players where id = $1", [playerId]);
   if (rows[0]?.recovery_hash) return null;
   const code = freshRecoveryCode();
+  const salt = randomBytes(16).toString("hex");
+  const hash = await hashRecovery(code, salt);
   const updated = await sql<{ id: string }>(
-    "update players set recovery_hash = $2 where id = $1 and recovery_hash is null returning id",
-    [playerId, hashRecovery(code)],
+    `update players
+     set recovery_hash = $2, recovery_salt = $3, recovery_lookup = $4
+     where id = $1 and recovery_hash is null
+     returning id`,
+    [playerId, hash, salt, lookupRecovery(code)],
   );
   return updated[0] ? code : null;
 }
 
 export async function rotateRecoveryCode(playerId: string): Promise<string> {
   const code = freshRecoveryCode();
-  await sql("update players set recovery_hash = $2 where id = $1", [playerId, hashRecovery(code)]);
+  await storeRecovery(playerId, code);
   return code;
 }
 
-export async function recoverPlayer(request: Request, code: string): Promise<OpenSessionResult> {
-  if (!(await allowNewPlayer(request))) return { error: "Troppi tentativi. Riprova tra poco.", status: 429 };
-  const hash = hashRecovery(code);
-  if (hashRecovery("") === hash || code.replace(/[^A-Za-z0-9]/g, "").length < 8) {
-    return { error: "Codice non valido", status: 400 };
+async function findRecoveryPlayer(code: string) {
+  const normalized = normalizeRecovery(code);
+  if (normalized.length !== 8 && normalized.length !== 16) return null;
+
+  const modern = await sql<{ id: string; recovery_hash: string; recovery_salt: string }>(
+    "select id, recovery_hash, recovery_salt from players where recovery_lookup = $1",
+    [lookupRecovery(code)],
+  );
+  if (modern[0]?.recovery_salt && modern[0].recovery_hash) {
+    const hashed = await hashRecovery(code, modern[0].recovery_salt);
+    return safeEqualHex(hashed, modern[0].recovery_hash) ? { id: modern[0].id } : null;
   }
-  const rows = await sql<{ id: string }>("select id from players where recovery_hash = $1", [hash]);
-  if (!rows[0]) return { error: "Codice non valido", status: 404 };
-  return { playerId: rows[0].id, setCookie: await issueCookie(rows[0].id, request) };
+
+  const legacy = legacyRecoveryHash(code);
+  const old = await sql<{ id: string; recovery_hash: string }>(
+    "select id, recovery_hash from players where recovery_hash = $1 and recovery_salt is null",
+    [legacy],
+  );
+  if (!old[0] || !safeEqualHex(old[0].recovery_hash, legacy)) {
+    await hashRecovery(code, "00".repeat(16));
+    return null;
+  }
+  await storeRecovery(old[0].id, code);
+  return { id: old[0].id };
+}
+
+export async function recoverPlayer(request: Request, code: string): Promise<OpenSessionResult> {
+  if (!(await allowRecovery(request))) return { error: "Troppi tentativi. Riprova tra poco.", status: 429 };
+  const found = await findRecoveryPlayer(code);
+  if (!found) return { error: "Codice non valido", status: 404 };
+  return { playerId: found.id, setCookie: await issueCookie(found.id, request) };
 }
 
 export type OpenSessionResult =
@@ -158,14 +243,14 @@ export async function openSession(request: Request, name: string): Promise<OpenS
   const clean = cleanName(name);
   if (telegram) {
     const existing = await findByTelegram(telegram.id);
-    if (existing) return { playerId: existing.id, setCookie: await issueCookie(existing.id, request) };
+    if (existing) return { playerId: existing.id, setCookie: await rememberSession(request, existing.id) };
     const token = readCookie(request);
     if (token) {
       const cookiePlayer = await findBySession(token);
       if (cookiePlayer) {
         await sql("update players set telegram_id = $2 where id = $1 and telegram_id is null", [cookiePlayer.id, telegram.id]);
         const linked = await findByTelegram(telegram.id);
-        if (linked) return { playerId: linked.id, setCookie: await issueCookie(linked.id, request) };
+        if (linked) return { playerId: linked.id, setCookie: await rememberSession(request, linked.id) };
       }
     }
     if (chosen.length < 2) return { needsName: true };
@@ -184,7 +269,7 @@ export async function openSession(request: Request, name: string): Promise<OpenS
     const existing = await findByIdentity(key);
     if (existing) {
       if (chosen.length >= 2) await sql("update players set name = $2 where id = $1", [existing.id, clean]);
-      return { playerId: existing.id };
+      return { playerId: existing.id, setCookie: await rememberSession(request, existing.id) };
     }
     if (chosen.length < 2) return { needsName: true };
     if (!(await allowNewPlayer(request))) return { error: "Troppi accessi nuovi. Riprova tra poco.", status: 429 };
@@ -194,7 +279,7 @@ export async function openSession(request: Request, name: string): Promise<OpenS
       [id, clean, romeWeek(), key],
     );
     await sql("insert into ledger (player_id, amount, reason) values ($1, $2, $3)", [id, 40, "Benvenuto nella League"]);
-    return { playerId: id };
+    return { playerId: id, setCookie: await rememberSession(request, id) };
   }
 
   const token = readCookie(request);
@@ -202,7 +287,7 @@ export async function openSession(request: Request, name: string): Promise<OpenS
     const existing = await findBySession(token);
     if (existing) {
       if (chosen.length >= 2) await sql("update players set name = $2 where id = $1", [existing.id, clean]);
-      return { playerId: existing.id };
+      return { playerId: existing.id, setCookie: await rememberSession(request, existing.id) };
     }
   }
 

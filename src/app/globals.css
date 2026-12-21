@@ -300,10 +300,11 @@ h2 {
 .name-gate form { width: min(420px, 100%); }
 
 .big-code {
-  font: 400 28px/1 var(--tit);
+  font: 400 22px/1.2 var(--tit);
   color: var(--ye);
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
   margin: 0 0 12px;
+  overflow-wrap: anywhere;
 }
 
 input[type="text"] {
