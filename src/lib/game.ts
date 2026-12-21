@@ -1,6 +1,7 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { CHALLENGE_ANSWERS, QUIZ_ANSWERS } from "./answers";
 import { BUILDS, CARDS, CHALLENGE, QUIZ, SHOP } from "./data";
+import { watchAnswersMatch, watchQuestions, type WatchQuestion } from "./watch-quiz";
 import { sql } from "./db";
 import { romeToday, romeWeek } from "./time";
 import { youtubeVideoIsPublic } from "./youtube";
@@ -236,28 +237,52 @@ async function readWatch(id: string, cardId: string, token: string) {
 export async function startWatch(
   id: string,
   cardId: string,
-): Promise<{ error?: string; token?: string; watchedSeconds?: number; needed?: number }> {
+): Promise<{
+  error?: string;
+  token?: string;
+  watchedSeconds?: number;
+  needed?: number;
+  complete?: boolean;
+  questions?: WatchQuestion[];
+}> {
   const card = CARDS.find((item) => item.id === cardId);
   if (!card) return { error: "Carta sconosciuta" };
   if (!(await youtubeVideoIsPublic(card.youtubeId))) return { error: "Il video non è disponibile su YouTube" };
   const token = randomBytes(24).toString("base64url");
-  const saved = await sql<{ watched_seconds: number }>(
+  const saved = await sql<{ watched_seconds: number; quiz_passed: boolean }>(
     `insert into card_watches (player_id, card_id, watch_token, session_started_at, session_base_seconds, session_running)
      values ($1, $2, $3, now(), 0, true)
      on conflict (player_id, card_id) do update
        set updated_at = now(), last_position = null, watch_token = $3, session_started_at = now(),
-           session_base_seconds = card_watches.watched_seconds, session_running = true
-     returning watched_seconds`,
+           session_base_seconds = card_watches.watched_seconds, session_running = true,
+           quiz_tries = case when card_watches.quiz_tries >= 5 then 0 else card_watches.quiz_tries end
+     returning watched_seconds, quiz_passed`,
     [id, cardId, token],
   );
-  return { token, watchedSeconds: saved[0]?.watched_seconds ?? 0, needed: watchNeeded(card.seconds) };
+  const watchedSeconds = saved[0]?.watched_seconds ?? 0;
+  const needed = watchNeeded(card.seconds);
+  const complete = watchedSeconds >= needed;
+  return {
+    token,
+    watchedSeconds,
+    needed,
+    complete,
+    questions: complete && !saved[0]?.quiz_passed ? watchQuestions(cardId) ?? undefined : undefined,
+  };
 }
 
 export async function syncWatch(
   id: string,
   cardId: string,
   token: string,
-): Promise<{ player: PublicPlayer; complete: boolean; watchedSeconds: number; needed: number; error?: string }> {
+): Promise<{
+  player: PublicPlayer;
+  complete: boolean;
+  watchedSeconds: number;
+  needed: number;
+  questions?: WatchQuestion[];
+  error?: string;
+}> {
   const row = await readPlayer(id);
   const card = CARDS.find((item) => item.id === cardId);
   const needed = card ? watchNeeded(card.seconds) : 0;
@@ -280,15 +305,19 @@ export async function syncWatch(
   }
   const watchedSeconds = credited[0].watched_seconds;
   const complete = watchedSeconds >= needed;
-  if (complete) {
-    await sql(
-      `update players
-       set watched_cards = case when watched_cards ? $2 then watched_cards else watched_cards || jsonb_build_array($2::text) end
-       where id = $1`,
-      [id, cardId],
-    );
-  }
-  return { player: (await getPlayer(id))!, complete, watchedSeconds, needed };
+  const passed = complete
+    ? await sql<{ quiz_passed: boolean }>(
+        "select quiz_passed from card_watches where player_id = $1 and card_id = $2",
+        [id, cardId],
+      )
+    : [];
+  return {
+    player: (await getPlayer(id))!,
+    complete,
+    watchedSeconds,
+    needed,
+    questions: complete && !passed[0]?.quiz_passed ? watchQuestions(cardId) ?? undefined : undefined,
+  };
 }
 
 export async function stopWatch(id: string, cardId: string, token: string): Promise<{ watchedSeconds: number; error?: string }> {
@@ -308,18 +337,54 @@ export async function stopWatch(id: string, cardId: string, token: string): Prom
   return { watchedSeconds: saved[0]?.watched_seconds ?? 0 };
 }
 
-export async function unlockCard(id: string, cardId: string): Promise<{ player: PublicPlayer; error?: string }> {
+export async function unlockCard(
+  id: string,
+  cardId: string,
+  answers: number[],
+): Promise<{ player: PublicPlayer; error?: string }> {
   const row = await readPlayer(id);
   if (!row) return { player: null as unknown as PublicPlayer, error: "Giocatore non trovato" };
   const card = CARDS.find((c) => c.id === cardId);
   if (!card) return { player: toPublic(row), error: "Carta sconosciuta" };
   if (asCards(row.cards).includes(cardId)) return { player: toPublic(row), error: "Carta già tua" };
-  const watches = await sql<{ watched_seconds: number }>(
-    "select watched_seconds from card_watches where player_id = $1 and card_id = $2",
+  const watches = await sql<{ watched_seconds: number; quiz_passed: boolean; quiz_tries: number; quiz_asked_at: string | Date | null }>(
+    "select watched_seconds, quiz_passed, quiz_tries, quiz_asked_at from card_watches where player_id = $1 and card_id = $2",
     [id, cardId],
   );
-  if (!asCards(row.watched_cards).includes(cardId) || (watches[0]?.watched_seconds ?? 0) < watchNeeded(card.seconds)) {
+  const watch = watches[0];
+  if (!watch || watch.watched_seconds < watchNeeded(card.seconds)) {
     return { player: toPublic(row), error: "Guarda il video fino alla fine per ottenere la carta" };
+  }
+  if (!watch.quiz_passed) {
+    if (watch.quiz_tries >= 5) {
+      return { player: toPublic(row), error: "Hai sbagliato troppe volte. Riapri il video e riprova." };
+    }
+    const askedAt = watch.quiz_asked_at ? new Date(watch.quiz_asked_at).getTime() : 0;
+    if (askedAt && Date.now() - askedAt < 2000) {
+      return { player: toPublic(row), error: "Aspetta un attimo prima di riprovare" };
+    }
+    const clean = answers.map((value) => Number(value));
+    if (!watchAnswersMatch(cardId, clean)) {
+      await sql(
+        `update card_watches
+         set quiz_tries = quiz_tries + 1, quiz_asked_at = now(), updated_at = now()
+         where player_id = $1 and card_id = $2`,
+        [id, cardId],
+      );
+      return { player: toPublic(row), error: "Risposta non corretta. Riguarda il video e riprova." };
+    }
+    await sql(
+      `update card_watches
+       set quiz_passed = true, quiz_asked_at = now(), updated_at = now()
+       where player_id = $1 and card_id = $2`,
+      [id, cardId],
+    );
+    await sql(
+      `update players
+       set watched_cards = case when watched_cards ? $2 then watched_cards else watched_cards || jsonb_build_array($2::text) end
+       where id = $1`,
+      [id, cardId],
+    );
   }
   const claimed = await sql<{ id: string }>(
     `update players

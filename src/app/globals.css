@@ -434,12 +434,18 @@ h2 {
 
 .watch-panel {
   width: min(448px, 100%);
+  max-height: calc(100dvh - 120px);
+  overflow: auto;
   padding: 16px;
   border-radius: 18px;
   border: 2px solid var(--wh);
   background: var(--piastra);
   box-shadow: 5px 6px 0 var(--mg);
 }
+
+.watch-quiz { margin: 8px 0 12px; }
+.watch-quiz p { margin: 12px 0 8px; }
+.watch-quiz .btn { width: 100%; margin-top: 8px; }
 
 .watch-frame {
   position: relative;

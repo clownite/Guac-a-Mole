@@ -1,10 +1,15 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Card } from "@/lib/data";
 
 type YoutubePlayer = {
   destroy: () => void;
+};
+
+type WatchQuestion = {
+  prompt: string;
+  options: string[];
 };
 
 declare global {
@@ -41,13 +46,22 @@ function loadYoutubeApi() {
 export function WatchPlayer({
   card,
   percent,
+  questions,
+  error,
+  onAnswer,
+  onPick,
   onClose,
 }: {
   card: Card;
   percent: number;
+  questions: WatchQuestion[] | null;
+  error: string;
+  onAnswer: (answers: number[]) => void;
+  onPick: () => void;
   onClose: () => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
+  const [picked, setPicked] = useState<number[]>([]);
 
   useEffect(() => {
     let player: YoutubePlayer | null = null;
@@ -65,15 +79,52 @@ export function WatchPlayer({
     };
   }, [card]);
 
+  useEffect(() => {
+    setPicked([]);
+  }, [card.id]);
+
   const shown = Math.min(100, Math.max(0, Math.round(percent)));
+  const ready = Boolean(questions?.length) && questions!.every((_, index) => picked[index] !== undefined);
 
   return (
     <div className="watch-sheet">
       <div className="watch-panel">
         <h2>{card.title}</h2>
-        <p className="muted">Tieni aperto il video fino alla fine. Il tempo lo conta il server, poi la carta entra nella collezione.</p>
+        <p className="muted">
+          {questions
+            ? "Il server ha contato il tempo del video. Rispondi alle domande sul video per prendere la carta."
+            : "Tieni aperto il video fino alla fine. Il tempo lo conta il server, poi rispondi alle domande sul video."}
+        </p>
         <div className="watch-frame"><div ref={host} /></div>
         <p className="note">Visto {shown}%</p>
+        {questions ? (
+          <div className="watch-quiz">
+            {error ? <p className="err">{error}</p> : null}
+            {questions.map((question, questionIndex) => (
+              <div key={question.prompt}>
+                <p>{question.prompt}</p>
+                {question.options.map((option, optionIndex) => (
+                  <button
+                    key={option}
+                    className={`choice ${picked[questionIndex] === optionIndex ? "on" : ""}`}
+                    type="button"
+                    onClick={() => {
+                      const next = [...picked];
+                      next[questionIndex] = optionIndex;
+                      setPicked(next);
+                      onPick();
+                    }}
+                  >
+                    {option}
+                  </button>
+                ))}
+              </div>
+            ))}
+            <button className="btn" type="button" disabled={!ready} onClick={() => onAnswer(picked)}>
+              Prendi la carta
+            </button>
+          </div>
+        ) : null}
         <button className="btn ghost" type="button" onClick={onClose}>Chiudi</button>
       </div>
     </div>
