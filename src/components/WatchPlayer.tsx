@@ -48,7 +48,7 @@ export function WatchPlayer({
   onClose,
 }: {
   card: Card;
-  onProgress: (seconds: number, ended: boolean) => void;
+  onProgress: (ended: boolean) => void;
   onClose: () => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
@@ -69,7 +69,7 @@ export function WatchPlayer({
         playerVars: { rel: 0, modestbranding: 1, playsinline: 1 },
         events: {
           onStateChange: (event) => {
-            if (event.data === window.YT?.PlayerState.ENDED) progress.current(Math.max(watched.current, card.seconds), true);
+            if (event.data === window.YT?.PlayerState.ENDED) progress.current(true);
           },
         },
       });
@@ -81,7 +81,7 @@ export function WatchPlayer({
           const delta = now - lastTime.current;
           if (delta > 0 && delta < 2.5) watched.current += delta;
           setSeen(Math.floor(watched.current));
-          progress.current(watched.current, false);
+          progress.current(false);
         }
         lastTime.current = now;
       }, 1000);
