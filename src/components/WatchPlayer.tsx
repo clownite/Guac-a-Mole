@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { Card } from "@/lib/data";
 
 type YoutubePlayer = {
@@ -19,13 +20,7 @@ type WatchQuestion = {
 declare global {
   interface Window {
     YT?: {
-      Player: new (
-        element: HTMLElement,
-        options: {
-          videoId: string;
-          playerVars?: Record<string, number | string>;
-        },
-      ) => YoutubePlayer;
+      Player: new (element: HTMLElement) => YoutubePlayer;
     };
     onYouTubeIframeAPIReady?: () => void;
   }
@@ -66,7 +61,7 @@ export function WatchPlayer({
   onClose: () => void;
   onPlayback: (sample: PlaybackSample) => void;
 }) {
-  const host = useRef<HTMLDivElement>(null);
+  const host = useRef<HTMLIFrameElement>(null);
   const playerRef = useRef<YoutubePlayer | null>(null);
   const playbackRef = useRef(onPlayback);
   const [picked, setPicked] = useState<number[]>([]);
@@ -75,12 +70,10 @@ export function WatchPlayer({
   useEffect(() => {
     let player: YoutubePlayer | null = null;
     let cancelled = false;
+    const frame = host.current;
     loadYoutubeApi().then(() => {
-      if (cancelled || !host.current || !window.YT) return;
-      player = new window.YT.Player(host.current, {
-        videoId: card.youtubeId,
-        playerVars: { rel: 0, modestbranding: 1, playsinline: 1 },
-      });
+      if (cancelled || !frame || !window.YT) return;
+      player = new window.YT.Player(frame);
       playerRef.current = player;
     });
     return () => {
@@ -117,7 +110,7 @@ export function WatchPlayer({
   const shown = Math.min(100, Math.max(0, Math.round(percent)));
   const ready = Boolean(questions?.length) && questions!.every((_, index) => picked[index] !== undefined);
 
-  return (
+  const sheet = (
     <div className="watch-sheet">
       <div className="watch-panel">
         <h2>{card.title}</h2>
@@ -126,7 +119,15 @@ export function WatchPlayer({
             ? "Il server ha contato il tempo del video. Rispondi alle domande sul video per prendere la carta."
             : "Fai partire il video e tienilo in riproduzione. Ogni controllo aggiunge solo i secondi passati dal precedente, poi rispondi alle domande sul video."}
         </p>
-        <div className="watch-frame"><div ref={host} /></div>
+        <div className="watch-frame">
+          <iframe
+            ref={host}
+            title={card.title}
+            src={`https://www.youtube.com/embed/${card.youtubeId}?enablejsapi=1&rel=0&modestbranding=1&playsinline=1`}
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+            allowFullScreen
+          />
+        </div>
         <p className="note">Visto {shown}%</p>
         {questions ? (
           <div className="watch-quiz">
@@ -160,4 +161,6 @@ export function WatchPlayer({
       </div>
     </div>
   );
+
+  return createPortal(sheet, document.body);
 }

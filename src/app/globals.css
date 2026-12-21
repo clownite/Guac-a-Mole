@@ -302,6 +302,22 @@ h2 {
   cursor: pointer;
   overflow: visible;
   border-radius: 16px;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.collectible.flat {
+  perspective: none;
+}
+
+.collectible.flat .collectible-inner,
+.collectible.flat .collectible-front {
+  transform: none;
+  transition: none;
+  visibility: visible;
+}
+
+.app.watching .cards {
+  visibility: hidden;
 }
 
 .collectible-inner {
@@ -683,11 +699,11 @@ h2 {
 .watch-sheet {
   position: fixed;
   inset: 0;
-  z-index: 8;
+  z-index: 40;
   display: grid;
-  place-items: end center;
-  padding: 16px 16px 96px;
-  background: #070210cc;
+  place-items: center;
+  padding: 16px;
+  background: #070210;
 }
 
 .watch-panel {

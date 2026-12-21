@@ -41,7 +41,7 @@ export function CollectibleCard({
   const captured = capture ? formatCaptureDate(capture.capturedAt) : "";
   return (
     <button
-      className={`collectible look-${card.id} rarity-${card.rarity} ${owned ? "owned" : "locked"} ${flipped ? "flipped" : ""}`}
+      className={`collectible look-${card.id} rarity-${card.rarity} ${owned ? "owned" : "locked flat"} ${flipped ? "flipped" : ""}`}
       type="button"
       style={{ "--glow": card.glow, "--hue": `${card.hue}deg` } as CSSProperties}
       onClick={onFlip}
@@ -57,18 +57,20 @@ export function CollectibleCard({
             <em>{owned ? "Tocca per girare" : "Guarda il video"}</em>
           </span>
         </span>
-        <span className="collectible-face collectible-back">
-          <span className="collectible-clip">
-            <span className="card-art" aria-hidden="true" />
-            <span className="glare" aria-hidden="true" />
-            <span className="glare late" aria-hidden="true" />
-            <small>{owned && capture ? `#${capture.serial} · ${RARITY[card.rarity]}` : RARITY[card.rarity]}</small>
-            <AvocadoLogo className="collectible-avo" alt="" />
-            <b>{card.title}</b>
-            <em>{owned && captured ? `Catturata il ${captured}` : look.material}</em>
-            <span className="card-stamp">{look.stamp}</span>
+        {owned ? (
+          <span className="collectible-face collectible-back">
+            <span className="collectible-clip">
+              <span className="card-art" aria-hidden="true" />
+              <span className="glare" aria-hidden="true" />
+              <span className="glare late" aria-hidden="true" />
+              <small>{capture ? `#${capture.serial} · ${RARITY[card.rarity]}` : RARITY[card.rarity]}</small>
+              <AvocadoLogo className="collectible-avo" alt="" />
+              <b>{card.title}</b>
+              <em>{captured ? `Catturata il ${captured}` : look.material}</em>
+              <span className="card-stamp">{look.stamp}</span>
+            </span>
           </span>
-        </span>
+        ) : null}
       </span>
     </button>
   );

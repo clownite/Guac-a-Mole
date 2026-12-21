@@ -269,7 +269,7 @@ export function GameApp() {
   }
 
   return (
-    <main className="app">
+    <main className={`app${watching ? " watching" : ""}`}>
       <header className="top">
         <div className="brand"><AvocadoLogo className="logo-img coin" alt="" /> Guacha League</div>
         <button className="guac-pill" type="button" onClick={() => setTab("guac")}>
