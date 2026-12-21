@@ -4,7 +4,6 @@ import { useEffect, useRef } from "react";
 import type { Card } from "@/lib/data";
 
 type YoutubePlayer = {
-  getPlayerState: () => number;
   destroy: () => void;
 };
 
@@ -18,7 +17,6 @@ declare global {
           playerVars?: Record<string, number | string>;
         },
       ) => YoutubePlayer;
-      PlayerState: { PLAYING: number };
     };
     onYouTubeIframeAPIReady?: () => void;
   }
@@ -43,21 +41,16 @@ function loadYoutubeApi() {
 export function WatchPlayer({
   card,
   percent,
-  onPlaying,
   onClose,
 }: {
   card: Card;
   percent: number;
-  onPlaying: (playing: boolean) => void;
   onClose: () => void;
 }) {
-  const playing = useRef(onPlaying);
-  playing.current = onPlaying;
   const host = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let player: YoutubePlayer | null = null;
-    let timer = 0;
     let cancelled = false;
     loadYoutubeApi().then(() => {
       if (cancelled || !host.current || !window.YT) return;
@@ -65,15 +58,9 @@ export function WatchPlayer({
         videoId: card.youtubeId,
         playerVars: { rel: 0, modestbranding: 1, playsinline: 1 },
       });
-      timer = window.setInterval(() => {
-        if (!player || !window.YT) return;
-        playing.current(player.getPlayerState() === window.YT.PlayerState.PLAYING);
-      }, 1000);
     });
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
-      playing.current(false);
       player?.destroy();
     };
   }, [card]);
@@ -84,7 +71,7 @@ export function WatchPlayer({
     <div className="watch-sheet">
       <div className="watch-panel">
         <h2>{card.title}</h2>
-        <p className="muted">Guarda il video fino alla fine. Poi la carta entra nella collezione.</p>
+        <p className="muted">Tieni aperto il video fino alla fine. Il tempo lo conta il server, poi la carta entra nella collezione.</p>
         <div className="watch-frame"><div ref={host} /></div>
         <p className="note">Visto {shown}%</p>
         <button className="btn ghost" type="button" onClick={onClose}>Chiudi</button>

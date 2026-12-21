@@ -63,7 +63,6 @@ export function GameApp() {
   const [reveal, setReveal] = useState<Card | null>(null);
   const [telegramOpen, setTelegramOpen] = useState(false);
   const watchToken = useRef("");
-  const watchRunning = useRef(false);
   const [watchPercent, setWatchPercent] = useState(0);
 
   const frame = player?.cosmetics.includes("frame-ciano") ? "ciano" : "";
@@ -406,7 +405,6 @@ export function GameApp() {
                     }
                     setWatching(card);
                     setWatchPercent(0);
-                    watchRunning.current = false;
                     watchToken.current = "";
                     api("/api/watch", { method: "POST", body: JSON.stringify({ cardId: card.id }) })
                       .then(({ data }) => {
@@ -430,23 +428,10 @@ export function GameApp() {
         <WatchPlayer
           card={watching}
           percent={watchPercent}
-          onPlaying={(playing) => {
-            const token = watchToken.current;
-            if (!token || watchRunning.current === playing) return;
-            watchRunning.current = playing;
-            api("/api/watch", { method: "POST", body: JSON.stringify({ cardId: watching.id, token, running: playing }) }).then(({ data }) => {
-              if (typeof data.watchedSeconds === "number" && typeof data.needed === "number" && data.needed > 0) {
-                setWatchPercent((data.watchedSeconds / data.needed) * 100);
-              }
-            }).catch(() => {
-              watchRunning.current = !playing;
-            });
-          }}
           onClose={() => {
             const token = watchToken.current;
             const cardId = watching.id;
             watchToken.current = "";
-            watchRunning.current = false;
             setWatching(null);
             if (token) {
               api("/api/watch", { method: "POST", body: JSON.stringify({ cardId, token, stop: true }) }).catch(() => undefined);
