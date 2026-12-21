@@ -132,7 +132,10 @@ a { color: var(--cy); }
   margin-bottom: 14px;
 }
 
-.panel.ciano { box-shadow: 5px 6px 0 var(--cy); }
+.panel.ciano { border-color: var(--cy); box-shadow: 5px 6px 0 var(--cy); }
+.panel.magenta { border-color: var(--mg); box-shadow: 5px 6px 0 var(--mg); }
+.panel.oro { border-color: var(--ye); box-shadow: 5px 6px 0 var(--ye); }
+.panel.avocado { border-color: var(--ok); box-shadow: 5px 6px 0 var(--ok); }
 
 h2 {
   font: 400 26px/1.05 var(--tit);

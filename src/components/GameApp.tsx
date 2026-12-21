@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { AvocadoCoin, AvocadoLogo, Guacha } from "./Avocado";
 import { CollectibleCard } from "./CollectibleCard";
 import { WatchPlayer } from "./WatchPlayer";
-import { BUILDS, CARDS, CHALLENGE, LINKS, QUIZ, SHOP, SNAPSHOT_DATE } from "@/lib/data";
+import { CARDS, CHALLENGE, LINKS, QUIZ, SHOP } from "@/lib/data";
 import type { Card } from "@/lib/data";
 
 type Player = {
@@ -26,6 +26,13 @@ type Player = {
 
 type Tab = "home" | "gioca" | "carte" | "classifica" | "guac";
 type PlayMode = "menu" | "quiz" | "challenge" | "predict";
+
+const FRAME_RANK = ["frame-avocado", "frame-oro", "frame-magenta", "frame-ciano"];
+
+function ownedFrame(cosmetics: string[]) {
+  const id = FRAME_RANK.find((item) => cosmetics.includes(item));
+  return id ? id.slice("frame-".length) : "";
+}
 
 function telegramInitData() {
   return (window as unknown as { Telegram?: { WebApp?: { initData?: string } } }).Telegram?.WebApp?.initData ?? "";
@@ -72,8 +79,11 @@ export function GameApp() {
   const [watchPercent, setWatchPercent] = useState(0);
   const [watchQuestions, setWatchQuestions] = useState<{ prompt: string; options: string[] }[] | null>(null);
   const [watchError, setWatchError] = useState("");
+  const [recoveryCode, setRecoveryCode] = useState("");
+  const [recoverInput, setRecoverInput] = useState("");
+  const [race, setRace] = useState<{ builds: { id: string; name: string; score: number; fps: number }[]; label: string; live: boolean } | null>(null);
 
-  const frame = player?.cosmetics.includes("frame-ciano") ? "ciano" : "";
+  const frame = player ? ownedFrame(player.cosmetics) : "";
 
   function flash(text: string) {
     setToast(text);
@@ -182,9 +192,8 @@ export function GameApp() {
     let cancelled = false;
     const pull = () => {
       const token = watchToken.current;
-      if (!token) return;
-      const { playing, position } = playback.current;
-      api("/api/watch", { method: "POST", body: JSON.stringify({ cardId: watching.id, sync: true, token, playing, position }) }).then(async ({ data }) => {
+      if (!token || !playback.current.playing) return;
+      api("/api/watch", { method: "POST", body: JSON.stringify({ cardId: watching.id, sync: true, token }) }).then(async ({ data }) => {
         if (cancelled) return;
         if (typeof data.watchedSeconds === "number" && typeof data.needed === "number" && data.needed > 0) {
           setWatchPercent((data.watchedSeconds / data.needed) * 100);
@@ -201,6 +210,18 @@ export function GameApp() {
       window.clearInterval(timer);
     };
   }, [watching]);
+
+  useEffect(() => {
+    if (play !== "predict") return;
+    let cancelled = false;
+    api("/api/portwatch").then(({ data }) => {
+      if (cancelled || !Array.isArray(data.builds)) return;
+      setRace({ builds: data.builds, label: String(data.label ?? ""), live: data.live === true });
+    }).catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [play]);
 
   const quiz = QUIZ;
   const challenge = CHALLENGE;
@@ -391,12 +412,17 @@ export function GameApp() {
               <p className="kicker">Settimana</p>
               <h2>Pronostico</h2>
               <p className="muted">
-                Snapshot PortWatch del {SNAPSHOT_DATE}. Scegli chi pensi resterà in testa. Se a fine settimana è ancora primo, prendi 20 Guac. Il link porta alla classifica pubblica, non ai download.
+                {race?.live
+                  ? `Classifica PortWatch aggiornata il ${race.label}. Scegli chi pensi resterà in testa. Se a fine settimana è ancora primo, prendi 20 Guac.`
+                  : race
+                    ? `Classifica PortWatch del ${race.label}. Il sito non risponde, quindi uso questo snapshot. Se a fine settimana è ancora primo, prendi 20 Guac.`
+                    : "Carico la classifica PortWatch…"}
+                {" "}Il link porta alla classifica pubblica, non ai download.
               </p>
-              {BUILDS.map((b) => (
+              {(race?.builds ?? []).map((b) => (
                 <button
                   key={b.id}
-                  className={`choice ${player.prediction === b.id ? "on" : ""}`}
+                  className={`choice ${player.prediction === b.id || (player.prediction === "penguin" && b.id === "pengvin") ? "on" : ""}`}
                   type="button"
                   disabled={Boolean(player.prediction)}
                   onClick={async () => {
@@ -565,7 +591,59 @@ export function GameApp() {
               I Guac si guadagnano giocando e si spendono in titoli e bordi. Le carte si ottengono guardando i video. I Guac sono punti di gioco: non sono un token, non si comprano e non si convertono in denaro.
             </p>
           </section>
-          <section className="panel ciano">
+          <section className="panel">
+            <p className="kicker">Profilo</p>
+            <h2>Codice di recupero</h2>
+            <p className="muted">
+              Crealo quando vuoi riaprire questo profilo su un altro dispositivo. Si vede solo qui, in questo momento. Un codice nuovo spegne quello precedente.
+            </p>
+            {recoveryCode ? <p className="big-code">{recoveryCode}</p> : null}
+            <button
+              className="btn"
+              type="button"
+              onClick={async () => {
+                const data = await act("/api/recovery");
+                if (typeof data.recoveryCode === "string") setRecoveryCode(data.recoveryCode);
+              }}
+            >
+              {recoveryCode ? "Crea un codice nuovo" : "Crea il codice di recupero"}
+            </button>
+            {recoveryCode ? (
+              <button
+                className="btn ghost back"
+                type="button"
+                onClick={() => {
+                  navigator.clipboard.writeText(recoveryCode).then(() => flash("Codice copiato")).catch(() => flash("Copia il codice a mano"));
+                }}
+              >
+                Copia
+              </button>
+            ) : null}
+            <input
+              type="text"
+              value={recoverInput}
+              autoComplete="off"
+              spellCheck={false}
+              placeholder="Incolla un codice"
+              onChange={(event) => setRecoverInput(event.target.value)}
+            />
+            <button
+              className="btn ghost"
+              type="button"
+              disabled={recoverInput.trim().length < 8}
+              onClick={async () => {
+                const data = await act("/api/recover", { code: recoverInput });
+                if (!data.error) {
+                  setRecoverInput("");
+                  setRecoveryCode("");
+                  flash("Profilo recuperato");
+                }
+              }}
+            >
+              Recupera profilo
+            </button>
+          </section>
+          <section className="panel">
             <p className="kicker">Spendi Guac</p>
             <h2>Bottega</h2>
             {SHOP.map((item) => (
@@ -755,6 +833,7 @@ function TelegramLogin() {
     <div>
       <div className="telegram-login" ref={box} />
       {note ? <p className="muted">{note}</p> : null}
+      <p className="note">Se il pulsante non compare, in BotFather il dominio del login deve essere guacha-league.apps.grok.bot.</p>
     </div>
   );
 }

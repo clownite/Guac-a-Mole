@@ -1,7 +1,8 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { CHALLENGE_ANSWERS, QUIZ_ANSWERS } from "./answers";
 import { cardSerial } from "./card-piece";
-import { BUILDS, CARDS, CHALLENGE, QUIZ, SHOP } from "./data";
+import { CARDS, CHALLENGE, QUIZ, SHOP } from "./data";
+import { canonicalBuildId, portwatchBoard } from "./portwatch";
 import { watchAnswersMatch, watchQuestions, type WatchQuestion } from "./watch-quiz";
 import { sql } from "./db";
 import { romeToday, romeWeek } from "./time";
@@ -190,8 +191,8 @@ async function settlePrediction(id: string) {
     [id, row.predict_week],
   );
   if (!claimed[0]) return;
-  const leader = [...BUILDS].sort((a, b) => b.score - a.score)[0];
-  if (claimed[0].predict_build !== leader.id) return;
+  const leader = (await portwatchBoard()).builds[0];
+  if (!leader || canonicalBuildId(claimed[0].predict_build) !== leader.id) return;
   const already = await sql<{ n: string }>(
     "select count(*)::text as n from ledger where player_id = $1 and reason = $2",
     [id, "Pronostico della settimana"],
@@ -262,7 +263,8 @@ export async function placePrediction(id: string, buildId: string): Promise<{ pl
   const row = await readPlayer(id);
   if (!row) return { player: null as unknown as PublicPlayer, gained: 0, error: "Giocatore non trovato" };
   const week = romeWeek();
-  if (!BUILDS.some((b) => b.id === buildId)) {
+  const known = (await portwatchBoard()).builds.some((b) => b.id === buildId);
+  if (!known) {
     return { player: toPublic(row), gained: 0, error: "Build non valida" };
   }
   const claimed = await sql<{ id: string }>(
@@ -352,8 +354,6 @@ export async function syncWatch(
   id: string,
   cardId: string,
   token: string,
-  playing: boolean,
-  position: number,
 ): Promise<{
   player: PublicPlayer;
   complete: boolean;
@@ -372,42 +372,27 @@ export async function syncWatch(
   }
 
   const credited = await sql<{ watched_seconds: number }>(
-    `update card_watches
-     set watched_seconds = least($4, watched_seconds + case
-           when $5::boolean
-             and last_position is not null
-             and $6::float8 > last_position + 0.4
-           then least(
-             floor($6::float8 - last_position)::int,
-             greatest(0, floor(extract(epoch from (now() - session_started_at)))::int),
-             8
-           )
-           else 0
-         end),
-         session_base_seconds = least($4, watched_seconds + case
-           when $5::boolean
-             and last_position is not null
-             and $6::float8 > last_position + 0.4
-           then least(
-             floor($6::float8 - last_position)::int,
-             greatest(0, floor(extract(epoch from (now() - session_started_at)))::int),
-             8
-           )
-           else 0
-         end),
+    `update card_watches as watch
+     set watched_seconds = least($4, watch.watched_seconds + credit.added),
+         session_base_seconds = least($4, watch.watched_seconds + credit.added),
          session_started_at = now(),
-         last_position = case
-           when $6::float8 >= 0 and $6::float8 <= $4::float8 + 30 then $6::float8
-           else last_position
-         end,
+         last_position = 0,
          updated_at = now()
-     where player_id = $1 and card_id = $2 and watch_token = $3 and session_running = true
+     from (
+       select case
+         when last_position is null then 0
+         else least(6, greatest(0, floor(extract(epoch from (now() - session_started_at)))::int))
+       end as added
+       from card_watches
+       where player_id = $1 and card_id = $2 and watch_token = $3 and session_running = true
+     ) as credit
+     where watch.player_id = $1 and watch.card_id = $2 and watch.watch_token = $3 and watch.session_running = true
        and exists (
          select 1 from players
          where id = $1 and active_watch_card = $2 and active_watch_token = $3
        )
-     returning watched_seconds`,
-    [id, cardId, token, card.seconds, playing, Number.isFinite(position) ? position : -1],
+     returning watch.watched_seconds`,
+    [id, cardId, token, card.seconds],
   );
   if (!credited[0]) {
     return { player: toPublic(row), complete: false, watchedSeconds: 0, needed, error: "Visione non valida" };

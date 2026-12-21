@@ -12,7 +12,7 @@ function redirect(request: Request, location: string, sessionCookie?: string) {
 export async function GET(request: Request) {
   const url = new URL(request.url);
   const state = url.searchParams.get("state") ?? "";
-  if (!telegramLoginStateMatches(request, state)) return redirect(request, "/?telegram=errore");
+  if (!(await telegramLoginStateMatches(request, state))) return redirect(request, "/?telegram=errore");
 
   const fields: Record<string, string> = {};
   url.searchParams.forEach((value, key) => {

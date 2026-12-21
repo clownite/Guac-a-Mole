@@ -63,9 +63,9 @@ export type Challenge = {
 };
 
 export const CHALLENGE: Challenge[] = [
-  { id: "c1", prompt: "Chi ha il punteggio più alto su PortWatch?", options: ["vodka", "PengVIn", "victory-bogdy"] },
-  { id: "c2", prompt: "Chi fa più fps tra vodka e vodka-rdna?", options: ["vodka", "vodka-rdna", "Pari"] },
-  { id: "c3", prompt: "Chi ha più tester tra i primi tre?", options: ["PengVIn", "vodka", "victory-bogdy"] },
+  { id: "c1", prompt: "Nello snapshot PortWatch del 21 dicembre, chi ha il punteggio più alto?", options: ["vodka", "PengVIn", "victory-bogdy"] },
+  { id: "c2", prompt: "Nello stesso snapshot, chi fa più fps tra vodka e vodka-rdna?", options: ["vodka", "vodka-rdna", "Pari"] },
+  { id: "c3", prompt: "Nello stesso snapshot, chi ha più tester tra i primi tre?", options: ["PengVIn", "vodka", "victory-bogdy"] },
 ];
 
 export type ShopItem = {
@@ -78,8 +78,13 @@ export type ShopItem = {
 
 export const SHOP: ShopItem[] = [
   { id: "title-avocado", name: "Titolo Avocado", blurb: "Compari in classifica come Avocado.", cost: 40, kind: "title" },
+  { id: "title-mole", name: "Guac a Mole", blurb: "Il nome del canale, accanto al tuo.", cost: 70, kind: "title" },
   { id: "title-re", name: "Re degli Avocadi", blurb: "Il titolo più giallo della League.", cost: 90, kind: "title" },
-  { id: "frame-ciano", name: "Bordo ciano", blurb: "La tua carta profilo si illumina di ciano.", cost: 55, kind: "frame" },
+  { id: "title-strada", name: "Re della strada", blurb: "Per chi resta in testa tutta la settimana.", cost: 120, kind: "title" },
+  { id: "frame-ciano", name: "Bordo ciano", blurb: "La carta di oggi prende il ciano.", cost: 55, kind: "frame" },
+  { id: "frame-magenta", name: "Bordo magenta", blurb: "La carta di oggi prende il magenta.", cost: 55, kind: "frame" },
+  { id: "frame-oro", name: "Bordo oro", blurb: "Un bordo giallo, come i Guac.", cost: 80, kind: "frame" },
+  { id: "frame-avocado", name: "Bordo avocado", blurb: "Il bordo verde di Guacha.", cost: 110, kind: "frame" },
 ];
 
 export const LINKS = {

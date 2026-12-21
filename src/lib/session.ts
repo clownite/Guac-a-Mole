@@ -7,6 +7,7 @@ import { cleanName, romeWeek } from "./time";
 
 const COOKIE = "guacha_session";
 const TELEGRAM_STATE_COOKIE = "guacha_tg_state";
+const BROWSER_COOKIE = "guacha_browser";
 const SESSION_DAYS = 30;
 const COOKIE_MAX_AGE = 60 * 60 * 24 * SESSION_DAYS;
 const TELEGRAM_STATE_MAX_AGE = 60 * 10;
@@ -51,11 +52,35 @@ function readNamedCookie(request: Request, name: string): string | null {
   return null;
 }
 
-export function issueTelegramLoginState(request: Request) {
-  const state = randomBytes(24).toString("base64url");
+function browserCookieHeader(token: string, request: Request) {
   const secure = cookieSecure(request);
-  const setCookie = `${TELEGRAM_STATE_COOKIE}=${state}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${TELEGRAM_STATE_MAX_AGE}${secure ? "; Secure" : ""}`;
-  return { state, setCookie };
+  return `${BROWSER_COOKIE}=${token}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${COOKIE_MAX_AGE}${secure ? "; Secure" : ""}`;
+}
+
+function readBrowserToken(request: Request) {
+  const value = readNamedCookie(request, BROWSER_COOKIE) ?? "";
+  return /^[A-Za-z0-9_-]{20,64}$/.test(value) ? value : null;
+}
+
+export async function issueTelegramLoginState(request: Request) {
+  const state = randomBytes(24).toString("base64url");
+  let browser = readBrowserToken(request);
+  const cookies: string[] = [];
+  if (!browser) {
+    browser = randomBytes(24).toString("base64url");
+    cookies.push(browserCookieHeader(browser, request));
+  }
+  await sql("delete from telegram_login_states where expires_at < now()");
+  await sql(
+    `insert into telegram_login_states (state_hash, browser_hash, expires_at)
+     values ($1, $2, now() + interval '10 minutes')`,
+    [hashToken(state), hashToken(browser)],
+  );
+  const secure = cookieSecure(request);
+  cookies.push(
+    `${TELEGRAM_STATE_COOKIE}=${state}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${TELEGRAM_STATE_MAX_AGE}${secure ? "; Secure" : ""}`,
+  );
+  return { state, cookies };
 }
 
 export function clearTelegramLoginState(request: Request) {
@@ -63,10 +88,18 @@ export function clearTelegramLoginState(request: Request) {
   return `${TELEGRAM_STATE_COOKIE}=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0${secure ? "; Secure" : ""}`;
 }
 
-export function telegramLoginStateMatches(request: Request, state: string) {
+export async function telegramLoginStateMatches(request: Request, state: string) {
   const cookie = readNamedCookie(request, TELEGRAM_STATE_COOKIE) ?? "";
-  if (!/^[A-Za-z0-9_-]{20,64}$/.test(state) || cookie.length !== state.length) return false;
-  return timingSafeEqual(Buffer.from(cookie), Buffer.from(state));
+  const browser = readBrowserToken(request);
+  if (!browser || !/^[A-Za-z0-9_-]{20,64}$/.test(state) || cookie.length !== state.length) return false;
+  if (!timingSafeEqual(Buffer.from(cookie), Buffer.from(state))) return false;
+  const rows = await sql<{ state_hash: string }>(
+    `delete from telegram_login_states
+     where state_hash = $1 and browser_hash = $2 and expires_at > now()
+     returning state_hash`,
+    [hashToken(state), hashToken(browser)],
+  );
+  return Boolean(rows[0]);
 }
 
 function publicGameName() {
@@ -196,14 +229,33 @@ function clientKey(request: Request) {
 
 async function allowAttempt(request: Request, kind: "new" | "recover", perKey: number) {
   const key = clientKey(request);
-  await sql("delete from session_attempts where created_at < now() - interval '2 hours'");
-  const recent = await sql<{ n: string }>(
-    "select count(*)::text as n from session_attempts where kind = $1 and ip_hash = $2 and created_at > now() - interval '1 hour'",
-    [kind, key],
+  const rows = await sql<{ inserted: number }>(
+    `with locked as (
+       select pg_advisory_xact_lock(hashtext($1), hashtext($2)) as held
+     ),
+     cleaned as (
+       delete from session_attempts
+       where kind = $1 and ip_hash = $2 and created_at < now() - interval '2 hours'
+         and exists (select 1 from locked)
+       returning 1
+     ),
+     recent as (
+       select count(*)::int as n
+       from session_attempts
+       where kind = $1 and ip_hash = $2 and created_at > now() - interval '1 hour'
+         and exists (select 1 from locked)
+     ),
+     ins as (
+       insert into session_attempts (ip_hash, kind)
+       select $2, $1
+       from recent
+       where recent.n < $3::int
+       returning 1
+     )
+     select coalesce((select count(*)::int from ins), 0) as inserted`,
+    [kind, key, perKey],
   );
-  if (Number(recent[0]?.n ?? 0) >= perKey) return false;
-  await sql("insert into session_attempts (ip_hash, kind) values ($1, $2)", [key, kind]);
-  return true;
+  return Number(rows[0]?.inserted ?? 0) > 0;
 }
 
 async function allowNewPlayer(request: Request) {
