@@ -64,25 +64,31 @@ export function GameApp() {
   async function boot(chosen: string) {
     setError("");
     const { data } = await api("/api/session", { method: "POST", body: JSON.stringify({ name: chosen }) });
+    if (data.needsName) {
+      setPlayer(null);
+      return;
+    }
     if (!data.player) {
       setError(data.error || "Non riesco ad entrare nella League");
       return;
     }
     setPlayer(data.player);
-    localStorage.setItem("guacha-league-name", chosen);
+    localStorage.setItem("guacha-league-name", data.player.name);
     const state = await api("/api/state");
     if (state.data.ledger) setLedger(state.data.ledger);
   }
 
   useEffect(() => {
     const start = () => {
-      const tg = (window as unknown as { Telegram?: { WebApp?: { ready: () => void; expand: () => void; initData?: string; initDataUnsafe?: { user?: { first_name?: string } } } } }).Telegram?.WebApp;
+      const tg = (window as unknown as { Telegram?: { WebApp?: { ready: () => void; expand: () => void; initData?: string } } }).Telegram?.WebApp;
       tg?.ready();
       tg?.expand();
-      const saved = localStorage.getItem("guacha-league-name") || tg?.initDataUnsafe?.user?.first_name || "";
-      if (saved || tg?.initData) {
+      const saved = localStorage.getItem("guacha-league-name") || "";
+      if (tg?.initData) {
+        boot("").finally(() => setReady(true));
+      } else if (saved) {
         setName(saved);
-        boot(saved || "Avocado").finally(() => setReady(true));
+        boot(saved).finally(() => setReady(true));
       } else {
         setReady(true);
       }
@@ -132,7 +138,7 @@ export function GameApp() {
         >
           <AvocadoLogo className="logo-img gate-logo" alt="Logo avocado di Guach a Mole" />
           <h2>Guacha League</h2>
-          <p className="muted">Scegli il nome con cui comparirai tra gli Avocadi.</p>
+          <p className="muted">Scegli il nome con cui comparirai tra gli Avocadi. Se apri da Telegram, questo account resta legato al tuo profilo.</p>
           <input value={name} onChange={(e) => setName(e.target.value)} maxLength={24} placeholder="Il tuo nome" />
           {error ? <p className="err">{error}</p> : null}
           <button className="btn" type="submit">Entra nella League</button>

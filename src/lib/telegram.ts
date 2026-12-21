@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
-export type TelegramUser = { id: string; name: string };
+export type TelegramUser = { id: string };
 
 export function telegramUserFrom(request: Request): TelegramUser | null {
   const token = process.env.BOT_TOKEN?.trim() ?? "";
@@ -26,10 +26,9 @@ export function telegramUserFrom(request: Request): TelegramUser | null {
   if (!authDate || Date.now() / 1000 - authDate > 86400) return null;
 
   try {
-    const user = JSON.parse(params.get("user") ?? "") as { id?: unknown; first_name?: unknown };
+    const user = JSON.parse(params.get("user") ?? "") as { id?: unknown };
     if (typeof user.id !== "number" && typeof user.id !== "string") return null;
-    const name = typeof user.first_name === "string" ? user.first_name : "Avocado";
-    return { id: String(user.id), name };
+    return { id: String(user.id) };
   } catch {
     return null;
   }

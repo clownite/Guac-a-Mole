@@ -1,3 +1,4 @@
+import { CHALLENGE_ANSWERS, QUIZ_ANSWERS } from "./answers";
 import { CARDS, CHALLENGE, QUIZ, SHOP } from "./data";
 import { sql } from "./db";
 import { romeToday, romeWeek } from "./time";
@@ -138,7 +139,7 @@ export async function submitQuiz(id: string, answers: number[]): Promise<{ playe
   if (!claimed[0]) {
     return { player: (await getPlayer(id))!, gained: 0, correct: 0, error: "Il quiz di oggi è già fatto" };
   }
-  const correct = QUIZ.reduce((n, q, i) => n + (answers[i] === q.answer ? 1 : 0), 0);
+  const correct = QUIZ_ANSWERS.reduce<number>((n, answer, i) => n + (answers[i] === answer ? 1 : 0), 0);
   const gained = correct * 8 + (correct === QUIZ.length ? 20 : 0);
   if (gained > 0) await credit(id, gained, `Quiz del giorno: ${correct}/${QUIZ.length}`);
   return { player: (await getPlayer(id))!, gained, correct };
@@ -157,7 +158,7 @@ export async function submitChallenge(id: string, answers: number[]): Promise<{ 
   if (!claimed[0]) {
     return { player: (await getPlayer(id))!, gained: 0, correct: 0, error: "La sfida di oggi è già fatta" };
   }
-  const correct = CHALLENGE.reduce((n, q, i) => n + (answers[i] === q.answer ? 1 : 0), 0);
+  const correct = CHALLENGE_ANSWERS.reduce<number>((n, answer, i) => n + (answers[i] === answer ? 1 : 0), 0);
   const gained = correct * 10;
   if (gained > 0) await credit(id, gained, `Sfida PortWatch: ${correct}/${CHALLENGE.length}`);
   return { player: (await getPlayer(id))!, gained, correct };

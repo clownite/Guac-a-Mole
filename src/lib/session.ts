@@ -78,9 +78,43 @@ async function issueCookie(playerId: string, request: Request) {
   return cookieHeader(fresh, request);
 }
 
-export async function openSession(request: Request, name: string): Promise<{ playerId: string; setCookie?: string }> {
+function clientKey(request: Request) {
+  const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "";
+  const real = request.headers.get("x-real-ip")?.trim() ?? "";
+  const ip = forwarded || real || "unknown";
+  return createHash("sha256").update(ip).digest("hex");
+}
+
+async function allowNewPlayer(request: Request) {
+  const key = clientKey(request);
+  await sql("delete from session_attempts where created_at < now() - interval '2 hours'");
+  const recent = await sql<{ n: string }>(
+    "select count(*)::text as n from session_attempts where ip_hash = $1 and created_at > now() - interval '1 hour'",
+    [key],
+  );
+  const global = await sql<{ n: string }>(
+    "select count(*)::text as n from session_attempts where created_at > now() - interval '1 hour'",
+  );
+  if (Number(recent[0]?.n ?? 0) >= 8 || Number(global[0]?.n ?? 0) >= 300) return false;
+  await sql("insert into session_attempts (ip_hash) values ($1)", [key]);
+  return true;
+}
+
+export type OpenSessionResult =
+  | { playerId: string; setCookie?: string }
+  | { needsName: true }
+  | { error: string; status: number };
+
+export async function openSession(request: Request, name: string): Promise<OpenSessionResult> {
+  const initData = request.headers.get("x-telegram-init-data")?.trim() ?? "";
+  if (initData && !(process.env.BOT_TOKEN?.trim())) {
+    return { error: "Accesso Telegram non ancora attivo", status: 503 };
+  }
   const telegram = telegramUserFrom(request);
-  const clean = cleanName(name || telegram?.name || "Avocado");
+  if (initData && !telegram) return { error: "Accesso Telegram non valido", status: 401 };
+
+  const chosen = name.replace(/\s+/g, " ").trim();
+  const clean = cleanName(name);
   if (telegram) {
     const existing = await findByTelegram(telegram.id);
     if (existing) return { playerId: existing.id, setCookie: await issueCookie(existing.id, request) };
@@ -93,6 +127,8 @@ export async function openSession(request: Request, name: string): Promise<{ pla
         if (linked) return { playerId: linked.id, setCookie: await issueCookie(linked.id, request) };
       }
     }
+    if (chosen.length < 2) return { needsName: true };
+    if (!(await allowNewPlayer(request))) return { error: "Troppi accessi nuovi. Riprova tra poco.", status: 429 };
     const id = randomUUID();
     await sql(
       "insert into players (id, name, guac, week_key, week_earned, telegram_id) values ($1, $2, 40, $3, 40, $4)",
@@ -106,9 +142,11 @@ export async function openSession(request: Request, name: string): Promise<{ pla
   if (key) {
     const existing = await findByIdentity(key);
     if (existing) {
-      await sql("update players set name = $2 where id = $1", [existing.id, clean]);
+      if (chosen.length >= 2) await sql("update players set name = $2 where id = $1", [existing.id, clean]);
       return { playerId: existing.id };
     }
+    if (chosen.length < 2) return { needsName: true };
+    if (!(await allowNewPlayer(request))) return { error: "Troppi accessi nuovi. Riprova tra poco.", status: 429 };
     const id = randomUUID();
     await sql(
       "insert into players (id, name, guac, week_key, week_earned, identity_sub) values ($1, $2, 40, $3, 40, $4)",
@@ -122,11 +160,13 @@ export async function openSession(request: Request, name: string): Promise<{ pla
   if (token) {
     const existing = await findBySession(token);
     if (existing) {
-      await sql("update players set name = $2 where id = $1", [existing.id, clean]);
+      if (chosen.length >= 2) await sql("update players set name = $2 where id = $1", [existing.id, clean]);
       return { playerId: existing.id };
     }
   }
 
+  if (chosen.length < 2) return { needsName: true };
+  if (!(await allowNewPlayer(request))) return { error: "Troppi accessi nuovi. Riprova tra poco.", status: 429 };
   const id = randomUUID();
   const fresh = randomBytes(32).toString("base64url");
   await sql(

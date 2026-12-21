@@ -43,28 +43,26 @@ export type Question = {
   id: string;
   prompt: string;
   options: string[];
-  answer: number;
 };
 
 export const QUIZ: Question[] = [
-  { id: "q1", prompt: "Come si chiama la mascotte avocado di Guach a Mole?", options: ["Guacha", "Pesto", "Nocciolo", "Mole"], answer: 0 },
-  { id: "q2", prompt: "Cosa trovi soprattutto sul canale Telegram?", options: ["Solo meme", "Port, hack e mod appena escono", "Ricette", "Risultati di calcio"], answer: 1 },
-  { id: "q3", prompt: "Quanto dura il documentario sulla PS3 bucata?", options: ["3 minuti", "11 minuti", "1 ora", "32 minuti"], answer: 1 },
-  { id: "q4", prompt: "Qual è il motto del canale?", options: ["Play Hard", "Good Games. Good Stories.", "No Press", "Avocado Club"], answer: 1 },
-  { id: "q5", prompt: "Nella classifica PortWatch del 21 dicembre, chi è in testa?", options: ["vodka", "larp-more-better", "PengVIn", "DarlingLucia"], answer: 2 },
+  { id: "q1", prompt: "Come si chiama la mascotte avocado di Guach a Mole?", options: ["Guacha", "Pesto", "Nocciolo", "Mole"] },
+  { id: "q2", prompt: "Cosa trovi soprattutto sul canale Telegram?", options: ["Solo meme", "Port, hack e mod appena escono", "Ricette", "Risultati di calcio"] },
+  { id: "q3", prompt: "Quanto dura il documentario sulla PS3 bucata?", options: ["3 minuti", "11 minuti", "1 ora", "32 minuti"] },
+  { id: "q4", prompt: "Qual è il motto del canale?", options: ["Play Hard", "Good Games. Good Stories.", "No Press", "Avocado Club"] },
+  { id: "q5", prompt: "Nella classifica PortWatch del 21 dicembre, chi è in testa?", options: ["vodka", "larp-more-better", "PengVIn", "DarlingLucia"] },
 ];
 
 export type Challenge = {
   id: string;
   prompt: string;
   options: string[];
-  answer: number;
 };
 
 export const CHALLENGE: Challenge[] = [
-  { id: "c1", prompt: "Chi ha il punteggio più alto su PortWatch?", options: ["vodka", "PengVIn", "victory-bogdy"], answer: 1 },
-  { id: "c2", prompt: "Chi fa più fps tra vodka e vodka-rdna?", options: ["vodka", "vodka-rdna", "Pari"], answer: 1 },
-  { id: "c3", prompt: "Chi ha più tester tra i primi tre?", options: ["PengVIn", "vodka", "victory-bogdy"], answer: 1 },
+  { id: "c1", prompt: "Chi ha il punteggio più alto su PortWatch?", options: ["vodka", "PengVIn", "victory-bogdy"] },
+  { id: "c2", prompt: "Chi fa più fps tra vodka e vodka-rdna?", options: ["vodka", "vodka-rdna", "Pari"] },
+  { id: "c3", prompt: "Chi ha più tester tra i primi tre?", options: ["PengVIn", "vodka", "victory-bogdy"] },
 ];
 
 export type ShopItem = {
