@@ -293,10 +293,18 @@ h2 {
   min-height: 100dvh;
   display: grid;
   place-items: center;
+  gap: 14px;
   padding: 24px;
 }
 
 .name-gate form { width: min(420px, 100%); }
+
+.big-code {
+  font: 400 28px/1 var(--tit);
+  color: var(--ye);
+  letter-spacing: 0.08em;
+  margin: 0 0 12px;
+}
 
 input[type="text"] {
   width: 100%;

@@ -9,11 +9,11 @@ export type Build = {
 };
 
 export const BUILDS: Build[] = [
-  { id: "penguin", name: "PengVIn", score: 97.2, fps: 36, testers: 170 },
-  { id: "vodka", name: "vodka", score: 93.8, fps: 30.4, testers: 867 },
+  { id: "penguin", name: "PengVIn", score: 97.2, fps: 35.9, testers: 172 },
+  { id: "vodka", name: "vodka", score: 93.8, fps: 30.4, testers: 869 },
   { id: "victory-bogdy", name: "victory-bogdy", score: 93.3, fps: 30.2, testers: 159 },
   { id: "vodka-rdna", name: "vodka-rdna", score: 93.3, fps: 31.9, testers: 120 },
-  { id: "larp-more-better", name: "larp-more-better", score: 93.1, fps: 28.3, testers: 91 },
+  { id: "larp-more-better", name: "larp-more-better", score: 93, fps: 28.2, testers: 94 },
   { id: "darlinglucia", name: "DarlingLucia", score: 92, fps: 26.6, testers: 40 },
 ];
 
@@ -78,14 +78,6 @@ export const SHOP: ShopItem[] = [
   { id: "title-re", name: "Re degli Avocadi", blurb: "Il titolo più giallo della League.", cost: 90, kind: "title" },
   { id: "frame-ciano", name: "Bordo ciano", blurb: "La tua carta profilo si illumina di ciano.", cost: 55, kind: "frame" },
   { id: "pack", name: "Pacchetto Guacha", blurb: "Una carta documentario a caso, se ne manca ancora una.", cost: 30, kind: "pack" },
-];
-
-export const SAMPLE_BOARD = [
-  { name: "Nocchiolo", title: "Re degli Avocadi", week: 186 },
-  { name: "ViceCityFan", title: "Avocado", week: 154 },
-  { name: "PortWatchKid", title: null, week: 131 },
-  { name: "ZeldaNotte", title: null, week: 98 },
-  { name: "GuacSquad", title: "Avocado", week: 77 },
 ];
 
 export const LINKS = {

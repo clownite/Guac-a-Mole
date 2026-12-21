@@ -1,5 +1,5 @@
 import { CHALLENGE_ANSWERS, QUIZ_ANSWERS } from "./answers";
-import { CARDS, CHALLENGE, QUIZ, SHOP } from "./data";
+import { BUILDS, CARDS, CHALLENGE, QUIZ, SHOP } from "./data";
 import { sql } from "./db";
 import { romeToday, romeWeek } from "./time";
 
@@ -13,6 +13,7 @@ export type PlayerRow = {
   challenge_day: string | null;
   predict_week: string | null;
   predict_build: string | null;
+  predict_settled_week: string | null;
   cards: string[];
   cosmetics: string[];
   title: string | null;
@@ -81,7 +82,7 @@ async function readPlayer(id: string): Promise<PlayerRow | null> {
             last_checkin::text as last_checkin,
             quiz_day::text as quiz_day,
             challenge_day::text as challenge_day,
-            predict_week, predict_build, cards, cosmetics, title, week_key, week_earned
+            predict_week, predict_build, predict_settled_week, cards, cosmetics, title, week_key, week_earned
      from players where id = $1`,
     [id],
   );
@@ -102,8 +103,32 @@ async function credit(id: string, amount: number, reason: string) {
 }
 
 export async function getPlayer(id: string): Promise<PublicPlayer | null> {
+  await settlePrediction(id);
   const row = await readPlayer(id);
   return row ? toPublic(row) : null;
+}
+
+async function settlePrediction(id: string) {
+  const row = await readPlayer(id);
+  if (!row?.predict_week || !row.predict_build) return;
+  const week = romeWeek();
+  if (row.predict_week >= week || row.predict_settled_week === row.predict_week) return;
+  const claimed = await sql<{ predict_build: string }>(
+    `update players
+     set predict_settled_week = predict_week
+     where id = $1 and predict_week = $2 and predict_settled_week is distinct from predict_week
+     returning predict_build`,
+    [id, row.predict_week],
+  );
+  if (!claimed[0]) return;
+  const leader = [...BUILDS].sort((a, b) => b.score - a.score)[0];
+  if (claimed[0].predict_build !== leader.id) return;
+  const already = await sql<{ n: string }>(
+    "select count(*)::text as n from ledger where player_id = $1 and reason = $2",
+    [id, "Pronostico della settimana"],
+  );
+  const gained = Number(already[0]?.n ?? 0) > 0 ? 14 : 20;
+  await credit(id, gained, "Pronostico indovinato");
 }
 
 export async function checkIn(id: string): Promise<{ player: PublicPlayer; gained: number; error?: string }> {
@@ -168,7 +193,6 @@ export async function placePrediction(id: string, buildId: string): Promise<{ pl
   const row = await readPlayer(id);
   if (!row) return { player: null as unknown as PublicPlayer, gained: 0, error: "Giocatore non trovato" };
   const week = romeWeek();
-  const { BUILDS } = await import("./data");
   if (!BUILDS.some((b) => b.id === buildId)) {
     return { player: toPublic(row), gained: 0, error: "Build non valida" };
   }
@@ -181,8 +205,7 @@ export async function placePrediction(id: string, buildId: string): Promise<{ pl
   if (!claimed[0]) {
     return { player: (await getPlayer(id))!, gained: 0, error: "Hai già fatto il pronostico di questa settimana" };
   }
-  await credit(id, 6, "Pronostico della settimana");
-  return { player: (await getPlayer(id))!, gained: 6 };
+  return { player: (await getPlayer(id))!, gained: 0 };
 }
 
 export async function unlockCard(id: string, cardId: string): Promise<{ player: PublicPlayer; error?: string }> {

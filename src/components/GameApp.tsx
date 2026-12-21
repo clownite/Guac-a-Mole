@@ -53,6 +53,8 @@ export function GameApp() {
   const [step, setStep] = useState(0);
   const [board, setBoard] = useState<{ name: string; title: string | null; week: number; sample?: boolean; you?: boolean }[]>([]);
   const [ledger, setLedger] = useState<{ amount: number; reason: string }[]>([]);
+  const [recoveryCode, setRecoveryCode] = useState("");
+  const [recoverInput, setRecoverInput] = useState("");
 
   const frame = player?.cosmetics.includes("frame-ciano") ? "ciano" : "";
 
@@ -70,6 +72,20 @@ export function GameApp() {
     }
     if (!data.player) {
       setError(data.error || "Non riesco ad entrare nella League");
+      return;
+    }
+    setPlayer(data.player);
+    localStorage.setItem("guacha-league-name", data.player.name);
+    if (data.recoveryCode) setRecoveryCode(data.recoveryCode);
+    const state = await api("/api/state");
+    if (state.data.ledger) setLedger(state.data.ledger);
+  }
+
+  async function recover() {
+    setError("");
+    const { data } = await api("/api/recover", { method: "POST", body: JSON.stringify({ code: recoverInput }) });
+    if (!data.player) {
+      setError(data.error || "Codice non valido");
       return;
     }
     setPlayer(data.player);
@@ -109,12 +125,7 @@ export function GameApp() {
     if (tab !== "classifica") return;
     api("/api/leaderboard").then(({ data }) => {
       const live = (data.live ?? []) as { name: string; title: string | null; week: number; you?: boolean }[];
-      const sampleRows = (data.sample ?? []) as { name: string; title: string | null; week: number }[];
-      const merged = [
-        ...live.map((row) => ({ ...row, sample: false })),
-        ...sampleRows.map((row) => ({ ...row, sample: true, you: false })),
-      ].sort((a, b) => b.week - a.week);
-      setBoard(merged);
+      setBoard([...live].sort((a, b) => b.week - a.week));
     });
   }, [tab, player?.weekEarned]);
 
@@ -139,9 +150,21 @@ export function GameApp() {
           <AvocadoLogo className="logo-img gate-logo" alt="Logo avocado di Guach a Mole" />
           <h2>Guacha League</h2>
           <p className="muted">Scegli il nome con cui comparirai tra gli Avocadi. Se apri da Telegram, questo account resta legato al tuo profilo.</p>
-          <input value={name} onChange={(e) => setName(e.target.value)} maxLength={24} placeholder="Il tuo nome" />
+          <input type="text" value={name} onChange={(e) => setName(e.target.value)} maxLength={24} placeholder="Il tuo nome" />
           {error ? <p className="err">{error}</p> : null}
           <button className="btn" type="submit">Entra nella League</button>
+        </form>
+        <form
+          className="panel"
+          onSubmit={(e) => {
+            e.preventDefault();
+            recover();
+          }}
+        >
+          <h2>Ho già un account</h2>
+          <p className="muted">Inserisci il codice di recupero per ritrovare Guac e carte su questo telefono.</p>
+          <input type="text" value={recoverInput} onChange={(e) => setRecoverInput(e.target.value)} maxLength={12} placeholder="Codice, esempio AB12-CD34" />
+          <button className="btn ghost" type="submit">Recupera account</button>
         </form>
       </main>
     );
@@ -159,6 +182,15 @@ export function GameApp() {
 
   return (
     <main className="app">
+      {recoveryCode ? (
+        <section className="panel">
+          <h2>Codice di recupero</h2>
+          <p className="muted">Salvalo. Serve per rientrare nello stesso account da un altro browser o telefono.</p>
+          <p className="big-code">{recoveryCode}</p>
+          <button className="btn ghost" type="button" onClick={() => setRecoveryCode("")}>L&apos;ho salvato</button>
+        </section>
+      ) : null}
+
       <header className="top">
         <div className="brand"><AvocadoLogo className="logo-img coin" alt="" /> Guacha League</div>
         <button className="guac-pill" type="button" onClick={() => setTab("guac")}>
@@ -280,7 +312,7 @@ export function GameApp() {
             <>
               <h2>Pronostico</h2>
               <p className="muted">
-                Snapshot PortWatch del {SNAPSHOT_DATE}. Scegli chi pensi resterà in testa. Il link porta alla classifica pubblica, non ai download.
+                Snapshot PortWatch del {SNAPSHOT_DATE}. Scegli chi pensi resterà in testa. Se a fine settimana è ancora primo, prendi 20 Guac. Il link porta alla classifica pubblica, non ai download.
               </p>
               {BUILDS.map((b) => (
                 <button
@@ -290,7 +322,7 @@ export function GameApp() {
                   disabled={Boolean(player.prediction)}
                   onClick={async () => {
                     const data = await act("/api/predict", { buildId: b.id });
-                    if (data.gained) flash(`Pronostico salvato · +${data.gained} Guac`);
+                    if (!data.error) flash("Pronostico salvato. I Guac arrivano a fine settimana se indovini.");
                   }}
                 >
                   {b.name} · {b.score}% · {b.fps} fps
@@ -343,12 +375,12 @@ export function GameApp() {
       {tab === "classifica" ? (
         <section className="panel ciano">
           <h2>Avocadi</h2>
-          <p className="muted">Guac guadagnati questa settimana. I nomi di esempio restano finché la League non si riempie.</p>
+          <p className="muted">Guac guadagnati questa settimana.</p>
+          {board.length === 0 ? <p className="muted">Ancora nessuno in classifica questa settimana.</p> : null}
           {board.map((row, i) => (
             <div className="row" key={`${row.name}-${i}`}>
               <span>
                 {i + 1}. {row.name}{row.title ? ` · ${row.title}` : ""}
-                {row.sample ? " · esempio" : ""}
                 {row.you ? " · tu" : ""}
               </span>
               <b>{row.week}</b>
@@ -393,6 +425,22 @@ export function GameApp() {
                 </button>
               </div>
             ))}
+          </section>
+          <section className="panel">
+            <h2>Codice di recupero</h2>
+            <p className="muted">Se cambi telefono o browser, usa questo codice per ritrovare l&apos;account. Crearne uno nuovo annulla il precedente.</p>
+            {recoveryCode ? <p className="big-code">{recoveryCode}</p> : null}
+            <button
+              className="btn ghost"
+              type="button"
+              onClick={async () => {
+                const { data } = await api("/api/recovery", { method: "POST", body: "{}" });
+                if (data.recoveryCode) setRecoveryCode(data.recoveryCode);
+                else setError(data.error || "Non riesco a creare il codice");
+              }}
+            >
+              Crea un nuovo codice
+            </button>
           </section>
           <section className="panel">
             <h2>Movimenti</h2>
