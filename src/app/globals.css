@@ -443,6 +443,209 @@ h2 {
   text-align: center;
 }
 
+.collectible-clip > small,
+.collectible-clip > b,
+.collectible-clip > em,
+.collectible-avo {
+  position: relative;
+  z-index: 2;
+}
+
+.card-art {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.card-stamp {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  z-index: 3;
+  padding: 2px 6px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  background: #0009;
+  font-size: 8px;
+  letter-spacing: 0.12em;
+  opacity: 0.96;
+}
+
+.rarity-rara .collectible-face { border-width: 3px; }
+.rarity-leggendaria .collectible-face {
+  border-width: 3px;
+  box-shadow: 0 10px 18px #0008, 0 0 22px color-mix(in srgb, var(--glow) 80%, transparent), inset 0 0 0 1px #fff6;
+}
+
+.look-ps3 .collectible-face { border-color: #ff4de0; color: #ffd6f6; }
+.look-ps3 .collectible-front .collectible-clip {
+  background:
+    linear-gradient(#ff4de028 1px, transparent 1px) 0 0 / 13px 13px,
+    linear-gradient(90deg, #ff4de028 1px, transparent 1px) 0 0 / 13px 13px,
+    radial-gradient(circle at 50% 36%, #f000c855, transparent 48%),
+    linear-gradient(165deg, #4a0a52, #16041f 70%);
+}
+.look-ps3 .collectible-back .collectible-clip {
+  background:
+    repeating-linear-gradient(90deg, #ff4de033 0 2px, transparent 2px 9px),
+    linear-gradient(#ff4de022 1px, transparent 1px) 0 0 / 100% 12px,
+    linear-gradient(180deg, #32083c, #100218);
+}
+.look-ps3 .card-art {
+  background:
+    linear-gradient(90deg, transparent 46%, #ff4de066 49%, transparent 52%),
+    linear-gradient(transparent 62%, #ff4de044 63%, transparent 66%);
+}
+
+.look-gta .collectible-face { border-color: #f7ee00; color: #fff6b0; }
+.look-gta .collectible-front .collectible-clip {
+  background:
+    repeating-linear-gradient(135deg, #f7ee0022 0 10px, transparent 10px 20px),
+    radial-gradient(circle at 50% 36%, #f7ee0044, transparent 46%),
+    linear-gradient(165deg, #3a3408, #141204 72%);
+}
+.look-gta .collectible-back .collectible-clip {
+  background:
+    radial-gradient(circle at 50% 46%, #1a1608 0 46%, transparent 68%),
+    repeating-linear-gradient(90deg, #1a1608 0 10px, #c9c200 10px 16px),
+    linear-gradient(180deg, #2a2606, #121004);
+}
+.look-gta .card-art {
+  box-shadow: inset 0 10px 0 #f7ee00, inset 0 -10px 0 #f7ee00;
+}
+
+.look-nintendo .collectible-face { border-color: #ff4d6d; color: #ffd5de; }
+.look-nintendo .collectible-front .collectible-clip {
+  background:
+    linear-gradient(90deg, #7a1230 0 48%, #f4f7ff 48% 52%, #123a78 52% 100%),
+    linear-gradient(180deg, #2a0610, #061428);
+}
+.look-nintendo .collectible-back .collectible-clip {
+  background:
+    linear-gradient(90deg, #5a1028, #102850),
+    repeating-linear-gradient(0deg, #ffffff14 0 2px, transparent 2px 14px);
+}
+.look-nintendo .card-art {
+  background: linear-gradient(90deg, transparent 46%, #ffffffaa 49.5%, transparent 53%);
+}
+
+.look-ac .collectible-face { border-color: #d9fbff; color: #e7fdff; }
+.look-ac .collectible-front .collectible-clip {
+  background:
+    linear-gradient(45deg, #d9fbff18 25%, transparent 25% 50%, #d9fbff18 50% 75%, transparent 75%) 0 0 / 16px 16px,
+    radial-gradient(circle at 50% 36%, #d9fbff44, transparent 48%),
+    linear-gradient(165deg, #16343c, #071418 72%);
+}
+.look-ac .collectible-back .collectible-clip {
+  background:
+    repeating-linear-gradient(60deg, #d9fbff22 0 1px, transparent 1px 12px),
+    linear-gradient(180deg, #123038, #061014);
+}
+.look-ac .card-art {
+  box-shadow: inset 0 0 0 6px #d9fbff33, inset 0 0 0 8px #ffffff22;
+}
+
+.look-rdr .collectible-face { border-color: #c9844a; color: #ffe0c2; }
+.look-rdr .collectible-front .collectible-clip {
+  background:
+    radial-gradient(circle at 20% 20%, #ff9a3c33, transparent 28%),
+    radial-gradient(circle at 80% 80%, #7a3b1233, transparent 32%),
+    linear-gradient(165deg, #5a3218, #241208 74%);
+}
+.look-rdr .collectible-back .collectible-clip {
+  background:
+    repeating-linear-gradient(0deg, #0000 0 7px, #c9844a33 7px 8px),
+    linear-gradient(180deg, #4a2814, #1c0e08);
+}
+.look-rdr .card-art {
+  box-shadow: inset 0 0 0 5px #0000, inset 0 0 0 7px #c9844a88;
+}
+
+.look-rockstar .collectible-face { border-color: #ffb15a; color: #ffe2bf; }
+.look-rockstar .collectible-front .collectible-clip {
+  background:
+    radial-gradient(circle at 50% 34%, #ff8a3d55, transparent 42%),
+    conic-gradient(from 20deg, #ff8a3d22, transparent 18%, #ff8a3d22 36%, transparent 54%, #ff8a3d22 72%, transparent),
+    linear-gradient(165deg, #3a220c, #120c08 74%);
+}
+.look-rockstar .collectible-back .collectible-clip {
+  background:
+    radial-gradient(circle at 50% 42%, #ffb15a44, transparent 36%),
+    repeating-radial-gradient(circle at 50% 42%, #ff8a3d22 0 2px, transparent 2px 16px),
+    linear-gradient(180deg, #2a180a, #100a06);
+}
+.look-rockstar .card-art {
+  background: radial-gradient(circle at 50% 8%, #ffb15a 0 5px, transparent 6px);
+}
+
+.look-zelda .collectible-face { border-color: #7dffb3; color: #d9ffe8; }
+.look-zelda .collectible-front .collectible-clip {
+  background:
+    linear-gradient(60deg, #7dffb322 25%, transparent 25% 75%, #7dffb322 75%) 0 0 / 18px 18px,
+    radial-gradient(circle at 50% 36%, #7dffb344, transparent 48%),
+    linear-gradient(165deg, #0e3a28, #061810 74%);
+}
+.look-zelda .collectible-back .collectible-clip {
+  background:
+    repeating-linear-gradient(30deg, #7dffb322 0 2px, transparent 2px 14px),
+    linear-gradient(180deg, #0c3022, #05140e);
+}
+.look-zelda .card-art {
+  background:
+    linear-gradient(150deg, transparent 42%, #7dffb366 50%, transparent 58%),
+    linear-gradient(30deg, transparent 42%, #7dffb344 50%, transparent 58%);
+}
+
+.look-tes .collectible-face { border-color: #d4b483; color: #f3e2c4; }
+.look-tes .collectible-front .collectible-clip {
+  background:
+    radial-gradient(circle at 50% 36%, #b388ff44, transparent 48%),
+    linear-gradient(165deg, #3a2a58, #1a1228 70%, #2a2030);
+}
+.look-tes .collectible-back .collectible-clip {
+  background:
+    repeating-linear-gradient(90deg, #d4b48322 0 1px, transparent 1px 11px),
+    linear-gradient(180deg, #2c2144, #140e20);
+}
+.look-tes .card-art {
+  box-shadow: inset 0 0 0 6px #d4b48355, inset 0 0 0 9px #b388ff33;
+}
+
+.look-fallout .collectible-face { border-color: #d6ff4a; color: #f3ffc2; }
+.look-fallout .collectible-front .collectible-clip {
+  background:
+    repeating-linear-gradient(135deg, #d6ff4a22 0 8px, #1a2208 8px 16px),
+    radial-gradient(circle at 50% 36%, #d6ff4a33, transparent 46%),
+    linear-gradient(165deg, #2a3410, #101408 74%);
+}
+.look-fallout .collectible-back .collectible-clip {
+  background:
+    radial-gradient(circle at 50% 46%, #14180a 0 46%, transparent 68%),
+    repeating-linear-gradient(90deg, #1a2208 0 10px, #9fbf28 10px 16px),
+    linear-gradient(180deg, #24300c, #0e1206);
+}
+.look-fallout .card-art {
+  box-shadow: inset 0 12px 0 #d6ff4acc, inset 0 -12px 0 #d6ff4acc;
+}
+
+.look-online .collectible-face { border-color: #00e7ed; color: #c9feff; }
+.look-online .collectible-front .collectible-clip {
+  background:
+    linear-gradient(#00e7ed22 1px, transparent 1px) 0 0 / 100% 8px,
+    linear-gradient(90deg, #00e7ed18 1px, transparent 1px) 0 0 / 16px 16px,
+    radial-gradient(circle at 50% 36%, #00e7ed44, transparent 48%),
+    linear-gradient(165deg, #06343a, #031418 74%);
+}
+.look-online .collectible-back .collectible-clip {
+  background:
+    repeating-linear-gradient(0deg, #00e7ed22 0 1px, transparent 1px 6px),
+    linear-gradient(180deg, #053038, #021014);
+}
+.look-online .card-art {
+  background: linear-gradient(180deg, #00e7ed55, transparent 18%, transparent 82%, #00e7ed44);
+}
+
 @keyframes glare-sweep {
   0% { transform: translateX(-55%) rotate(8deg); }
   100% { transform: translateX(55%) rotate(8deg); }

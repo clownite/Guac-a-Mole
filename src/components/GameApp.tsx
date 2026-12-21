@@ -382,7 +382,7 @@ export function GameApp() {
             </div>
             <b className="count">{player.cards.length}/10</b>
           </div>
-          <p className="muted">Ogni carta è un pezzo unico dell&apos;avocado. Si ottiene solo dopo aver visto il video, poi puoi girarla con un tocco.</p>
+          <p className="muted">Ogni carta ha il suo stile e il logo avocado al centro. Si ottiene solo dopo aver visto il video, poi puoi girarla con un tocco.</p>
           <div className="cards">
             {CARDS.map((card) => {
               const have = owned.has(card.id);
