@@ -160,7 +160,7 @@ export function GameApp() {
           <h2>Guacha League</h2>
           <p className="muted">Accedi con Telegram. L&apos;app carica il profilo collegato, anche dal PC.</p>
           {error ? <p className="err">{error}</p> : null}
-          <TelegramLogin />
+          <TelegramConnect onLinked={() => { void boot(""); }} />
         </section>
       </main>
     );
@@ -517,7 +517,6 @@ export function GameApp() {
                     const data = await act("/api/telegram-unlink");
                     if (!data.error) {
                       flash("Telegram scollegato");
-                      setTelegramOpen(false);
                     }
                   }}
                 >
@@ -527,7 +526,13 @@ export function GameApp() {
             ) : (
               <>
                 <p className="muted">Collega Telegram per aprire lo stesso profilo anche dal PC.</p>
-                <TelegramLogin />
+                <TelegramConnect
+                  onLinked={(linked) => {
+                    setPlayer(linked);
+                    setTelegramOpen(false);
+                    flash("Telegram collegato");
+                  }}
+                />
               </>
             )}
             <button className="btn ghost back" type="button" onClick={() => setTelegramOpen(false)}>Chiudi</button>
@@ -568,6 +573,50 @@ function NavIcon({ id }: { id: Tab }) {
       <path d={paths[id]} />
     </svg>
   );
+}
+
+function TelegramConnect({ onLinked }: { onLinked: (player: Player) => void }) {
+  const [insideTelegram, setInsideTelegram] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState("");
+
+  useEffect(() => {
+    setInsideTelegram(Boolean(telegramInitData()));
+  }, []);
+
+  if (insideTelegram) {
+    return (
+      <div>
+        <button
+          className="btn"
+          type="button"
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            setNote("");
+            const linked = await api("/api/telegram-relink", { method: "POST", body: "{}" });
+            if (linked.data.player) {
+              setBusy(false);
+              onLinked(linked.data.player);
+              return;
+            }
+            const opened = await api("/api/session", { method: "POST", body: JSON.stringify({ name: "" }) });
+            setBusy(false);
+            if (!opened.data.player) {
+              setNote(linked.data.error || opened.data.error || "Non riesco a collegare Telegram.");
+              return;
+            }
+            onLinked(opened.data.player);
+          }}
+        >
+          {busy ? "Collego…" : "Collega il mio Telegram"}
+        </button>
+        {note ? <p className="err">{note}</p> : null}
+      </div>
+    );
+  }
+
+  return <TelegramLogin />;
 }
 
 function TelegramLogin() {

@@ -114,6 +114,24 @@ export async function unlinkTelegram(playerId: string) {
   );
 }
 
+export async function relinkTelegram(request: Request): Promise<OpenSessionResult> {
+  const telegram = telegramUserFrom(request);
+  if (!telegram) return { error: "Apri Guacha League da Telegram per ricollegare il profilo", status: 401 };
+  const current = await currentPlayer(request);
+  if (!current) return { error: "Sessione mancante", status: 401 };
+
+  const existing = await findByTelegram(telegram.id);
+  if (existing && existing.id !== current.id) {
+    return { playerId: existing.id, setCookie: await rememberSession(request, existing.id) };
+  }
+
+  await sql(
+    "update players set telegram_id = $2, telegram_disconnected = false where id = $1",
+    [current.id, telegram.id],
+  );
+  return { playerId: current.id, setCookie: await rememberSession(request, current.id) };
+}
+
 async function findByTelegram(telegramId: string) {
   const rows = await sql<{ id: string }>("select id from players where telegram_id = $1", [telegramId]);
   return rows[0] ?? null;
