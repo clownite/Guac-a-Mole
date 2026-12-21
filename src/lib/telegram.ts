@@ -45,7 +45,7 @@ export function telegramLoginFrom(fields: Record<string, string>): TelegramUser 
 
   const data: Record<string, string> = {};
   for (const key of Object.keys(fields)) {
-    if (key === "hash") continue;
+    if (key === "hash" || key === "state") continue;
     if (!LOGIN_FIELDS.includes(key as (typeof LOGIN_FIELDS)[number])) return null;
     if (fields[key]) data[key] = fields[key];
   }

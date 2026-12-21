@@ -6,7 +6,9 @@ import { telegramUserFrom } from "./telegram";
 import { cleanName, romeWeek } from "./time";
 
 const COOKIE = "guacha_session";
+const TELEGRAM_STATE_COOKIE = "guacha_tg_state";
 const COOKIE_MAX_AGE = 60 * 60 * 24 * 400;
+const TELEGRAM_STATE_MAX_AGE = 60 * 10;
 const RECOVERY_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 const scryptAsync = promisify(scrypt);
 
@@ -28,11 +30,46 @@ function readCookie(request: Request): string | null {
   return null;
 }
 
+function cookieSecure(request: Request) {
+  return new URL(request.url).protocol === "https:" || process.env.NODE_ENV === "production";
+}
+
 function cookieHeader(token: string, request: Request) {
-  const secure = new URL(request.url).protocol === "https:" || process.env.NODE_ENV === "production";
+  const secure = cookieSecure(request);
   const crossSite = Boolean(request.headers.get("x-telegram-init-data")?.trim()) && secure;
   const sameSite = crossSite ? "None" : "Lax";
   return `${COOKIE}=${token}; HttpOnly; Path=/; SameSite=${sameSite}; Max-Age=${COOKIE_MAX_AGE}${secure ? "; Secure" : ""}`;
+}
+
+function readNamedCookie(request: Request, name: string): string | null {
+  const raw = request.headers.get("cookie") ?? "";
+  for (const part of raw.split(";")) {
+    const [cookieName, ...rest] = part.trim().split("=");
+    if (cookieName === name) return rest.join("=").trim() || null;
+  }
+  return null;
+}
+
+export function issueTelegramLoginState(request: Request) {
+  const state = randomBytes(24).toString("base64url");
+  const secure = cookieSecure(request);
+  const setCookie = `${TELEGRAM_STATE_COOKIE}=${state}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${TELEGRAM_STATE_MAX_AGE}${secure ? "; Secure" : ""}`;
+  return { state, setCookie };
+}
+
+export function clearTelegramLoginState(request: Request) {
+  const secure = cookieSecure(request);
+  return `${TELEGRAM_STATE_COOKIE}=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0${secure ? "; Secure" : ""}`;
+}
+
+export function telegramLoginStateMatches(request: Request, state: string) {
+  const cookie = readNamedCookie(request, TELEGRAM_STATE_COOKIE) ?? "";
+  if (!/^[A-Za-z0-9_-]{20,64}$/.test(state) || cookie.length !== state.length) return false;
+  return timingSafeEqual(Buffer.from(cookie), Buffer.from(state));
+}
+
+function publicGameName() {
+  return `Avocado ${randomBytes(2).toString("hex").toUpperCase()}`;
 }
 
 export function refuseCrossSite(request: Request): boolean {
@@ -104,28 +141,24 @@ function clientKey(request: Request) {
   return createHash("sha256").update(`ip:${ip}`).digest("hex");
 }
 
-async function allowAttempt(request: Request, kind: "new" | "recover", perKey: number, globalCap: number) {
+async function allowAttempt(request: Request, kind: "new" | "recover", perKey: number) {
   const key = clientKey(request);
   await sql("delete from session_attempts where created_at < now() - interval '2 hours'");
   const recent = await sql<{ n: string }>(
     "select count(*)::text as n from session_attempts where kind = $1 and ip_hash = $2 and created_at > now() - interval '1 hour'",
     [kind, key],
   );
-  const global = await sql<{ n: string }>(
-    "select count(*)::text as n from session_attempts where kind = $1 and created_at > now() - interval '1 hour'",
-    [kind],
-  );
-  if (Number(recent[0]?.n ?? 0) >= perKey || Number(global[0]?.n ?? 0) >= globalCap) return false;
+  if (Number(recent[0]?.n ?? 0) >= perKey) return false;
   await sql("insert into session_attempts (ip_hash, kind) values ($1, $2)", [key, kind]);
   return true;
 }
 
 async function allowNewPlayer(request: Request) {
-  return allowAttempt(request, "new", 8, 300);
+  return allowAttempt(request, "new", 8);
 }
 
 async function allowRecovery(request: Request) {
-  return allowAttempt(request, "recover", 5, 80);
+  return allowAttempt(request, "recover", 5);
 }
 
 function normalizeRecovery(code: string) {
@@ -249,7 +282,7 @@ export async function openTelegramLogin(request: Request, telegram: { id: string
   const id = randomUUID();
   await sql(
     "insert into players (id, name, guac, week_key, week_earned, telegram_id) values ($1, $2, 40, $3, 40, $4)",
-    [id, cleanName(telegram.name ?? ""), romeWeek(), telegram.id],
+    [id, publicGameName(), romeWeek(), telegram.id],
   );
   await sql("insert into ledger (player_id, amount, reason) values ($1, $2, $3)", [id, 40, "Benvenuto nella League"]);
   return { playerId: id, setCookie: await issueCookie(id, request) };
@@ -281,7 +314,7 @@ export async function openSession(request: Request, name: string): Promise<OpenS
     const id = randomUUID();
     await sql(
       "insert into players (id, name, guac, week_key, week_earned, telegram_id) values ($1, $2, 40, $3, 40, $4)",
-      [id, cleanName(chosen.length >= 2 ? chosen : telegram.name ?? ""), romeWeek(), telegram.id],
+      [id, chosen.length >= 2 ? clean : publicGameName(), romeWeek(), telegram.id],
     );
     await sql("insert into ledger (player_id, amount, reason) values ($1, $2, $3)", [id, 40, "Benvenuto nella League"]);
     return { playerId: id, setCookie: await issueCookie(id, request) };

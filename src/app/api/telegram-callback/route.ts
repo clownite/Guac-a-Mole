@@ -1,24 +1,29 @@
 import { getPlayer } from "@/lib/game";
-import { openTelegramLogin } from "@/lib/session";
+import { clearTelegramLoginState, openTelegramLogin, telegramLoginStateMatches } from "@/lib/session";
 import { telegramLoginFrom } from "@/lib/telegram";
+
+function redirect(request: Request, location: string, sessionCookie?: string) {
+  const headers = new Headers({ location });
+  headers.append("set-cookie", clearTelegramLoginState(request));
+  if (sessionCookie) headers.append("set-cookie", sessionCookie);
+  return new Response(null, { status: 303, headers });
+}
 
 export async function GET(request: Request) {
   const url = new URL(request.url);
+  const state = url.searchParams.get("state") ?? "";
+  if (!telegramLoginStateMatches(request, state)) return redirect(request, "/?telegram=errore");
+
   const fields: Record<string, string> = {};
   url.searchParams.forEach((value, key) => {
-    fields[key] = value;
+    if (key !== "state") fields[key] = value;
   });
   const telegram = telegramLoginFrom(fields);
-  if (!telegram) return new Response(null, { status: 303, headers: { location: "/?telegram=errore" } });
+  if (!telegram) return redirect(request, "/?telegram=errore");
 
   const opened = await openTelegramLogin(request, telegram);
-  if ("error" in opened || !("playerId" in opened)) {
-    return new Response(null, { status: 303, headers: { location: "/?telegram=errore" } });
-  }
+  if ("error" in opened || !("playerId" in opened)) return redirect(request, "/?telegram=errore");
   const player = await getPlayer(opened.playerId);
-  if (!player) return new Response(null, { status: 303, headers: { location: "/?telegram=errore" } });
-
-  const headers = new Headers({ location: "/?telegram=ok" });
-  if (opened.setCookie) headers.set("set-cookie", opened.setCookie);
-  return new Response(null, { status: 303, headers });
+  if (!player) return redirect(request, "/?telegram=errore");
+  return redirect(request, "/?telegram=ok", opened.setCookie);
 }

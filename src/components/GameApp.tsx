@@ -490,7 +490,7 @@ function TelegramLogin() {
     let cancelled = false;
     api("/api/telegram-bot").then(({ data }) => {
       if (cancelled || !box.current) return;
-      if (!data.username) {
+      if (!data.username || typeof data.state !== "string") {
         setNote(data.error || "Il collegamento Telegram è disponibile sull'app pubblicata.");
         return;
       }
@@ -501,7 +501,9 @@ function TelegramLogin() {
       script.setAttribute("data-telegram-login", data.username);
       script.setAttribute("data-size", "large");
       script.setAttribute("data-radius", "12");
-      script.setAttribute("data-auth-url", `${window.location.origin}/api/telegram-callback`);
+      const authUrl = new URL("/api/telegram-callback", window.location.origin);
+      authUrl.searchParams.set("state", data.state);
+      script.setAttribute("data-auth-url", authUrl.toString());
       script.setAttribute("data-request-access", "write");
       box.current.replaceChildren(script);
     }).catch(() => {
