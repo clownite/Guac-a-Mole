@@ -248,6 +248,21 @@ export async function startWatch(
   const card = CARDS.find((item) => item.id === cardId);
   if (!card) return { error: "Carta sconosciuta" };
   if (!(await youtubeVideoIsPublic(card.youtubeId))) return { error: "Il video non è disponibile su YouTube" };
+  await sql(
+    `update card_watches
+     set watched_seconds = session_base_seconds + greatest(0, floor(extract(epoch from (now() - session_started_at)))::int),
+         session_running = false,
+         watch_token = null,
+         updated_at = now()
+     where player_id = $1 and session_running = true`,
+    [id],
+  );
+  for (const item of CARDS) {
+    await sql(
+      "update card_watches set watched_seconds = least(watched_seconds, $3) where player_id = $1 and card_id = $2",
+      [id, item.id, item.seconds],
+    );
+  }
   const token = randomBytes(24).toString("base64url");
   const saved = await sql<{ watched_seconds: number; quiz_passed: boolean }>(
     `insert into card_watches (player_id, card_id, watch_token, session_started_at, session_base_seconds, session_running)
@@ -257,6 +272,10 @@ export async function startWatch(
            session_base_seconds = card_watches.watched_seconds, session_running = true,
            quiz_tries = case when card_watches.quiz_tries >= 5 then 0 else card_watches.quiz_tries end
      returning watched_seconds, quiz_passed`,
+    [id, cardId, token],
+  );
+  await sql(
+    "update players set active_watch_card = $2, active_watch_token = $3 where id = $1",
     [id, cardId, token],
   );
   const watchedSeconds = saved[0]?.watched_seconds ?? 0;
@@ -296,7 +315,11 @@ export async function syncWatch(
     `update card_watches
      set watched_seconds = least($4, session_base_seconds + greatest(0, floor(extract(epoch from (now() - session_started_at)))::int)),
          updated_at = now()
-     where player_id = $1 and card_id = $2 and watch_token = $3
+     where player_id = $1 and card_id = $2 and watch_token = $3 and session_running = true
+       and exists (
+         select 1 from players
+         where id = $1 and active_watch_card = $2 and active_watch_token = $3
+       )
      returning watched_seconds`,
     [id, cardId, token, card.seconds],
   );
@@ -333,6 +356,12 @@ export async function stopWatch(id: string, cardId: string, token: string): Prom
      where player_id = $1 and card_id = $2 and watch_token = $3
      returning watched_seconds`,
     [id, cardId, token, card.seconds],
+  );
+  await sql(
+    `update players
+     set active_watch_card = null, active_watch_token = null
+     where id = $1 and active_watch_card = $2 and active_watch_token = $3`,
+    [id, cardId, token],
   );
   return { watchedSeconds: saved[0]?.watched_seconds ?? 0 };
 }
