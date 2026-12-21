@@ -3,6 +3,7 @@ import { CHALLENGE_ANSWERS, QUIZ_ANSWERS } from "./answers";
 import { BUILDS, CARDS, CHALLENGE, QUIZ, SHOP } from "./data";
 import { sql } from "./db";
 import { romeToday, romeWeek } from "./time";
+import { youtubeVideoIsPublic } from "./youtube";
 
 export type PlayerRow = {
   id: string;
@@ -217,7 +218,9 @@ export async function placePrediction(id: string, buildId: string): Promise<{ pl
 }
 
 export async function startWatch(id: string, cardId: string): Promise<{ error?: string; token?: string }> {
-  if (!CARDS.some((card) => card.id === cardId)) return { error: "Carta sconosciuta" };
+  const card = CARDS.find((item) => item.id === cardId);
+  if (!card) return { error: "Carta sconosciuta" };
+  if (!(await youtubeVideoIsPublic(card.youtubeId))) return { error: "Il video non è disponibile su YouTube" };
   const token = randomBytes(24).toString("base64url");
   await sql(
     `insert into card_watches (player_id, card_id, watch_token, session_started_at, session_base_seconds)
@@ -234,6 +237,8 @@ export async function reportWatch(
   id: string,
   cardId: string,
   token: string,
+  playing: boolean,
+  position: number,
 ): Promise<{ player: PublicPlayer; complete: boolean; error?: string }> {
   const row = await readPlayer(id);
   if (!row) return { player: null as unknown as PublicPlayer, complete: false, error: "Giocatore non trovato" };
@@ -242,9 +247,17 @@ export async function reportWatch(
   if (!/^[A-Za-z0-9_-]{20,64}$/.test(token)) {
     return { player: toPublic(row), complete: false, error: "Visione non valida" };
   }
+  if (!playing) return { player: toPublic(row), complete: false, error: "Il video non è in riproduzione" };
+  if (!Number.isFinite(position) || position < 0 || position > card.seconds + 8) {
+    return { player: toPublic(row), complete: false, error: "Posizione del video non valida" };
+  }
+  if (!(await youtubeVideoIsPublic(card.youtubeId))) {
+    return { player: toPublic(row), complete: false, error: "Il video non è disponibile su YouTube" };
+  }
 
-  const watches = await sql<{ watch_token: string | null }>(
-    "select watch_token from card_watches where player_id = $1 and card_id = $2",
+  const watches = await sql<{ watch_token: string | null; last_position: number | null; elapsed: string }>(
+    `select watch_token, last_position, extract(epoch from (now() - updated_at))::text as elapsed
+     from card_watches where player_id = $1 and card_id = $2`,
     [id, cardId],
   );
   const watch = watches[0];
@@ -252,19 +265,24 @@ export async function reportWatch(
     return { player: toPublic(row), complete: false, error: "Apri il video prima di continuare" };
   }
 
-  const credited = await sql<{ watched_seconds: number; session_base_seconds: number; open_for: string }>(
+  const elapsed = Number(watch.elapsed);
+  const previous = watch.last_position == null ? null : Number(watch.last_position);
+  const advance = previous == null ? 0 : position - previous;
+  const steady = Number.isFinite(elapsed) && elapsed > 0 && elapsed <= 20;
+  const credit = previous != null && advance > 0 && advance <= elapsed + 2 && steady
+    ? Math.min(Math.floor(elapsed), Math.floor(advance), 15)
+    : 0;
+
+  const credited = await sql<{ watched_seconds: number; last_position: number | null; session_base_seconds: number; open_for: string }>(
     `update card_watches
-     set watched_seconds = least($4, watched_seconds + case
-           when extract(epoch from (now() - updated_at)) > 0
-            and extract(epoch from (now() - updated_at)) <= 20
-           then least(floor(extract(epoch from (now() - updated_at)))::int, 15)
-           else 0
-         end),
+     set watched_seconds = least($5, watched_seconds + $6),
+         last_position = $4,
          updated_at = now()
      where player_id = $1 and card_id = $2 and watch_token = $3
-     returning watched_seconds, session_base_seconds,
+       and last_position is not distinct from $7
+     returning watched_seconds, last_position, session_base_seconds,
                extract(epoch from (now() - session_started_at))::text as open_for`,
-    [id, cardId, token, card.seconds],
+    [id, cardId, token, position, card.seconds, credit, previous],
   );
   if (!credited[0]) {
     return { player: toPublic(row), complete: false, error: "Visione non valida" };
@@ -273,7 +291,8 @@ export async function reportWatch(
   const needed = Math.floor(card.seconds * 0.92);
   const remaining = Math.max(0, needed - Number(credited[0].session_base_seconds));
   const openFor = Number(credited[0].open_for);
-  const complete = watchedSeconds >= needed && Number.isFinite(openFor) && openFor >= remaining;
+  const reachedEnd = Number(credited[0].last_position ?? 0) >= needed;
+  const complete = watchedSeconds >= needed && reachedEnd && Number.isFinite(openFor) && openFor >= remaining;
   if (complete) {
     await sql(
       `update players

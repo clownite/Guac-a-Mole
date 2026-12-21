@@ -378,8 +378,9 @@ export function GameApp() {
                     api("/api/watch", { method: "POST", body: JSON.stringify({ cardId: card.id }) })
                       .then(({ data }) => {
                         if (typeof data.token === "string") watchToken.current = data.token;
+                        else if (typeof data.error === "string") setError(data.error);
                       })
-                      .catch(() => undefined);
+                      .catch(() => setError("Il video non si è aperto. Riprova."));
                   }}
                 />
               );
@@ -393,12 +394,12 @@ export function GameApp() {
         <WatchPlayer
           card={watching}
           onClose={() => setWatching(null)}
-          onProgress={(ended) => {
+          onProgress={(ended, playing, position) => {
             const now = Date.now();
             if (!ended && now - lastReport.current < 4000) return;
             lastReport.current = now;
-            if (!watchToken.current) return;
-            api("/api/watch", { method: "POST", body: JSON.stringify({ cardId: watching.id, heartbeat: true, token: watchToken.current }) }).then(async ({ data }) => {
+            if (!watchToken.current || !playing) return;
+            api("/api/watch", { method: "POST", body: JSON.stringify({ cardId: watching.id, heartbeat: true, token: watchToken.current, playing, position }) }).then(async ({ data }) => {
               if (!data.complete) return;
               const unlocked = await api("/api/unlock", { method: "POST", body: JSON.stringify({ cardId: watching.id }) });
               if (unlocked.data.player) setPlayer(unlocked.data.player);
