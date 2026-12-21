@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { AvocadoCoin, Guacha } from "./Avocado";
+import { AvocadoCoin, AvocadoLogo, Guacha } from "./Avocado";
 import { BUILDS, CARDS, CHALLENGE, LINKS, QUIZ, SHOP, SNAPSHOT_DATE } from "@/lib/data";
 
 type Player = {
@@ -21,12 +21,18 @@ type Player = {
 type Tab = "home" | "gioca" | "carte" | "classifica" | "guac";
 type PlayMode = "menu" | "quiz" | "challenge" | "predict";
 
+function telegramInitData() {
+  return (window as unknown as { Telegram?: { WebApp?: { initData?: string } } }).Telegram?.WebApp?.initData ?? "";
+}
+
 async function api(path: string, init?: RequestInit) {
+  const initData = telegramInitData();
   const res = await fetch(path, {
     ...init,
     credentials: "include",
     headers: {
       "content-type": "application/json",
+      ...(initData ? { "x-telegram-init-data": initData } : {}),
       ...(init?.headers ?? {}),
     },
   });
@@ -70,13 +76,13 @@ export function GameApp() {
 
   useEffect(() => {
     const start = () => {
-      const tg = (window as unknown as { Telegram?: { WebApp?: { ready: () => void; expand: () => void; initDataUnsafe?: { user?: { first_name?: string } } } } }).Telegram?.WebApp;
+      const tg = (window as unknown as { Telegram?: { WebApp?: { ready: () => void; expand: () => void; initData?: string; initDataUnsafe?: { user?: { first_name?: string } } } } }).Telegram?.WebApp;
       tg?.ready();
       tg?.expand();
       const saved = localStorage.getItem("guacha-league-name") || tg?.initDataUnsafe?.user?.first_name || "";
-      if (saved) {
+      if (saved || tg?.initData) {
         setName(saved);
-        boot(saved).finally(() => setReady(true));
+        boot(saved || "Avocado").finally(() => setReady(true));
       } else {
         setReady(true);
       }
@@ -112,7 +118,7 @@ export function GameApp() {
 
   const owned = useMemo(() => new Set(player?.cards ?? []), [player]);
 
-  if (!ready) return <main className="name-gate"><p>Guacha sta scaldando i Guac…</p></main>;
+  if (!ready) return <main className="name-gate"><div><AvocadoLogo className="logo-img gate-logo" alt="" /><p>Guacha sta scaldando i Guac…</p></div></main>;
 
   if (!player) {
     return (
@@ -124,6 +130,7 @@ export function GameApp() {
             boot(name || "Avocado");
           }}
         >
+          <AvocadoLogo className="logo-img gate-logo" alt="Logo avocado di Guach a Mole" />
           <h2>Guacha League</h2>
           <p className="muted">Scegli il nome con cui comparirai tra gli Avocadi.</p>
           <input value={name} onChange={(e) => setName(e.target.value)} maxLength={24} placeholder="Il tuo nome" />
@@ -147,7 +154,7 @@ export function GameApp() {
   return (
     <main className="app">
       <header className="top">
-        <div className="brand">Guacha League</div>
+        <div className="brand"><AvocadoLogo className="logo-img coin" alt="" /> Guacha League</div>
         <button className="guac-pill" type="button" onClick={() => setTab("guac")}>
           <AvocadoCoin />
           {player.guac} Guac

@@ -8,7 +8,7 @@ const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
 export const metadata: Metadata = {
   title: "Guacha League",
   description: "La League degli Avocadi: quiz, pronostici PortWatch e la valuta Guac.",
-  icons: { icon: "/favicon.svg" },
+  icons: { icon: "/logo.jpg" },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

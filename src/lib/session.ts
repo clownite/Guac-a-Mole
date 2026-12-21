@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { getIdentity } from "../../cursor/identity";
 import { sql } from "./db";
+import { telegramUserFrom } from "./telegram";
 import { cleanName, romeWeek } from "./time";
 
 const COOKIE = "guacha_session";
@@ -53,7 +54,17 @@ async function findBySession(token: string) {
   return rows[0] ?? null;
 }
 
+async function findByTelegram(telegramId: string) {
+  const rows = await sql<{ id: string }>("select id from players where telegram_id = $1", [telegramId]);
+  return rows[0] ?? null;
+}
+
 export async function currentPlayer(request: Request): Promise<SessionPlayer | null> {
+  const telegram = telegramUserFrom(request);
+  if (telegram) {
+    const existing = await findByTelegram(telegram.id);
+    if (existing) return existing;
+  }
   const key = await identityKey(request);
   if (key) return findByIdentity(key);
   const token = readCookie(request);
@@ -61,8 +72,36 @@ export async function currentPlayer(request: Request): Promise<SessionPlayer | n
   return findBySession(token);
 }
 
+async function issueCookie(playerId: string, request: Request) {
+  const fresh = randomBytes(32).toString("base64url");
+  await sql("update players set session_hash = $2 where id = $1", [playerId, hashToken(fresh)]);
+  return cookieHeader(fresh, request);
+}
+
 export async function openSession(request: Request, name: string): Promise<{ playerId: string; setCookie?: string }> {
-  const clean = cleanName(name);
+  const telegram = telegramUserFrom(request);
+  const clean = cleanName(name || telegram?.name || "Avocado");
+  if (telegram) {
+    const existing = await findByTelegram(telegram.id);
+    if (existing) return { playerId: existing.id, setCookie: await issueCookie(existing.id, request) };
+    const token = readCookie(request);
+    if (token) {
+      const cookiePlayer = await findBySession(token);
+      if (cookiePlayer) {
+        await sql("update players set telegram_id = $2 where id = $1 and telegram_id is null", [cookiePlayer.id, telegram.id]);
+        const linked = await findByTelegram(telegram.id);
+        if (linked) return { playerId: linked.id, setCookie: await issueCookie(linked.id, request) };
+      }
+    }
+    const id = randomUUID();
+    await sql(
+      "insert into players (id, name, guac, week_key, week_earned, telegram_id) values ($1, $2, 40, $3, 40, $4)",
+      [id, clean, romeWeek(), telegram.id],
+    );
+    await sql("insert into ledger (player_id, amount, reason) values ($1, $2, $3)", [id, 40, "Benvenuto nella League"]);
+    return { playerId: id, setCookie: await issueCookie(id, request) };
+  }
+
   const key = await identityKey(request);
   if (key) {
     const existing = await findByIdentity(key);

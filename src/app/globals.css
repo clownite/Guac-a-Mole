@@ -44,6 +44,9 @@ a { color: var(--cy); }
 }
 
 .brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   font: 400 22px/1 var(--tit);
   text-shadow: 3px 3px 0 var(--mg);
 }
@@ -64,23 +67,37 @@ a { color: var(--cy); }
 
 .hero {
   display: grid;
-  grid-template-columns: 92px 1fr;
+  grid-template-columns: 120px 1fr;
   gap: 12px;
   align-items: center;
   margin-bottom: 16px;
 }
 
 .mascot {
-  width: 92px;
-  height: 118px;
+  width: 120px;
+  height: 120px;
   border: 0;
   background: none;
   padding: 0;
   cursor: pointer;
 }
 
-.mascot svg { width: 100%; height: 100%; filter: drop-shadow(4px 6px 0 rgba(0,0,0,.5)); }
-.mascot.salta svg { animation: salto 0.7s ease; }
+.logo-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: 18px;
+  filter: drop-shadow(4px 6px 0 rgba(0,0,0,.5));
+}
+
+.mascot.salta .logo-img { animation: salto 0.7s ease; }
+
+.gate-logo {
+  width: 168px;
+  height: 168px;
+  margin: 0 auto 14px;
+  display: block;
+}
 
 @keyframes salto {
   40% { transform: translateY(-16px) rotate(-8deg) scale(1.06); }
@@ -242,8 +259,19 @@ h2 {
 .nav button.on { background: #2a0d55; color: var(--ye); }
 
 .coin {
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  object-fit: contain;
+  flex: 0 0 auto;
+}
+
+.wallet-hero .coin {
+  width: 96px;
+  height: 96px;
+  margin: 0 auto 8px;
+  display: block;
+  border-radius: 18px;
 }
 
 .wallet-hero {
