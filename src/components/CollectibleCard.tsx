@@ -1,11 +1,9 @@
 "use client";
 
 import type { CSSProperties } from "react";
+import { formatCaptureDate } from "@/lib/card-piece";
 import type { Card } from "@/lib/data";
 import { AvocadoLogo } from "./Avocado";
-
-const FINISHES = ["Lucida", "Olografica", "Satinata", "Cromo"];
-const MARKS = ["Corona", "Alone", "Scintilla", "Nocciolo"];
 
 const LOOKS: Record<string, { material: string; stamp: string }> = {
   ps3: { material: "Circuito", stamp: "BUCATA" },
@@ -20,32 +18,27 @@ const LOOKS: Record<string, { material: string; stamp: string }> = {
   online: { material: "Server", stamp: "SERVER" },
 };
 
-function pieceFor(seed: string, cardId: string) {
-  let hash = 2166136261;
-  for (const char of `${seed}:${cardId}`) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619);
-  const value = hash >>> 0;
-  return {
-    serial: (value % 9000 + 1000).toString(),
-    finish: FINISHES[value % FINISHES.length],
-    mark: MARKS[Math.floor(value / 7) % MARKS.length],
-  };
-}
+const RARITY: Record<Card["rarity"], string> = {
+  comune: "Comune",
+  rara: "Rara",
+  leggendaria: "Leggendaria",
+};
 
 export function CollectibleCard({
   card,
   owned,
   flipped,
-  seed,
+  capture,
   onFlip,
 }: {
   card: Card;
   owned: boolean;
   flipped: boolean;
-  seed: string;
+  capture?: { serial: string; capturedAt: string };
   onFlip: () => void;
 }) {
-  const piece = pieceFor(seed, card.id);
   const look = LOOKS[card.id] ?? { material: "Avocado", stamp: "GUACHA" };
+  const captured = capture ? formatCaptureDate(capture.capturedAt) : "";
   return (
     <button
       className={`collectible look-${card.id} rarity-${card.rarity} ${owned ? "owned" : "locked"} ${flipped ? "flipped" : ""}`}
@@ -57,14 +50,11 @@ export function CollectibleCard({
       <span className="collectible-inner">
         <span className="collectible-face collectible-front">
           <span className="collectible-clip">
-            <span className="card-art" aria-hidden="true" />
             <span className="glare" aria-hidden="true" />
             <span className="glare late" aria-hidden="true" />
-            <small>{owned ? `#${piece.serial} · ${card.rarity}` : card.rarity}</small>
             <AvocadoLogo className="collectible-avo" alt="" />
             <b>{card.title}</b>
-            <em>{owned ? `${look.material} · ${piece.mark}` : card.blurb}</em>
-            <span className="card-stamp">{look.stamp}</span>
+            <em>{owned ? "Tocca per girare" : "Guarda il video"}</em>
           </span>
         </span>
         <span className="collectible-face collectible-back">
@@ -72,9 +62,10 @@ export function CollectibleCard({
             <span className="card-art" aria-hidden="true" />
             <span className="glare" aria-hidden="true" />
             <span className="glare late" aria-hidden="true" />
+            <small>{owned && capture ? `#${capture.serial} · ${RARITY[card.rarity]}` : RARITY[card.rarity]}</small>
             <AvocadoLogo className="collectible-avo" alt="" />
             <b>{card.title}</b>
-            <em>{owned ? `${look.material} · tocca per girare` : "Guarda il video"}</em>
+            <em>{owned && captured ? `Catturata il ${captured}` : look.material}</em>
             <span className="card-stamp">{look.stamp}</span>
           </span>
         </span>

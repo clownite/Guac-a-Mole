@@ -1,5 +1,6 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { CHALLENGE_ANSWERS, QUIZ_ANSWERS } from "./answers";
+import { cardSerial } from "./card-piece";
 import { BUILDS, CARDS, CHALLENGE, QUIZ, SHOP } from "./data";
 import { watchAnswersMatch, watchQuestions, type WatchQuestion } from "./watch-quiz";
 import { sql } from "./db";
@@ -19,11 +20,18 @@ export type PlayerRow = {
   predict_settled_week: string | null;
   cards: string[];
   watched_cards: string[];
+  card_captures: unknown;
+  created_at: string | Date;
   cosmetics: string[];
   title: string | null;
   week_key: string | null;
   week_earned: number;
   telegram_id: string | null;
+};
+
+export type CardCapture = {
+  serial: string;
+  capturedAt: string;
 };
 
 export type PublicPlayer = {
@@ -36,6 +44,7 @@ export type PublicPlayer = {
   prediction: string | null;
   cards: string[];
   watched: string[];
+  captures: Record<string, CardCapture>;
   cosmetics: string[];
   title: string | null;
   weekEarned: number;
@@ -76,6 +85,7 @@ function toPublic(row: PlayerRow): PublicPlayer {
     prediction: row.predict_week === week ? row.predict_build : null,
     cards: asCards(row.cards),
     watched: asCards(row.watched_cards),
+    captures: asCaptures(row.card_captures),
     cosmetics: asCards(row.cosmetics),
     title: row.title,
     weekEarned: row.week_key === week ? row.week_earned : 0,
@@ -91,7 +101,7 @@ async function readPlayer(id: string): Promise<PlayerRow | null> {
             last_checkin::text as last_checkin,
             quiz_day::text as quiz_day,
             challenge_day::text as challenge_day,
-            predict_week, predict_build, predict_settled_week, cards, watched_cards, cosmetics, title, week_key, week_earned,
+            predict_week, predict_build, predict_settled_week, cards, watched_cards, card_captures, created_at, cosmetics, title, week_key, week_earned,
             telegram_id
      from players where id = $1`,
     [id],
@@ -112,10 +122,59 @@ async function credit(id: string, amount: number, reason: string) {
   await sql("insert into ledger (player_id, amount, reason) values ($1, $2, $3)", [id, amount, reason]);
 }
 
+function asCaptures(value: unknown): Record<string, CardCapture> {
+  const source = typeof value === "string" ? safeJson(value) : value;
+  if (!source || typeof source !== "object" || Array.isArray(source)) return {};
+  const captures: Record<string, CardCapture> = {};
+  for (const [cardId, item] of Object.entries(source as Record<string, unknown>)) {
+    if (!item || typeof item !== "object") continue;
+    const serial = "serial" in item && typeof item.serial === "string" ? item.serial : "";
+    const capturedAt = "capturedAt" in item && typeof item.capturedAt === "string" ? item.capturedAt : "";
+    if (serial && capturedAt) captures[cardId] = { serial, capturedAt };
+  }
+  return captures;
+}
+
+function safeJson(value: string) {
+  try {
+    return JSON.parse(value) as unknown;
+  } catch {
+    return null;
+  }
+}
+
+async function ensureCaptures(row: PlayerRow): Promise<PlayerRow> {
+  const owned = asCards(row.cards);
+  const captures = asCaptures(row.card_captures);
+  const missing = owned.filter((cardId) => !captures[cardId]);
+  if (missing.length === 0) return row;
+  for (const cardId of missing) {
+    const card = CARDS.find((item) => item.id === cardId);
+    const ledger = card
+      ? await sql<{ created_at: string | Date }>(
+          "select created_at from ledger where player_id = $1 and reason = $2 order by created_at asc limit 1",
+          [row.id, `Carta ${card.title}`],
+        )
+      : [];
+    const watch = await sql<{ updated_at: string | Date }>(
+      "select updated_at from card_watches where player_id = $1 and card_id = $2",
+      [row.id, cardId],
+    );
+    const stamp = ledger[0]?.created_at ?? watch[0]?.updated_at ?? row.created_at;
+    captures[cardId] = {
+      serial: cardSerial(row.name, cardId),
+      capturedAt: new Date(stamp).toISOString(),
+    };
+  }
+  await sql("update players set card_captures = $2::jsonb where id = $1", [row.id, JSON.stringify(captures)]);
+  return { ...row, card_captures: captures };
+}
+
 export async function getPlayer(id: string): Promise<PublicPlayer | null> {
   await settlePrediction(id);
   const row = await readPlayer(id);
-  return row ? toPublic(row) : null;
+  if (!row) return null;
+  return toPublic(await ensureCaptures(row));
 }
 
 async function settlePrediction(id: string) {
@@ -424,6 +483,13 @@ export async function unlockCard(
   );
   if (!claimed[0]) return { player: (await getPlayer(id))!, error: "Carta già tua" };
   await sql("insert into ledger (player_id, amount, reason) values ($1, $2, $3)", [id, 0, `Carta ${card.title}`]);
+  const capture = { serial: cardSerial(row.name, cardId), capturedAt: new Date().toISOString() };
+  await sql(
+    `update players
+     set card_captures = coalesce(card_captures, '{}'::jsonb) || jsonb_build_object($2::text, $3::jsonb)
+     where id = $1`,
+    [id, cardId, JSON.stringify(capture)],
+  );
   return { player: (await getPlayer(id))! };
 }
 

@@ -354,14 +354,12 @@ h2 {
   transition: visibility 0s linear 0.28s;
 }
 
-.collectible.flipped .collectible-front,
-.collectible.locked .collectible-front {
+.collectible.flipped .collectible-front {
   visibility: hidden;
   transition-delay: 0.28s;
 }
 
-.collectible.flipped .collectible-back,
-.collectible.locked .collectible-back {
+.collectible.flipped .collectible-back {
   visibility: visible;
   transition-delay: 0.34s;
 }
@@ -384,8 +382,6 @@ h2 {
 }
 
 .collectible.locked .collectible-avo { opacity: 0.72; }
-.collectible.locked .collectible-inner { transform: rotateY(180deg); }
-.collectible.locked.flipped .collectible-inner { transform: rotateY(180deg); }
 
 .collectible-clip::after {
   content: "";
@@ -441,6 +437,7 @@ h2 {
   font-size: 11px;
   color: var(--soft);
   text-align: center;
+  padding: 0 6px;
 }
 
 .collectible-clip > small,
@@ -644,6 +641,22 @@ h2 {
 }
 .look-online .card-art {
   background: linear-gradient(180deg, #00e7ed55, transparent 18%, transparent 82%, #00e7ed44);
+}
+
+.collectible .collectible-front {
+  border-color: #fff8;
+  color: var(--wh);
+}
+
+.collectible .collectible-front .collectible-clip {
+  background:
+    radial-gradient(circle at 50% 38%, #ffffff14, transparent 46%),
+    linear-gradient(165deg, #24104a, #120628 72%);
+}
+
+.collectible .collectible-front .card-art,
+.collectible .collectible-front .card-stamp {
+  display: none;
 }
 
 @keyframes glare-sweep {

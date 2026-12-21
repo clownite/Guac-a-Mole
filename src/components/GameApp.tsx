@@ -17,6 +17,7 @@ type Player = {
   prediction: string | null;
   cards: string[];
   watched: string[];
+  captures: Record<string, { serial: string; capturedAt: string }>;
   cosmetics: string[];
   title: string | null;
   weekEarned: number;
@@ -382,7 +383,7 @@ export function GameApp() {
             </div>
             <b className="count">{player.cards.length}/10</b>
           </div>
-          <p className="muted">Ogni carta ha il suo stile e il logo avocado al centro. Si ottiene solo dopo aver visto il video, poi puoi girarla con un tocco.</p>
+          <p className="muted">Tocca una carta ottenuta per girarla. Dietro trovi rarità, numero e data di cattura.</p>
           <div className="cards">
             {CARDS.map((card) => {
               const have = owned.has(card.id);
@@ -392,7 +393,7 @@ export function GameApp() {
                   card={card}
                   owned={have}
                   flipped={flipped === card.id}
-                  seed={player.name}
+                  capture={player.captures?.[card.id]}
                   onFlip={() => {
                     if (have) {
                       setFlipped((current) => (current === card.id ? null : card.id));
@@ -469,7 +470,7 @@ export function GameApp() {
         <div className="watch-sheet">
           <div className="watch-panel reveal-panel">
             <h2>Carta ottenuta</h2>
-            <CollectibleCard card={reveal} owned flipped={false} seed={player.name} onFlip={() => undefined} />
+            <CollectibleCard card={reveal} owned flipped capture={player.captures?.[reveal.id]} onFlip={() => undefined} />
             <button className="btn" type="button" onClick={() => setReveal(null)}>Mettila in collezione</button>
           </div>
         </div>
