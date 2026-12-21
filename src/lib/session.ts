@@ -63,6 +63,7 @@ function readBrowserToken(request: Request) {
 }
 
 export async function issueTelegramLoginState(request: Request) {
+  if (!(await allowAttempt(request, "telegram", 10))) return null;
   const state = randomBytes(24).toString("base64url");
   let browser = readBrowserToken(request);
   const cookies: string[] = [];
@@ -70,11 +71,12 @@ export async function issueTelegramLoginState(request: Request) {
     browser = randomBytes(24).toString("base64url");
     cookies.push(browserCookieHeader(browser, request));
   }
-  await sql("delete from telegram_login_states where expires_at < now()");
+  const browserHash = hashToken(browser);
+  await sql("delete from telegram_login_states where browser_hash = $1", [browserHash]);
   await sql(
     `insert into telegram_login_states (state_hash, browser_hash, expires_at)
      values ($1, $2, now() + interval '10 minutes')`,
-    [hashToken(state), hashToken(browser)],
+    [hashToken(state), browserHash],
   );
   const secure = cookieSecure(request);
   cookies.push(
@@ -227,7 +229,7 @@ function clientKey(request: Request) {
   return createHash("sha256").update(`ip:${ip}`).digest("hex");
 }
 
-async function allowAttempt(request: Request, kind: "new" | "recover", perKey: number) {
+async function allowAttempt(request: Request, kind: "new" | "recover" | "telegram", perKey: number) {
   const key = clientKey(request);
   const rows = await sql<{ inserted: number }>(
     `with locked as (

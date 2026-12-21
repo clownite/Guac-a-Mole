@@ -192,8 +192,9 @@ export function GameApp() {
     let cancelled = false;
     const pull = () => {
       const token = watchToken.current;
-      if (!token || !playback.current.playing) return;
-      api("/api/watch", { method: "POST", body: JSON.stringify({ cardId: watching.id, sync: true, token }) }).then(async ({ data }) => {
+      const { playing, position } = playback.current;
+      if (!token || !playing || !Number.isFinite(position)) return;
+      api("/api/watch", { method: "POST", body: JSON.stringify({ cardId: watching.id, sync: true, token, position }) }).then(async ({ data }) => {
         if (cancelled) return;
         if (typeof data.watchedSeconds === "number" && typeof data.needed === "number" && data.needed > 0) {
           setWatchPercent((data.watchedSeconds / data.needed) * 100);

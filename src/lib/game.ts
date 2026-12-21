@@ -354,6 +354,7 @@ export async function syncWatch(
   id: string,
   cardId: string,
   token: string,
+  position: number,
 ): Promise<{
   player: PublicPlayer;
   complete: boolean;
@@ -371,18 +372,31 @@ export async function syncWatch(
     return { player: toPublic(row), complete: false, watchedSeconds: 0, needed, error: "Apri il video prima di continuare" };
   }
 
+  const reported = Number.isFinite(position) ? position : -1;
   const credited = await sql<{ watched_seconds: number }>(
     `update card_watches as watch
      set watched_seconds = least($4, watch.watched_seconds + credit.added),
          session_base_seconds = least($4, watch.watched_seconds + credit.added),
          session_started_at = now(),
-         last_position = 0,
+         last_position = credit.stored_position,
          updated_at = now()
      from (
-       select case
-         when last_position is null then 0
-         else least(6, greatest(0, floor(extract(epoch from (now() - session_started_at)))::int))
-       end as added
+       select
+         case
+           when last_position is null then 0
+           when $5::float8 < 0 or $5::float8 > $4::float8 + 5 then 0
+           when $5::float8 <= last_position + 0.4 then 0
+           when $5::float8 - last_position > 8 then 0
+           else least(
+             floor($5::float8 - last_position)::int,
+             greatest(0, floor(extract(epoch from (now() - session_started_at)))::int),
+             6
+           )
+         end as added,
+         case
+           when $5::float8 >= 0 and $5::float8 <= $4::float8 + 5 then $5::float8
+           else last_position
+         end as stored_position
        from card_watches
        where player_id = $1 and card_id = $2 and watch_token = $3 and session_running = true
      ) as credit
@@ -392,7 +406,7 @@ export async function syncWatch(
          where id = $1 and active_watch_card = $2 and active_watch_token = $3
        )
      returning watch.watched_seconds`,
-    [id, cardId, token, card.seconds],
+    [id, cardId, token, card.seconds, reported],
   );
   if (!credited[0]) {
     return { player: toPublic(row), complete: false, watchedSeconds: 0, needed, error: "Visione non valida" };
