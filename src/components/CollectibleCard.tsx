@@ -42,19 +42,23 @@ export function CollectibleCard({
     >
       <span className="collectible-inner">
         <span className="collectible-face collectible-front">
-          <span className="glare" aria-hidden="true" />
-          <span className="glare late" aria-hidden="true" />
-          <small>{owned ? `#${piece.serial} · ${card.rarity}` : card.rarity}</small>
-          <AvocadoLogo className="collectible-avo" alt="" />
-          <b>{card.title}</b>
-          <em>{owned ? `${piece.finish} · ${piece.mark}` : card.blurb}</em>
+          <span className="collectible-clip">
+            <span className="glare" aria-hidden="true" />
+            <span className="glare late" aria-hidden="true" />
+            <small>{owned ? `#${piece.serial} · ${card.rarity}` : card.rarity}</small>
+            <AvocadoLogo className="collectible-avo" alt="" />
+            <b>{card.title}</b>
+            <em>{owned ? `${piece.finish} · ${piece.mark}` : card.blurb}</em>
+          </span>
         </span>
         <span className="collectible-face collectible-back">
-          <span className="glare" aria-hidden="true" />
-          <span className="glare late" aria-hidden="true" />
-          <AvocadoLogo className="collectible-avo" alt="" />
-          <b>{owned ? "GUACHA" : card.title}</b>
-          <em>{owned ? "Tocca per girare" : "Guarda il video"}</em>
+          <span className="collectible-clip">
+            <span className="glare" aria-hidden="true" />
+            <span className="glare late" aria-hidden="true" />
+            <AvocadoLogo className="collectible-avo" alt="" />
+            <b>{owned ? "GUACHA" : card.title}</b>
+            <em>{owned ? "Tocca per girare" : "Guarda il video"}</em>
+          </span>
         </span>
       </span>
     </button>
