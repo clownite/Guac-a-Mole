@@ -15,6 +15,7 @@ export type PlayerRow = {
   predict_build: string | null;
   predict_settled_week: string | null;
   cards: string[];
+  watched_cards: string[];
   cosmetics: string[];
   title: string | null;
   week_key: string | null;
@@ -31,6 +32,7 @@ export type PublicPlayer = {
   challengeDone: boolean;
   prediction: string | null;
   cards: string[];
+  watched: string[];
   cosmetics: string[];
   title: string | null;
   weekEarned: number;
@@ -70,6 +72,7 @@ function toPublic(row: PlayerRow): PublicPlayer {
     challengeDone: dateOnly(row.challenge_day) === today,
     prediction: row.predict_week === week ? row.predict_build : null,
     cards: asCards(row.cards),
+    watched: asCards(row.watched_cards),
     cosmetics: asCards(row.cosmetics),
     title: row.title,
     weekEarned: row.week_key === week ? row.week_earned : 0,
@@ -85,7 +88,7 @@ async function readPlayer(id: string): Promise<PlayerRow | null> {
             last_checkin::text as last_checkin,
             quiz_day::text as quiz_day,
             challenge_day::text as challenge_day,
-            predict_week, predict_build, predict_settled_week, cards, cosmetics, title, week_key, week_earned,
+            predict_week, predict_build, predict_settled_week, cards, watched_cards, cosmetics, title, week_key, week_earned,
             telegram_id
      from players where id = $1`,
     [id],
@@ -212,24 +215,71 @@ export async function placePrediction(id: string, buildId: string): Promise<{ pl
   return { player: (await getPlayer(id))!, gained: 0 };
 }
 
+export async function startWatch(id: string, cardId: string): Promise<{ error?: string }> {
+  if (!CARDS.some((card) => card.id === cardId)) return { error: "Carta sconosciuta" };
+  await sql(
+    `insert into card_watches (player_id, card_id)
+     values ($1, $2)
+     on conflict (player_id, card_id) do nothing`,
+    [id, cardId],
+  );
+  return {};
+}
+
+export async function reportWatch(id: string, cardId: string, seconds: number): Promise<{ player: PublicPlayer; complete: boolean; error?: string }> {
+  const row = await readPlayer(id);
+  if (!row) return { player: null as unknown as PublicPlayer, complete: false, error: "Giocatore non trovato" };
+  const card = CARDS.find((item) => item.id === cardId);
+  if (!card) return { player: toPublic(row), complete: false, error: "Carta sconosciuta" };
+  if (!Number.isFinite(seconds) || seconds < 0) return { player: toPublic(row), complete: false, error: "Visione non valida" };
+
+  await startWatch(id, cardId);
+  const watches = await sql<{ watched_seconds: number; started_at: string; updated_at: string }>(
+    "select watched_seconds, started_at::text as started_at, updated_at::text as updated_at from card_watches where player_id = $1 and card_id = $2",
+    [id, cardId],
+  );
+  const watch = watches[0];
+  if (!watch) return { player: toPublic(row), complete: false, error: "Visione non valida" };
+
+  const elapsed = Math.max(0, (Date.now() - Date.parse(watch.updated_at)) / 1000);
+  const allowed = watch.watched_seconds + elapsed * 2.2 + 3;
+  const next = Math.min(card.seconds, Math.floor(seconds), Math.floor(allowed));
+  const watchedSeconds = Math.max(watch.watched_seconds, next);
+  await sql(
+    "update card_watches set watched_seconds = $3, updated_at = now() where player_id = $1 and card_id = $2",
+    [id, cardId, watchedSeconds],
+  );
+
+  const complete = watchedSeconds >= Math.floor(card.seconds * 0.92);
+  if (complete) {
+    await sql(
+      `update players
+       set watched_cards = case when watched_cards ? $2 then watched_cards else watched_cards || jsonb_build_array($2::text) end
+       where id = $1`,
+      [id, cardId],
+    );
+  }
+  return { player: (await getPlayer(id))!, complete };
+}
+
 export async function unlockCard(id: string, cardId: string): Promise<{ player: PublicPlayer; error?: string }> {
   const row = await readPlayer(id);
   if (!row) return { player: null as unknown as PublicPlayer, error: "Giocatore non trovato" };
   const card = CARDS.find((c) => c.id === cardId);
   if (!card) return { player: toPublic(row), error: "Carta sconosciuta" };
-  const bought = await sql<{ guac: number }>(
-    `update players
-     set guac = guac - $2,
-         cards = cards || jsonb_build_array($3::text)
-     where id = $1 and guac >= $2 and not (cards ? $3)
-     returning guac`,
-    [id, card.cost, cardId],
-  );
-  if (!bought[0]) {
-    const fresh = (await getPlayer(id))!;
-    return { player: fresh, error: fresh.cards.includes(cardId) ? "Carta già tua" : "Guac insufficienti" };
+  if (asCards(row.cards).includes(cardId)) return { player: toPublic(row), error: "Carta già tua" };
+  if (!asCards(row.watched_cards).includes(cardId)) {
+    return { player: toPublic(row), error: "Guarda il video fino alla fine per ottenere la carta" };
   }
-  await sql("insert into ledger (player_id, amount, reason) values ($1, $2, $3)", [id, -card.cost, `Carta ${card.title}`]);
+  const claimed = await sql<{ id: string }>(
+    `update players
+     set cards = cards || jsonb_build_array($2::text)
+     where id = $1 and not (cards ? $2)
+     returning id`,
+    [id, cardId],
+  );
+  if (!claimed[0]) return { player: (await getPlayer(id))!, error: "Carta già tua" };
+  await sql("insert into ledger (player_id, amount, reason) values ($1, $2, $3)", [id, 0, `Carta ${card.title}`]);
   return { player: (await getPlayer(id))! };
 }
 
@@ -238,24 +288,6 @@ export async function buyItem(id: string, itemId: string): Promise<{ player: Pub
   if (!row) return { player: null as unknown as PublicPlayer, error: "Giocatore non trovato" };
   const item = SHOP.find((s) => s.id === itemId);
   if (!item) return { player: toPublic(row), error: "Oggetto sconosciuto" };
-  if (item.kind === "pack") {
-    const owned = asCards(row.cards);
-    const missing = CARDS.filter((c) => !owned.includes(c.id));
-    if (missing.length === 0) return { player: toPublic(row), error: "Hai già tutte le carte" };
-    const pick = missing[Math.floor(Math.random() * missing.length)];
-    const bought = await sql<{ guac: number }>(
-      `update players
-       set guac = guac - $2,
-           cards = cards || jsonb_build_array($3::text)
-       where id = $1 and guac >= $2 and not (cards ? $3)
-       returning guac`,
-      [id, item.cost, pick.id],
-    );
-    if (!bought[0]) return { player: (await getPlayer(id))!, error: "Guac insufficienti" };
-    await sql("insert into ledger (player_id, amount, reason) values ($1, $2, $3)", [id, -item.cost, item.name]);
-    return { player: (await getPlayer(id))!, unlocked: pick.title };
-  }
-
   const bought = await sql<{ guac: number }>(
     `update players
      set guac = guac - $2,

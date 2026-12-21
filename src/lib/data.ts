@@ -22,21 +22,24 @@ export type Card = {
   title: string;
   blurb: string;
   rarity: "comune" | "rara" | "leggendaria";
-  cost: number;
   youtube: string;
+  youtubeId: string;
+  seconds: number;
+  hue: number;
+  glow: string;
 };
 
 export const CARDS: Card[] = [
-  { id: "ps3", title: "PS3 bucata", blurb: "Come venne bucata la PS3", rarity: "leggendaria", cost: 120, youtube: "https://www.youtube.com/watch?v=KLFK0nb_GKQ" },
-  { id: "gta", title: "Storia di GTA", blurb: "Dagli inizi a GTA 6", rarity: "rara", cost: 70, youtube: "https://www.youtube.com/watch?v=tizYgukhBMw" },
-  { id: "nintendo", title: "Nintendo e PlayStation", blurb: "Nata da un tradimento", rarity: "rara", cost: 70, youtube: "https://www.youtube.com/watch?v=-xTwaVupq3c" },
-  { id: "ac", title: "Assassin's Creed", blurb: "Ascesa e declino", rarity: "comune", cost: 35, youtube: "https://www.youtube.com/watch?v=HRUW-bw6hIg" },
-  { id: "rdr", title: "Red Dead", blurb: "Da Revolver a RDR2", rarity: "comune", cost: 35, youtube: "https://www.youtube.com/watch?v=nIvyPjGqSaw" },
-  { id: "rockstar", title: "Rockstar Games", blurb: "Rockstar non ha inventato GTA", rarity: "rara", cost: 70, youtube: "https://www.youtube.com/watch?v=gBDTWIhgUs0" },
-  { id: "zelda", title: "Cronologia Zelda", blurb: "Fino a Tears of the Kingdom", rarity: "comune", cost: 35, youtube: "https://www.youtube.com/watch?v=KZ7MO0X5wXU" },
-  { id: "tes", title: "Elder Scrolls", blurb: "Da Arena a TES 6", rarity: "rara", cost: 70, youtube: "https://www.youtube.com/watch?v=LOdgXmjw7cA" },
-  { id: "fallout", title: "Fallout", blurb: "Dal primo gioco alla serie TV", rarity: "comune", cost: 35, youtube: "https://www.youtube.com/watch?v=KmmQZDXUfQ8" },
-  { id: "online", title: "Ultimi guerrieri", blurb: "Quando spengono i server", rarity: "leggendaria", cost: 120, youtube: "https://www.youtube.com/watch?v=zE_Hu_IWnJE" },
+  { id: "ps3", title: "PS3 bucata", blurb: "Come venne bucata la PS3", rarity: "leggendaria", youtube: "https://www.youtube.com/watch?v=KLFK0nb_GKQ", youtubeId: "KLFK0nb_GKQ", seconds: 663, hue: 312, glow: "#f000c8" },
+  { id: "gta", title: "Storia di GTA", blurb: "Dagli inizi a GTA 6", rarity: "rara", youtube: "https://www.youtube.com/watch?v=tizYgukhBMw", youtubeId: "tizYgukhBMw", seconds: 1914, hue: 48, glow: "#f7ee00" },
+  { id: "nintendo", title: "Nintendo e PlayStation", blurb: "Nata da un tradimento", rarity: "rara", youtube: "https://www.youtube.com/watch?v=-xTwaVupq3c", youtubeId: "-xTwaVupq3c", seconds: 823, hue: 8, glow: "#ff4d6d" },
+  { id: "ac", title: "Assassin's Creed", blurb: "Ascesa e declino", rarity: "comune", youtube: "https://www.youtube.com/watch?v=HRUW-bw6hIg", youtubeId: "HRUW-bw6hIg", seconds: 1808, hue: 190, glow: "#d9fbff" },
+  { id: "rdr", title: "Red Dead", blurb: "Da Revolver a RDR2", rarity: "comune", youtube: "https://www.youtube.com/watch?v=nIvyPjGqSaw", youtubeId: "nIvyPjGqSaw", seconds: 1278, hue: 24, glow: "#ff9a3c" },
+  { id: "rockstar", title: "Rockstar Games", blurb: "Rockstar non ha inventato GTA", rarity: "rara", youtube: "https://www.youtube.com/watch?v=gBDTWIhgUs0", youtubeId: "gBDTWIhgUs0", seconds: 1414, hue: 56, glow: "#ff8a3d" },
+  { id: "zelda", title: "Cronologia Zelda", blurb: "Fino a Tears of the Kingdom", rarity: "comune", youtube: "https://www.youtube.com/watch?v=KZ7MO0X5wXU", youtubeId: "KZ7MO0X5wXU", seconds: 1445, hue: 118, glow: "#7dffb3" },
+  { id: "tes", title: "Elder Scrolls", blurb: "Da Arena a TES 6", rarity: "rara", youtube: "https://www.youtube.com/watch?v=LOdgXmjw7cA", youtubeId: "LOdgXmjw7cA", seconds: 3873, hue: 268, glow: "#b388ff" },
+  { id: "fallout", title: "Fallout", blurb: "Dal primo gioco alla serie TV", rarity: "comune", youtube: "https://www.youtube.com/watch?v=KmmQZDXUfQ8", youtubeId: "KmmQZDXUfQ8", seconds: 733, hue: 78, glow: "#d6ff4a" },
+  { id: "online", title: "Ultimi guerrieri", blurb: "Quando spengono i server", rarity: "leggendaria", youtube: "https://www.youtube.com/watch?v=zE_Hu_IWnJE", youtubeId: "zE_Hu_IWnJE", seconds: 558, hue: 176, glow: "#00e7ed" },
 ];
 
 export type Question = {
@@ -70,14 +73,13 @@ export type ShopItem = {
   name: string;
   blurb: string;
   cost: number;
-  kind: "title" | "frame" | "pack";
+  kind: "title" | "frame";
 };
 
 export const SHOP: ShopItem[] = [
   { id: "title-avocado", name: "Titolo Avocado", blurb: "Compari in classifica come Avocado.", cost: 40, kind: "title" },
   { id: "title-re", name: "Re degli Avocadi", blurb: "Il titolo più giallo della League.", cost: 90, kind: "title" },
   { id: "frame-ciano", name: "Bordo ciano", blurb: "La tua carta profilo si illumina di ciano.", cost: 55, kind: "frame" },
-  { id: "pack", name: "Pacchetto Guacha", blurb: "Una carta documentario a caso, se ne manca ancora una.", cost: 30, kind: "pack" },
 ];
 
 export const LINKS = {

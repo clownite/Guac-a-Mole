@@ -2,7 +2,10 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AvocadoCoin, AvocadoLogo, Guacha } from "./Avocado";
+import { CollectibleCard } from "./CollectibleCard";
+import { WatchPlayer } from "./WatchPlayer";
 import { BUILDS, CARDS, CHALLENGE, LINKS, QUIZ, SHOP, SNAPSHOT_DATE } from "@/lib/data";
+import type { Card } from "@/lib/data";
 
 type Player = {
   name: string;
@@ -13,6 +16,7 @@ type Player = {
   challengeDone: boolean;
   prediction: string | null;
   cards: string[];
+  watched: string[];
   cosmetics: string[];
   title: string | null;
   weekEarned: number;
@@ -54,6 +58,10 @@ export function GameApp() {
   const [board, setBoard] = useState<{ name: string; title: string | null; week: number; sample?: boolean; you?: boolean }[]>([]);
   const [ledger, setLedger] = useState<{ amount: number; reason: string }[]>([]);
   const [saved, setSaved] = useState(false);
+  const [flipped, setFlipped] = useState<string | null>(null);
+  const [watching, setWatching] = useState<Card | null>(null);
+  const [reveal, setReveal] = useState<Card | null>(null);
+  const lastReport = useRef(0);
 
   const frame = player?.cosmetics.includes("frame-ciano") ? "ciano" : "";
 
@@ -321,35 +329,62 @@ export function GameApp() {
       {tab === "carte" ? (
         <section>
           <h2>Collezione</h2>
-          <p className="muted">Le carte dei documentari si sbloccano con i Guac. Poi puoi riaprire il video su YouTube.</p>
+          <p className="muted">Ogni carta si ottiene solo dopo aver visto il video. Poi puoi girarla con un tocco.</p>
           <div className="cards">
             {CARDS.map((card) => {
               const have = owned.has(card.id);
               return (
-                <article key={card.id} className={`doc ${card.rarity} ${have ? "" : "locked"}`}>
-                  <small>{card.rarity}</small>
-                  <b>{card.title}</b>
-                  <small>{card.blurb}</small>
-                  {have ? (
-                    <p><a href={card.youtube} target="_blank" rel="noreferrer">Guarda</a></p>
-                  ) : (
-                    <button
-                      className="btn"
-                      type="button"
-                      onClick={async () => {
-                        const data = await act("/api/unlock", { cardId: card.id });
-                        if (!data.error) flash(`Sbloccata: ${card.title}`);
-                      }}
-                    >
-                      {card.cost} Guac
-                    </button>
-                  )}
-                </article>
+                <CollectibleCard
+                  key={card.id}
+                  card={card}
+                  owned={have}
+                  flipped={flipped === card.id}
+                  onFlip={() => {
+                    if (have) {
+                      setFlipped((current) => (current === card.id ? null : card.id));
+                      return;
+                    }
+                    setWatching(card);
+                    api("/api/watch", { method: "POST", body: JSON.stringify({ cardId: card.id }) }).catch(() => undefined);
+                  }}
+                />
               );
             })}
           </div>
           {error ? <p className="err">{error}</p> : null}
         </section>
+      ) : null}
+
+      {watching ? (
+        <WatchPlayer
+          card={watching}
+          onClose={() => setWatching(null)}
+          onProgress={(seconds, ended) => {
+            const now = Date.now();
+            if (!ended && now - lastReport.current < 4000) return;
+            lastReport.current = now;
+            api("/api/watch", { method: "POST", body: JSON.stringify({ cardId: watching.id, seconds }) }).then(async ({ data }) => {
+              if (!data.complete) return;
+              const unlocked = await api("/api/unlock", { method: "POST", body: JSON.stringify({ cardId: watching.id }) });
+              if (unlocked.data.player) setPlayer(unlocked.data.player);
+              if (!unlocked.data.error) {
+                setReveal(watching);
+                setWatching(null);
+                setFlipped(watching.id);
+              }
+            }).catch(() => undefined);
+          }}
+        />
+      ) : null}
+
+      {reveal ? (
+        <div className="watch-sheet">
+          <div className="watch-panel reveal-panel">
+            <h2>Carta ottenuta</h2>
+            <CollectibleCard card={reveal} owned flipped={false} onFlip={() => undefined} />
+            <button className="btn" type="button" onClick={() => setReveal(null)}>Mettila in collezione</button>
+          </div>
+        </div>
       ) : null}
 
       {tab === "classifica" ? (
@@ -378,7 +413,7 @@ export function GameApp() {
               <p className="muted">Guac, la valuta avocado della League</p>
             </div>
             <p className="note">
-              I Guac si guadagnano giocando e si spendono in carte e titoli. Sono punti di gioco: non sono un token, non si comprano e non si convertono in denaro.
+              I Guac si guadagnano giocando e si spendono in titoli e bordi. Le carte si ottengono guardando i video. I Guac sono punti di gioco: non sono un token, non si comprano e non si convertono in denaro.
             </p>
           </section>
           <section className="panel ciano">
@@ -394,14 +429,13 @@ export function GameApp() {
                   className="btn"
                   style={{ width: 110 }}
                   type="button"
-                  disabled={item.kind !== "pack" && player.cosmetics.includes(item.id)}
+                  disabled={player.cosmetics.includes(item.id)}
                   onClick={async () => {
                     const data = await act("/api/shop", { itemId: item.id });
-                    if (data.unlocked) flash(`Trovata: ${data.unlocked}`);
-                    else if (!data.error) flash(`Preso: ${item.name}`);
+                    if (!data.error) flash(`Preso: ${item.name}`);
                   }}
                 >
-                  {item.kind !== "pack" && player.cosmetics.includes(item.id) ? "Tuo" : `${item.cost}`}
+                  {player.cosmetics.includes(item.id) ? "Tuo" : `${item.cost}`}
                 </button>
               </div>
             ))}

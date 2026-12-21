@@ -212,23 +212,158 @@ h2 {
 .cards {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 10px;
+  gap: 12px;
 }
 
-.doc {
-  min-height: 150px;
-  padding: 12px;
-  border-radius: 14px;
+.collectible {
+  display: block;
+  width: 100%;
+  aspect-ratio: 2.5 / 3.6;
+  padding: 0;
+  border: 0;
+  background: none;
+  perspective: 900px;
+  cursor: pointer;
+  overflow: hidden;
+  border-radius: 16px;
+}
+
+.collectible-inner {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transition: transform 0.7s cubic-bezier(.2,.8,.2,1);
+}
+
+.collectible.flipped .collectible-inner { transform: rotateY(180deg); }
+
+.collectible-face {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px 8px;
+  border-radius: 16px;
+  border: 2px solid #fff8;
+  backface-visibility: hidden;
+  overflow: hidden;
+  box-shadow: 0 10px 18px #0008, 0 0 18px color-mix(in srgb, var(--glow) 55%, transparent);
+}
+
+.collectible-face::after {
+  content: "";
+  position: absolute;
+  inset: -40% -60%;
+  background: linear-gradient(115deg, transparent 38%, #ffffff55 50%, transparent 62%);
+  transform: translateX(-30%);
+  animation: shine 3.6s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.collectible-front {
+  background:
+    radial-gradient(circle at 50% 38%, color-mix(in srgb, var(--glow) 42%, transparent), transparent 46%),
+    linear-gradient(160deg, #2a1058, #120628 62%, #090314);
+  color: var(--wh);
+}
+
+.collectible-back {
+  transform: rotateY(180deg);
+  background:
+    repeating-linear-gradient(135deg, #ffffff10 0 8px, transparent 8px 16px),
+    radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--glow) 35%, transparent), transparent 48%),
+    linear-gradient(160deg, #1a0638, #0d041c);
+  color: var(--ye);
+}
+
+.collectible.locked .collectible-front { filter: grayscale(0.35) brightness(0.72); }
+.collectible.locked .collectible-back { filter: brightness(0.78) saturate(0.8); }
+.collectible.locked .collectible-inner { transform: rotateY(180deg); }
+.collectible.locked.flipped .collectible-inner { transform: rotateY(180deg); }
+.collectible.owned .collectible-face {
+  box-shadow: 0 12px 22px #0009, 0 0 26px color-mix(in srgb, var(--glow) 75%, transparent);
+}
+
+.collectible-avo {
+  width: 78px;
+  height: 92px;
+  object-fit: contain;
+  filter: drop-shadow(0 0 10px var(--glow)) drop-shadow(0 8px 0 #0006);
+}
+
+.collectible-front::before,
+.collectible-back::before {
+  content: "";
+  position: absolute;
+  width: 108px;
+  height: 108px;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--glow), transparent 68%);
+  opacity: 0.55;
+  top: 28%;
+}
+
+.collectible small {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--glow);
+}
+
+.collectible b {
+  font: 400 15px/1.05 var(--tit);
+  text-align: center;
+}
+
+.collectible em {
+  font-style: normal;
+  font-size: 11px;
+  color: var(--soft);
+  text-align: center;
+}
+
+@keyframes shine {
+  0%, 55% { transform: translateX(-40%); }
+  100% { transform: translateX(40%); }
+}
+
+.watch-sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 8;
+  display: grid;
+  place-items: end center;
+  padding: 16px 16px 88px;
+  background: #070210cc;
+}
+
+.watch-panel {
+  width: min(448px, 100%);
+  padding: 16px;
+  border-radius: 18px;
   border: 2px solid var(--wh);
-  background: #120628;
+  background: var(--piastra);
+  box-shadow: 5px 6px 0 var(--mg);
 }
 
-.doc.locked { opacity: 0.72; border-style: dashed; }
-.doc.rara { box-shadow: 4px 4px 0 var(--cy); }
-.doc.leggendaria { box-shadow: 4px 4px 0 var(--ye); }
-.doc.comune { box-shadow: 4px 4px 0 var(--mg); }
-.doc b { display: block; font: 400 15px/1.15 var(--tit); margin: 8px 0 4px; }
-.doc small { color: var(--soft); }
+.watch-frame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  margin: 8px 0 12px;
+  overflow: hidden;
+  border-radius: 12px;
+  background: #000;
+}
+
+.watch-frame iframe, .watch-frame > div { width: 100%; height: 100%; }
+
+.reveal-panel .collectible { width: min(220px, 70%); margin: 8px auto 14px; }
 
 .nav {
   position: fixed;

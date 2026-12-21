@@ -10,7 +10,7 @@ Si gioca, si guadagnano **Guac** (la valuta avocado) e si sbloccano le carte dei
 - Quiz sul canale
 - Sfida sulla classifica pubblica di PortWatch VI
 - Pronostico settimanale
-- Collezione documentari
+- Collezione documentari: ogni carta lucida si ottiene solo dopo aver visto il video, e si gira con un tocco
 - Bottega di titoli e bordi
 - Classifica settimanale
 
