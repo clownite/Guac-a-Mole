@@ -573,27 +573,48 @@ export async function finishRun(
   const started = new Date(claimed[0].play_started_at).getTime();
   const wallMs = Math.max(0, Date.now() - started);
   const result = simulateRun(claimed[0].play_seed, taps, wallMs + 1200);
-  const today = romeToday();
-  const sameDay = dateOnly(row.play_day) === today;
-  const previousBest = sameDay ? row.play_best : 0;
-  const previousPaid = sameDay ? row.play_paid : 0;
-  const best = Math.max(previousBest, result.score);
-  const reward = guacForRun(best, sameDay && previousBest > 0 ? 4000 : result.survivedMs);
-  const gained = Math.max(0, reward - previousPaid);
-  await sql(
-    `update players
-     set play_day = $2::date, play_best = $3, play_paid = $4
-     where id = $1`,
-    [id, today, best, previousPaid + gained],
-  );
-  if (gained > 0) await credit(id, gained, `Salto di Guacha: ${result.score}`);
+  const settled = await settleRunReward(id, result.score, result.survivedMs);
   return {
     player: (await getPlayer(id))!,
     score: result.score,
-    gained,
-    best,
+    gained: settled.gained,
+    best: settled.best,
     coins: result.coins,
     survivedMs: result.survivedMs,
+  };
+}
+
+async function settleRunReward(id: string, score: number, survivedMs: number) {
+  const today = romeToday();
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    const fresh = await readPlayer(id);
+    if (!fresh) return { gained: 0, best: 0 };
+    const sameDay = dateOnly(fresh.play_day) === today;
+    const previousBest = sameDay ? fresh.play_best : 0;
+    const previousPaid = sameDay ? fresh.play_paid : 0;
+    const best = Math.max(previousBest, score);
+    const reward = guacForRun(best, sameDay && previousBest > 0 ? 4000 : survivedMs);
+    const gained = Math.max(0, reward - previousPaid);
+    const saved = await sql<{ id: string }>(
+      `update players
+       set play_day = $2::date,
+           play_best = $3,
+           play_paid = $4
+       where id = $1
+         and play_paid = $5
+         and play_best = $6
+         and coalesce(play_day::text, '') = $7
+       returning id`,
+      [id, today, best, previousPaid + gained, fresh.play_paid, fresh.play_best, dateOnly(fresh.play_day) ?? ""],
+    );
+    if (!saved[0]) continue;
+    if (gained > 0) await credit(id, gained, `Salto di Guacha: ${score}`);
+    return { gained, best };
+  }
+  const latest = await readPlayer(id);
+  return {
+    gained: 0,
+    best: latest && dateOnly(latest.play_day) === today ? latest.play_best : score,
   };
 }
 
