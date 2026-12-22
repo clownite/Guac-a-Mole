@@ -46,6 +46,7 @@ export function WatchPlayer({
   card,
   percent,
   questions,
+  quizPassed,
   error,
   onAnswer,
   onPick,
@@ -55,6 +56,7 @@ export function WatchPlayer({
   card: Card;
   percent: number;
   questions: WatchQuestion[] | null;
+  quizPassed: boolean;
   error: string;
   onAnswer: (answers: number[]) => void;
   onPick: () => void;
@@ -108,16 +110,18 @@ export function WatchPlayer({
   }, [card.id]);
 
   const shown = Math.min(100, Math.max(0, Math.round(percent)));
-  const ready = Boolean(questions?.length) && questions!.every((_, index) => picked[index] !== undefined);
+  const ready = quizPassed || (Boolean(questions?.length) && questions!.every((_, index) => picked[index] !== undefined));
 
   const sheet = (
     <div className="watch-sheet">
       <div className="watch-panel">
         <h2>{card.title}</h2>
         <p className="muted">
-          {questions
-            ? "Il server ha contato il tempo del video. Rispondi alle domande sul video per prendere la carta."
-            : "Fai partire il video e tienilo in riproduzione. Il server conta solo i propri secondi mentre il video è in play, poi rispondi alle domande sul video."}
+          {quizPassed
+            ? "Il tempo del video è completo. Tieni aperto il video e prendi la carta."
+            : questions
+              ? "Il server ha contato il tempo del video. Tieni aperto il video e rispondi alle domande per prendere la carta."
+              : "Fai partire il video e tienilo in riproduzione. Il server conta solo i propri secondi mentre il video è in play, poi rispondi alle domande sul video."}
         </p>
         <div className="watch-frame">
           <iframe
@@ -129,10 +133,10 @@ export function WatchPlayer({
           />
         </div>
         <p className="note">Visto {shown}%</p>
-        {questions ? (
+        {questions || quizPassed ? (
           <div className="watch-quiz">
             {error ? <p className="err">{error}</p> : null}
-            {questions.map((question, questionIndex) => (
+            {questions?.map((question, questionIndex) => (
               <div key={question.prompt}>
                 <p>{question.prompt}</p>
                 {question.options.map((option, optionIndex) => (
@@ -152,7 +156,7 @@ export function WatchPlayer({
                 ))}
               </div>
             ))}
-            <button className="btn" type="button" disabled={!ready} onClick={() => onAnswer(picked)}>
+            <button className="btn" type="button" disabled={!ready} onClick={() => onAnswer(quizPassed ? [] : picked)}>
               Prendi la carta
             </button>
           </div>

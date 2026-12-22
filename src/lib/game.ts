@@ -315,6 +315,7 @@ export async function startWatch(
   watchedSeconds?: number;
   needed?: number;
   complete?: boolean;
+  quizPassed?: boolean;
   questions?: WatchQuestion[];
 }> {
   const card = CARDS.find((item) => item.id === cardId);
@@ -357,6 +358,7 @@ export async function startWatch(
     watchedSeconds,
     needed,
     complete,
+    quizPassed: Boolean(saved[0]?.quiz_passed),
     questions: complete && !saved[0]?.quiz_passed ? watchQuestions(cardId) ?? undefined : undefined,
   };
 }
@@ -370,6 +372,7 @@ export async function syncWatch(
   complete: boolean;
   watchedSeconds: number;
   needed: number;
+  quizPassed?: boolean;
   questions?: WatchQuestion[];
   error?: string;
 }> {
@@ -432,6 +435,7 @@ export async function syncWatch(
     complete,
     watchedSeconds,
     needed,
+    quizPassed: Boolean(passed[0]?.quiz_passed),
     questions: complete && !passed[0]?.quiz_passed ? watchQuestions(cardId) ?? undefined : undefined,
   };
 }
@@ -462,18 +466,38 @@ export async function unlockCard(
   id: string,
   cardId: string,
   answers: number[],
+  token: string,
 ): Promise<{ player: PublicPlayer; error?: string }> {
   const row = await readPlayer(id);
   if (!row) return { player: null as unknown as PublicPlayer, error: "Giocatore non trovato" };
   const card = CARDS.find((c) => c.id === cardId);
   if (!card) return { player: toPublic(row), error: "Carta sconosciuta" };
   if (asCards(row.cards).includes(cardId)) return { player: toPublic(row), error: "Carta già tua" };
-  const watches = await sql<{ watched_seconds: number; quiz_passed: boolean; quiz_tries: number; quiz_asked_at: string | Date | null }>(
-    "select watched_seconds, quiz_passed, quiz_tries, quiz_asked_at from card_watches where player_id = $1 and card_id = $2",
-    [id, cardId],
+  if (!(await readWatch(id, cardId, token))) {
+    return { player: toPublic(row), error: "Apri il video e tienilo aperto per ottenere la carta" };
+  }
+  const active = await sql<{ id: string }>(
+    `select id from players
+     where id = $1 and active_watch_card = $2 and active_watch_token = $3`,
+    [id, cardId, token],
+  );
+  if (!active[0]) {
+    return { player: toPublic(row), error: "Apri il video e tienilo aperto per ottenere la carta" };
+  }
+  const watches = await sql<{
+    watched_seconds: number;
+    quiz_passed: boolean;
+    quiz_tries: number;
+    quiz_asked_at: string | Date | null;
+    session_running: boolean;
+  }>(
+    `select watched_seconds, quiz_passed, quiz_tries, quiz_asked_at, session_running
+     from card_watches
+     where player_id = $1 and card_id = $2 and watch_token = $3`,
+    [id, cardId, token],
   );
   const watch = watches[0];
-  if (!watch || watch.watched_seconds < watchNeeded(card.seconds)) {
+  if (!watch?.session_running || watch.watched_seconds < watchNeeded(card.seconds)) {
     return { player: toPublic(row), error: "Guarda il video fino alla fine per ottenere la carta" };
   }
   if (!watch.quiz_passed) {
@@ -489,16 +513,16 @@ export async function unlockCard(
       await sql(
         `update card_watches
          set quiz_tries = quiz_tries + 1, quiz_asked_at = now(), updated_at = now()
-         where player_id = $1 and card_id = $2`,
-        [id, cardId],
+         where player_id = $1 and card_id = $2 and watch_token = $3 and session_running = true`,
+        [id, cardId, token],
       );
       return { player: toPublic(row), error: "Risposta non corretta. Riguarda il video e riprova." };
     }
     await sql(
       `update card_watches
        set quiz_passed = true, quiz_asked_at = now(), updated_at = now()
-       where player_id = $1 and card_id = $2`,
-      [id, cardId],
+       where player_id = $1 and card_id = $2 and watch_token = $3 and session_running = true`,
+      [id, cardId, token],
     );
     await sql(
       `update players

@@ -81,6 +81,7 @@ export function GameApp() {
   bootDoneRef.current = bootDone;
   const [watchPercent, setWatchPercent] = useState(0);
   const [watchQuestions, setWatchQuestions] = useState<{ prompt: string; options: string[] }[] | null>(null);
+  const [watchQuizPassed, setWatchQuizPassed] = useState(false);
   const [watchError, setWatchError] = useState("");
   const [recoveryCode, setRecoveryCode] = useState("");
   const [recoverInput, setRecoverInput] = useState("");
@@ -205,6 +206,7 @@ export function GameApp() {
         if (data.complete && Array.isArray(data.questions)) {
           setWatchQuestions((current) => current ?? data.questions);
         }
+        if (data.complete && data.quizPassed) setWatchQuizPassed(true);
       }).catch(() => undefined);
     };
     pull();
@@ -482,6 +484,7 @@ export function GameApp() {
                     setWatching(card);
                     setWatchPercent(0);
                     setWatchQuestions(null);
+                    setWatchQuizPassed(false);
                     setWatchError("");
                     watchToken.current = "";
                     playback.current = { playing: false, position: 0 };
@@ -493,6 +496,7 @@ export function GameApp() {
                           setWatchPercent((data.watchedSeconds / data.needed) * 100);
                         }
                         if (data.complete && Array.isArray(data.questions)) setWatchQuestions(data.questions);
+                        if (data.complete && data.quizPassed) setWatchQuizPassed(true);
                       })
                       .catch(() => setError("Il video non si è aperto. Riprova."));
                   }}
@@ -509,6 +513,7 @@ export function GameApp() {
           card={watching}
           percent={watchPercent}
           questions={watchQuestions}
+          quizPassed={watchQuizPassed}
           error={watchError}
           onPick={() => setWatchError("")}
           onPlayback={(sample) => {
@@ -516,17 +521,18 @@ export function GameApp() {
           }}
           onAnswer={(answers) => {
             setWatchError("");
-            api("/api/unlock", { method: "POST", body: JSON.stringify({ cardId: watching.id, answers }) })
+            const token = watchToken.current;
+            api("/api/unlock", { method: "POST", body: JSON.stringify({ cardId: watching.id, answers, token }) })
               .then(({ data }) => {
                 if (data.player) setPlayer(data.player);
                 if (data.error) {
                   setWatchError(data.error);
                   return;
                 }
-                const token = watchToken.current;
                 const cardId = watching.id;
                 watchToken.current = "";
                 setWatchQuestions(null);
+                setWatchQuizPassed(false);
                 setReveal(watching);
                 setWatching(null);
                 setFlipped(watching.id);
@@ -541,6 +547,7 @@ export function GameApp() {
             const cardId = watching.id;
             watchToken.current = "";
             setWatchQuestions(null);
+            setWatchQuizPassed(false);
             setWatchError("");
             setWatching(null);
             if (token) {
