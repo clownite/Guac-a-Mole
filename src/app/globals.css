@@ -78,9 +78,30 @@ a { color: var(--cy); }
   width: 168px;
   height: 168px;
   border: 0;
-  background: none;
+  background: transparent;
   padding: 0;
   cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+  outline: none;
+  box-shadow: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.mascot:focus,
+.mascot:focus-visible,
+.mascot:active {
+  outline: none;
+  background: transparent;
+  box-shadow: none;
+}
+
+.mascot .logo-img {
+  pointer-events: none;
+  -webkit-user-drag: none;
 }
 
 .logo-img {

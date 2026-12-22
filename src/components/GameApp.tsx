@@ -33,6 +33,17 @@ function telegramInitData() {
   return (window as unknown as { Telegram?: { WebApp?: { initData?: string } } }).Telegram?.WebApp?.initData ?? "";
 }
 
+function bounceMascot(button: HTMLButtonElement, timer: { current: number }) {
+  button.classList.remove("salta");
+  void button.offsetWidth;
+  button.classList.add("salta");
+  window.clearTimeout(timer.current);
+  timer.current = window.setTimeout(() => button.classList.remove("salta"), 700);
+  const haptic = (window as unknown as { Telegram?: { WebApp?: { HapticFeedback?: { impactOccurred?: (style: string) => void } } } }).Telegram?.WebApp?.HapticFeedback;
+  if (haptic?.impactOccurred) haptic.impactOccurred("medium");
+  else navigator.vibrate?.(40);
+}
+
 async function api(path: string, init?: RequestInit) {
   const initData = telegramInitData();
   const res = await fetch(path, {
@@ -57,7 +68,7 @@ export function GameApp() {
   const [play, setPlay] = useState<PlayMode>("menu");
   const [toast, setToast] = useState("");
   const [error, setError] = useState("");
-  const [jump, setJump] = useState(false);
+  const mascotTimer = useRef(0);
   const [board, setBoard] = useState<{ name: string; frame: string; week: number; sample?: boolean; you?: boolean }[]>([]);
   const [cardBoard, setCardBoard] = useState<{ name: string; frame: string; cards: number; you?: boolean }[]>([]);
   const [showing, setShowing] = useState<Card | null>(null);
@@ -284,15 +295,19 @@ export function GameApp() {
         <div className="page">
           <section className="hero">
             <button
-              className={`mascot ${jump ? "salta" : ""}`}
+              className="mascot"
               type="button"
               aria-label="Tocca Guacha"
-              onClick={() => {
-                setJump(true);
-                window.setTimeout(() => setJump(false), 700);
+              onPointerDown={(event) => {
+                if (event.button !== 0) return;
+                bounceMascot(event.currentTarget, mascotTimer);
+              }}
+              onClick={(event) => {
+                if (event.detail !== 0) return;
+                bounceMascot(event.currentTarget, mascotTimer);
               }}
             >
-              <Guacha jumping={jump} />
+              <Guacha jumping={false} />
             </button>
             <p className="bubble">
               <b>Ciao {player.name}</b>
