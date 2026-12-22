@@ -117,7 +117,7 @@ export function WatchPlayer({
         <p className="muted">
           {questions
             ? "Il server ha contato il tempo del video. Rispondi alle domande sul video per prendere la carta."
-            : "Fai partire il video e tienilo in riproduzione. Il server conta solo i secondi in cui il video avanza davvero, poi rispondi alle domande sul video."}
+            : "Fai partire il video e tienilo in riproduzione. Il server conta solo i propri secondi mentre il video è in play, poi rispondi alle domande sul video."}
         </p>
         <div className="watch-frame">
           <iframe

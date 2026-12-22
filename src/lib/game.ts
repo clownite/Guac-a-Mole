@@ -336,11 +336,11 @@ export async function startWatch(
   }
   const token = randomBytes(24).toString("base64url");
   const saved = await sql<{ watched_seconds: number; quiz_passed: boolean }>(
-    `insert into card_watches (player_id, card_id, watch_token, session_started_at, session_base_seconds, session_running)
-     values ($1, $2, $3, now(), 0, true)
+    `insert into card_watches (player_id, card_id, watch_token, session_started_at, session_opened_at, session_base_seconds, session_running)
+     values ($1, $2, $3, now(), now(), 0, true)
      on conflict (player_id, card_id) do update
        set updated_at = now(), last_position = null, watch_token = $3, session_started_at = now(),
-           session_base_seconds = card_watches.watched_seconds, session_running = true,
+           session_opened_at = now(), session_base_seconds = card_watches.watched_seconds, session_running = true,
            quiz_tries = case when card_watches.quiz_tries >= 5 then 0 else card_watches.quiz_tries end
      returning watched_seconds, quiz_passed`,
     [id, cardId, token],
@@ -365,7 +365,6 @@ export async function syncWatch(
   id: string,
   cardId: string,
   token: string,
-  position: number,
 ): Promise<{
   player: PublicPlayer;
   complete: boolean;
@@ -383,31 +382,29 @@ export async function syncWatch(
     return { player: toPublic(row), complete: false, watchedSeconds: 0, needed, error: "Apri il video prima di continuare" };
   }
 
-  const reported = Number.isFinite(position) ? position : -1;
   const credited = await sql<{ watched_seconds: number }>(
     `update card_watches as watch
-     set watched_seconds = least($4, watch.watched_seconds + credit.added),
-         session_base_seconds = least($4, watch.watched_seconds + credit.added),
-         session_started_at = now(),
-         last_position = credit.stored_position,
+     set watched_seconds = least(
+           $4,
+           watch.session_base_seconds + greatest(0, floor(extract(epoch from (now() - coalesce(watch.session_opened_at, watch.session_started_at))))::int),
+           watch.watched_seconds + credit.added
+         ),
+         session_started_at = case when credit.reset_clock then now() else watch.session_started_at end,
+         last_position = case when watch.last_position is null then 0 else watch.last_position end,
          updated_at = now()
      from (
        select
          case
            when last_position is null then 0
-           when $5::float8 < 0 or $5::float8 > $4::float8 + 5 then 0
-           when $5::float8 <= last_position + 0.4 then 0
-           when $5::float8 - last_position > 8 then 0
-           else least(
-             floor($5::float8 - last_position)::int,
-             greatest(0, floor(extract(epoch from (now() - session_started_at)))::int),
-             6
-           )
+           when extract(epoch from (now() - session_started_at)) < 3 then 0
+           when extract(epoch from (now() - session_started_at)) > 10 then 0
+           else least(6, floor(extract(epoch from (now() - session_started_at)))::int)
          end as added,
          case
-           when $5::float8 >= 0 and $5::float8 <= $4::float8 + 5 then $5::float8
-           else last_position
-         end as stored_position
+           when last_position is null then true
+           when extract(epoch from (now() - session_started_at)) < 3 then false
+           else true
+         end as reset_clock
        from card_watches
        where player_id = $1 and card_id = $2 and watch_token = $3 and session_running = true
      ) as credit
@@ -417,7 +414,7 @@ export async function syncWatch(
          where id = $1 and active_watch_card = $2 and active_watch_token = $3
        )
      returning watch.watched_seconds`,
-    [id, cardId, token, card.seconds, reported],
+    [id, cardId, token, card.seconds],
   );
   if (!credited[0]) {
     return { player: toPublic(row), complete: false, watchedSeconds: 0, needed, error: "Visione non valida" };

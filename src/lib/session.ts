@@ -72,7 +72,7 @@ export async function issueTelegramLoginState(request: Request) {
     cookies.push(browserCookieHeader(browser, request));
   }
   const browserHash = hashToken(browser);
-  await sql("delete from telegram_login_states where browser_hash = $1", [browserHash]);
+  await sql("delete from telegram_login_states where expires_at <= now() or browser_hash = $1", [browserHash]);
   await sql(
     `insert into telegram_login_states (state_hash, browser_hash, expires_at)
      values ($1, $2, now() + interval '10 minutes')`,
@@ -95,6 +95,7 @@ export async function telegramLoginStateMatches(request: Request, state: string)
   const browser = readBrowserToken(request);
   if (!browser || !/^[A-Za-z0-9_-]{20,64}$/.test(state) || cookie.length !== state.length) return false;
   if (!timingSafeEqual(Buffer.from(cookie), Buffer.from(state))) return false;
+  await sql("delete from telegram_login_states where expires_at <= now()");
   const rows = await sql<{ state_hash: string }>(
     `delete from telegram_login_states
      where state_hash = $1 and browser_hash = $2 and expires_at > now()
