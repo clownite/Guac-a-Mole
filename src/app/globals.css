@@ -32,7 +32,7 @@ a { color: var(--cy); }
   max-width: 480px;
   margin: 0 auto;
   min-height: 100dvh;
-  padding: 16px 16px 118px;
+  padding: 16px 16px 140px;
 }
 
 .top {
@@ -862,6 +862,24 @@ h2 {
 .watch-frame iframe, .watch-frame > div { width: 100%; height: 100%; }
 
 .reveal-panel .collectible { width: min(220px, 70%); margin: 8px auto 14px; }
+
+.card-slot { display: grid; gap: 8px; align-content: start; }
+
+.card-show { width: 100%; margin: 0; }
+
+.showcase-panel .collectible {
+  width: min(260px, 78%);
+  margin: 8px auto 12px;
+  pointer-events: none;
+}
+
+.showcase-meta {
+  margin: 0 0 12px;
+  text-align: center;
+  font-weight: 700;
+}
+
+.showcase-panel .btn { width: 100%; margin-top: 8px; }
 
 .nav {
   position: fixed;

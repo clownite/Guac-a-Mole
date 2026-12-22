@@ -5,6 +5,7 @@ import { AvocadoCoin, AvocadoLogo, Guacha } from "./Avocado";
 import { AvocadoRun } from "./AvocadoRun";
 import { CollectibleCard } from "./CollectibleCard";
 import { WatchPlayer } from "./WatchPlayer";
+import { formatCaptureDate } from "@/lib/card-piece";
 import { CARDS, CHALLENGE, LINKS, QUIZ, SHOP } from "@/lib/data";
 import type { Card } from "@/lib/data";
 
@@ -69,6 +70,8 @@ export function GameApp() {
   const [answers, setAnswers] = useState<number[]>([]);
   const [step, setStep] = useState(0);
   const [board, setBoard] = useState<{ name: string; title: string | null; week: number; sample?: boolean; you?: boolean }[]>([]);
+  const [cardBoard, setCardBoard] = useState<{ name: string; title: string | null; cards: number; you?: boolean }[]>([]);
+  const [showing, setShowing] = useState<Card | null>(null);
   const [ledger, setLedger] = useState<{ amount: number; reason: string }[]>([]);
   const [saved, setSaved] = useState(false);
   const [flipped, setFlipped] = useState<string | null>(null);
@@ -169,10 +172,18 @@ export function GameApp() {
   }, [bootDone, progress]);
 
   useEffect(() => {
+    if (!flipped) return;
+    const button = document.querySelector(".card-show");
+    button?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [flipped]);
+
+  useEffect(() => {
     if (tab !== "classifica") return;
     api("/api/leaderboard").then(({ data }) => {
       const live = (data.live ?? []) as { name: string; title: string | null; week: number; you?: boolean }[];
+      const collection = (data.collection ?? []) as { name: string; title: string | null; cards: number; you?: boolean }[];
       setBoard([...live].sort((a, b) => b.week - a.week));
+      setCardBoard([...collection].sort((a, b) => b.cards - a.cards || a.name.localeCompare(b.name)));
     });
   }, [tab, player?.weekEarned]);
 
@@ -465,13 +476,13 @@ export function GameApp() {
             </div>
             <b className="count">{player.cards.length}/10</b>
           </div>
-          <p className="muted">Tocca una carta ottenuta per girarla. Dietro trovi rarità, numero e data di cattura.</p>
+          <p className="muted">Tocca una carta ottenuta per girarla. Dietro trovi rarità, numero e data di cattura. Poi puoi mostrarla.</p>
           <div className="cards">
             {CARDS.map((card) => {
               const have = owned.has(card.id);
               return (
+                <div className="card-slot" key={card.id}>
                 <CollectibleCard
-                  key={card.id}
                   card={card}
                   owned={have}
                   flipped={flipped === card.id}
@@ -501,6 +512,12 @@ export function GameApp() {
                       .catch(() => setError("Il video non si è aperto. Riprova."));
                   }}
                 />
+                {have && flipped === card.id ? (
+                  <button className="btn card-show" type="button" onClick={() => setShowing(card)}>
+                    Mostra la carta
+                  </button>
+                ) : null}
+                </div>
               );
             })}
           </div>
@@ -562,30 +579,93 @@ export function GameApp() {
           <div className="watch-panel reveal-panel">
             <h2>Carta ottenuta</h2>
             <CollectibleCard card={reveal} owned flipped capture={player.captures?.[reveal.id]} onFlip={() => undefined} />
-            <button className="btn" type="button" onClick={() => setReveal(null)}>Mettila in collezione</button>
+            <button className="btn" type="button" onClick={() => { setShowing(reveal); setReveal(null); }}>Mostra la carta</button>
+            <button className="btn ghost" type="button" onClick={() => setReveal(null)}>Mettila in collezione</button>
+          </div>
+        </div>
+      ) : null}
+
+      {showing ? (
+        <div className="watch-sheet">
+          <div className="watch-panel showcase-panel">
+            <p className="kicker">La tua carta</p>
+            <h2>{showing.title}</h2>
+            <CollectibleCard
+              card={showing}
+              owned
+              flipped
+              showcase
+              capture={player.captures?.[showing.id]}
+              onFlip={() => undefined}
+            />
+            <p className="showcase-meta">
+              {player.captures?.[showing.id]
+                ? `#${player.captures[showing.id].serial} · Catturata il ${formatCaptureDate(player.captures[showing.id].capturedAt)}`
+                : showing.title}
+            </p>
+            <button
+              className="btn"
+              type="button"
+              onClick={() => {
+                const capture = player.captures?.[showing.id];
+                const date = capture ? formatCaptureDate(capture.capturedAt) : "";
+                const text = capture
+                  ? `${showing.title} · #${capture.serial} · Catturata il ${date}`
+                  : showing.title;
+                const url = window.location.origin;
+                if (navigator.share) {
+                  navigator.share({ title: showing.title, text, url }).catch(() => undefined);
+                  return;
+                }
+                navigator.clipboard.writeText(`${text}\n${url}`).then(() => flash("Carta copiata")).catch(() => flash("Copia la carta a mano"));
+              }}
+            >
+              Condividi
+            </button>
+            <button className="btn ghost" type="button" onClick={() => setShowing(null)}>Chiudi</button>
           </div>
         </div>
       ) : null}
 
       {tab === "classifica" ? (
-        <section className="panel ciano page">
-          <p className="kicker">Questa settimana</p>
-          <h2>Avocadi</h2>
-          <p className="muted">Guac guadagnati da lunedì. Tu ne hai {player.weekEarned}.</p>
-          {board.length === 0 ? <p className="muted">Ancora nessuno in classifica questa settimana.</p> : null}
-          <div className="board">
-            {board.map((row, i) => (
-              <div className={`board-row ${i < 3 ? "top" : ""} ${row.you ? "you" : ""}`} key={`${row.name}-${i}`}>
-                <span className="rank">{i + 1}</span>
-                <span>
-                  {row.name}{row.title ? ` · ${row.title}` : ""}
-                  {row.you ? " · tu" : ""}
-                </span>
-                <b>{row.week}</b>
-              </div>
-            ))}
-          </div>
-        </section>
+        <div className="page">
+          <section className="panel ciano">
+            <p className="kicker">Questa settimana</p>
+            <h2>Avocadi</h2>
+            <p className="muted">Guac guadagnati da lunedì. Tu ne hai {player.weekEarned}.</p>
+            {board.length === 0 ? <p className="muted">Ancora nessuno in classifica questa settimana.</p> : null}
+            <div className="board">
+              {board.map((row, i) => (
+                <div className={`board-row ${i < 3 ? "top" : ""} ${row.you ? "you" : ""}`} key={`week-${row.name}-${i}`}>
+                  <span className="rank">{i + 1}</span>
+                  <span>
+                    {row.name}{row.title ? ` · ${row.title}` : ""}
+                    {row.you ? " · tu" : ""}
+                  </span>
+                  <b>{row.week}</b>
+                </div>
+              ))}
+            </div>
+          </section>
+          <section className="panel">
+            <p className="kicker">Collezione</p>
+            <h2>Carte</h2>
+            <p className="muted">Chi ha più carte. Tu ne hai {player.cards.length}.</p>
+            {cardBoard.length === 0 ? <p className="muted">Ancora nessuno ha una carta.</p> : null}
+            <div className="board">
+              {cardBoard.map((row, i) => (
+                <div className={`board-row ${i < 3 ? "top" : ""} ${row.you ? "you" : ""}`} key={`cards-${row.name}-${i}`}>
+                  <span className="rank">{i + 1}</span>
+                  <span>
+                    {row.name}{row.title ? ` · ${row.title}` : ""}
+                    {row.you ? " · tu" : ""}
+                  </span>
+                  <b>{row.cards}</b>
+                </div>
+              ))}
+            </div>
+          </section>
+        </div>
       ) : null}
 
       {tab === "guac" ? (

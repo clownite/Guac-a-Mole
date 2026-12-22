@@ -30,23 +30,20 @@ export function CollectibleCard({
   flipped,
   capture,
   onFlip,
+  showcase = false,
 }: {
   card: Card;
   owned: boolean;
   flipped: boolean;
   capture?: { serial: string; capturedAt: string };
   onFlip: () => void;
+  showcase?: boolean;
 }) {
   const look = LOOKS[card.id] ?? { material: "Avocado", stamp: "GUACHA" };
   const captured = capture ? formatCaptureDate(capture.capturedAt) : "";
-  return (
-    <button
-      className={`collectible look-${card.id} rarity-${card.rarity} ${owned ? "owned" : "locked flat"} ${flipped ? "flipped" : ""}`}
-      type="button"
-      style={{ "--glow": card.glow, "--hue": `${card.hue}deg` } as CSSProperties}
-      onClick={onFlip}
-      aria-label={owned ? `${card.title}, tocca per girare` : `${card.title}, guarda il video`}
-    >
+  const className = `collectible look-${card.id} rarity-${card.rarity} ${owned ? "owned" : "locked flat"} ${flipped || showcase ? "flipped" : ""} ${showcase ? "showcase" : ""}`;
+  const style = { "--glow": card.glow, "--hue": `${card.hue}deg` } as CSSProperties;
+  const face = (
       <span className="collectible-inner">
         <span className="collectible-face collectible-front">
           <span className="collectible-clip">
@@ -72,6 +69,23 @@ export function CollectibleCard({
           </span>
         ) : null}
       </span>
+  );
+  if (showcase) {
+    return (
+      <div className={className} style={style} aria-label={`${card.title}, carta ottenuta`}>
+        {face}
+      </div>
+    );
+  }
+  return (
+    <button
+      className={className}
+      type="button"
+      style={style}
+      onClick={onFlip}
+      aria-label={owned ? `${card.title}, tocca per girare` : `${card.title}, guarda il video`}
+    >
+      {face}
     </button>
   );
 }

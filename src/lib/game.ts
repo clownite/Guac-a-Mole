@@ -681,3 +681,13 @@ export async function leaderboard() {
     [week],
   );
 }
+
+export async function cardLeaderboard() {
+  return sql<{ id: string; name: string; title: string | null; cards: number }>(
+    `select id, name, title, jsonb_array_length(cards) as cards
+     from players
+     where jsonb_array_length(cards) > 0
+     order by cards desc, name asc
+     limit 20`,
+  );
+}
