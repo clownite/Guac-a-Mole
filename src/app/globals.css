@@ -487,12 +487,12 @@ h2 {
   position: absolute;
   inset: -30% -70%;
   background: linear-gradient(115deg, transparent 36%, #ffffff22 46%, #ffffffcc 50%, #ffffff22 54%, transparent 64%);
-  animation: glare-sweep 2.4s linear infinite;
+  animation: glare-sweep 3.8s linear infinite;
   pointer-events: none;
   z-index: 2;
 }
 
-.glare.late { animation-delay: -1.2s; }
+.glare.late { animation-delay: -1.9s; }
 
 .collectible-front {
   visibility: visible;
@@ -543,11 +543,11 @@ h2 {
 }
 
 .collectible.owned .collectible-clip::after {
-  animation: dazzle 1.8s ease-in-out infinite;
+  animation: dazzle 3.2s ease-in-out infinite;
 }
 
 .collectible.locked .collectible-clip::after {
-  animation: dazzle-soft 2.4s ease-in-out infinite;
+  animation: dazzle-soft 3.8s ease-in-out infinite;
 }
 
 .collectible-avo {
