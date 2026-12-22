@@ -8,6 +8,7 @@ import { AvocadoRun } from "./AvocadoRun";
 import { CollectibleCard } from "./CollectibleCard";
 import { WatchPlayer } from "./WatchPlayer";
 import { formatCaptureDate } from "@/lib/card-piece";
+import { blobToBase64, renderCardShare } from "@/lib/card-share";
 import { CARDS, LINKS, SHOP, ownedFrame } from "@/lib/data";
 import { calmTap } from "@/lib/haptic";
 import type { Card } from "@/lib/data";
@@ -73,6 +74,7 @@ export function GameApp() {
   const [board, setBoard] = useState<{ name: string; frame: string; week: number; sample?: boolean; you?: boolean }[]>([]);
   const [cardBoard, setCardBoard] = useState<{ name: string; frame: string; cards: number; you?: boolean }[]>([]);
   const [showing, setShowing] = useState<Card | null>(null);
+  const [shareBusy, setShareBusy] = useState(false);
   const [ledger, setLedger] = useState<{ amount: number; reason: string }[]>([]);
   const [saved, setSaved] = useState(false);
   const [flipped, setFlipped] = useState<string | null>(null);
@@ -581,21 +583,46 @@ export function GameApp() {
             <button
               className="btn"
               type="button"
+              disabled={shareBusy}
               onClick={() => {
-                const capture = player.captures?.[showing.id];
-                const date = capture ? formatCaptureDate(capture.capturedAt) : "";
-                const text = capture
-                  ? `${showing.title} · ATK ${showing.atk} · DEF ${showing.def} · #${capture.serial} · Catturata il ${date}`
-                  : `${showing.title} · ATK ${showing.atk} · DEF ${showing.def}`;
-                const url = window.location.origin;
-                if (navigator.share) {
-                  navigator.share({ title: showing.title, text, url }).catch(() => undefined);
-                  return;
-                }
-                navigator.clipboard.writeText(`${text}\n${url}`).then(() => flash("Carta copiata")).catch(() => flash("Copia la carta a mano"));
+                if (!player || shareBusy) return;
+                setShareBusy(true);
+                void renderCardShare(showing, player.captures?.[showing.id])
+                  .then(async (blob) => {
+                    const tg = (window as unknown as {
+                      Telegram?: { WebApp?: { initData?: string; shareMessage?: (id: string) => void } };
+                    }).Telegram?.WebApp;
+                    if (tg?.initData && tg.shareMessage) {
+                      const image = await blobToBase64(blob);
+                      const { data } = await api("/api/share", {
+                        method: "POST",
+                        body: JSON.stringify({ cardId: showing.id, image }),
+                      });
+                      if (typeof data.messageId !== "string") {
+                        flash(typeof data.error === "string" ? data.error : "Condivisione non riuscita");
+                        return;
+                      }
+                      tg.shareMessage(data.messageId);
+                      return;
+                    }
+                    const file = new File([blob], `guacha-${showing.id}.jpg`, { type: "image/jpeg" });
+                    if (navigator.canShare?.({ files: [file] })) {
+                      await navigator.share({ files: [file], title: showing.title });
+                      return;
+                    }
+                    const url = URL.createObjectURL(blob);
+                    const link = document.createElement("a");
+                    link.href = url;
+                    link.download = `guacha-${showing.id}.jpg`;
+                    link.click();
+                    URL.revokeObjectURL(url);
+                    flash("Immagine della carta salvata");
+                  })
+                  .catch(() => flash("Non riesco a preparare la carta"))
+                  .finally(() => setShareBusy(false));
               }}
             >
-              Condividi
+              {shareBusy ? "Preparo la carta…" : "Condividi"}
             </button>
             <button className="btn ghost" type="button" onClick={() => setShowing(null)}>Chiudi</button>
           </div>
