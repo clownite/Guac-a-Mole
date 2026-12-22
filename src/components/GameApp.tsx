@@ -230,9 +230,9 @@ export function GameApp() {
     let cancelled = false;
     const pull = () => {
       const token = watchToken.current;
-      const { playing } = playback.current;
-      if (!token || !playing) return;
-      api("/api/watch", { method: "POST", body: JSON.stringify({ cardId: watching.id, sync: true, token }) }).then(async ({ data }) => {
+      const { playing, position } = playback.current;
+      if (!token) return;
+      api("/api/watch", { method: "POST", body: JSON.stringify({ cardId: watching.id, sync: true, token, playing, position }) }).then(async ({ data }) => {
         if (cancelled) return;
         if (typeof data.watchedSeconds === "number" && typeof data.needed === "number" && data.needed > 0) {
           setWatchPercent((data.watchedSeconds / data.needed) * 100);

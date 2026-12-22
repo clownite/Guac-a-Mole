@@ -12,7 +12,7 @@ Si gioca, si guadagnano **Guac** (la valuta avocado) e si sbloccano le carte dei
 - In Home il sorriso del logo centrale si chiude e poi si riapre con il sorriso del logo
 - Salto di Guacha: un gioco breve con il logo avocado. Il server rifà la partita dai salti e salva il record del giorno
 - Pronostico settimanale
-- Collezione documentari: ogni carta lucida si ottiene solo dopo aver visto il video, e si gira con un tocco. Dietro ci sono descrizione, Attacco e Difesa, e l'avocado prende il colore della carta
+- Collezione documentari: ogni carta lucida si ottiene solo dopo aver visto il video, e si gira con un tocco. Il tempo conta solo mentre la posizione del video avanza. Dietro ci sono descrizione, Attacco e Difesa, e l'avocado prende il colore della carta
 - Bottega di bordi, con un glow lento in classifica
 - Classifica settimanale dei Guac e classifica di chi ha più carte
 

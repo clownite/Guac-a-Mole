@@ -328,6 +328,8 @@ export async function syncWatch(
   id: string,
   cardId: string,
   token: string,
+  playing: boolean,
+  position: number,
 ): Promise<{
   player: PublicPlayer;
   complete: boolean;
@@ -346,6 +348,7 @@ export async function syncWatch(
     return { player: toPublic(row), complete: false, watchedSeconds: 0, needed, error: "Apri il video prima di continuare" };
   }
 
+  const positionOk = Number.isFinite(position) && position >= 0 && position <= card.seconds + 30;
   const credited = await sql<{ watched_seconds: number }>(
     `update card_watches as watch
      set watched_seconds = least(
@@ -353,22 +356,26 @@ export async function syncWatch(
            watch.session_base_seconds + greatest(0, floor(extract(epoch from (now() - coalesce(watch.session_opened_at, watch.session_started_at))))::int),
            watch.watched_seconds + credit.added
          ),
-         session_started_at = case when credit.reset_clock then now() else watch.session_started_at end,
-         last_position = case when watch.last_position is null then 0 else watch.last_position end,
+         session_started_at = now(),
+         last_position = credit.next_position,
          updated_at = now()
      from (
        select
          case
+           when $7::boolean is not true then 0
+           when $5::boolean is not true then 0
            when last_position is null then 0
-           when extract(epoch from (now() - session_started_at)) < 3 then 0
-           when extract(epoch from (now() - session_started_at)) > 10 then 0
-           else least(6, floor(extract(epoch from (now() - session_started_at)))::int)
+           when $6::double precision <= last_position + 0.4 then 0
+           when ($6::double precision - last_position) > extract(epoch from (now() - coalesce(session_started_at, now()))) + 1.5 then 0
+           when extract(epoch from (now() - coalesce(session_started_at, now()))) < 2 then 0
+           when extract(epoch from (now() - coalesce(session_started_at, now()))) > 12 then 0
+           else least(
+             6,
+             floor($6::double precision - last_position)::int,
+             floor(extract(epoch from (now() - session_started_at)))::int
+           )
          end as added,
-         case
-           when last_position is null then true
-           when extract(epoch from (now() - session_started_at)) < 3 then false
-           else true
-         end as reset_clock
+         case when $7::boolean then $6::double precision else last_position end as next_position
        from card_watches
        where player_id = $1 and card_id = $2 and watch_token = $3 and session_running = true
      ) as credit
@@ -378,7 +385,7 @@ export async function syncWatch(
          where id = $1 and active_watch_card = $2 and active_watch_token = $3
        )
      returning watch.watched_seconds`,
-    [id, cardId, token, card.seconds],
+    [id, cardId, token, card.seconds, playing, positionOk ? position : 0, positionOk],
   );
   if (!credited[0]) {
     return { player: toPublic(row), complete: false, watchedSeconds: 0, needed, error: "Visione non valida" };
