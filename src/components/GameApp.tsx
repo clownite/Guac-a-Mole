@@ -39,6 +39,39 @@ function telegramInitData() {
   return (window as unknown as { Telegram?: { WebApp?: { initData?: string } } }).Telegram?.WebApp?.initData ?? "";
 }
 
+function copyTextNow(text: string) {
+  const field = document.createElement("textarea");
+  field.value = text;
+  field.setAttribute("readonly", "");
+  field.style.position = "fixed";
+  field.style.top = "0";
+  field.style.left = "0";
+  field.style.width = "1px";
+  field.style.height = "1px";
+  field.style.opacity = "0";
+  document.body.appendChild(field);
+  field.focus();
+  field.select();
+  field.setSelectionRange(0, text.length);
+  let copied = false;
+  try {
+    copied = document.execCommand("copy");
+  } catch {
+    copied = false;
+  }
+  field.remove();
+  return copied;
+}
+
+function selectNode(node: HTMLElement | null) {
+  if (!node) return;
+  const range = document.createRange();
+  range.selectNodeContents(node);
+  const selection = window.getSelection();
+  selection?.removeAllRanges();
+  selection?.addRange(range);
+}
+
 function bounceMascot(button: HTMLButtonElement, timer: { current: number }) {
   button.classList.remove("salta");
   void button.offsetWidth;
@@ -101,6 +134,24 @@ export function GameApp() {
   function flash(text: string) {
     setToast(text);
     window.setTimeout(() => setToast(""), 2200);
+  }
+
+  function copyCode(text: string, node: HTMLElement | null) {
+    if (!text) return;
+    if (copyTextNow(text)) {
+      flash("Codice copiato");
+      return;
+    }
+    const clipboard = navigator.clipboard;
+    if (clipboard?.writeText) {
+      clipboard.writeText(text).then(() => flash("Codice copiato")).catch(() => {
+        selectNode(node);
+        flash("Codice selezionato. Tieni premuto e copia.");
+      });
+      return;
+    }
+    selectNode(node);
+    flash("Codice selezionato. Tieni premuto e copia.");
   }
 
   async function boot(chosen: string) {
@@ -723,8 +774,9 @@ export function GameApp() {
                 <button
                   className="btn ghost"
                   type="button"
-                  onClick={() => {
-                    navigator.clipboard.writeText(player.playerCode ?? "").then(() => flash("Codice copiato")).catch(() => flash("Copia il codice a mano"));
+                  onClick={(event) => {
+                    const code = event.currentTarget.parentElement?.querySelector(".big-code");
+                    copyCode(player.playerCode ?? "", code instanceof HTMLElement ? code : null);
                   }}
                 >
                   Copia il codice
@@ -757,8 +809,9 @@ export function GameApp() {
               <button
                 className="btn ghost back"
                 type="button"
-                onClick={() => {
-                  navigator.clipboard.writeText(recoveryCode).then(() => flash("Codice copiato")).catch(() => flash("Copia il codice a mano"));
+                onClick={(event) => {
+                  const code = event.currentTarget.parentElement?.querySelector(".big-code");
+                  copyCode(recoveryCode, code instanceof HTMLElement ? code : null);
                 }}
               >
                 Copia
