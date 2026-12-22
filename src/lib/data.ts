@@ -53,7 +53,30 @@ export type ShopItem = {
   kind: "frame";
 };
 
-export const FRAME_RANK = ["frame-avocado", "frame-oro", "frame-magenta", "frame-ciano"];
+export const FRAME_RANK = ["frame-album", "frame-avocado", "frame-oro", "frame-magenta", "frame-ciano"];
+
+export type CardSet = {
+  id: string;
+  title: string;
+  cards: string[];
+};
+
+export const CARD_SETS: CardSet[] = [
+  { id: "console", title: "Custode delle console", cards: ["ps3", "nintendo"] },
+  { id: "rockstar", title: "Cronista di Rockstar", cards: ["gta", "rdr", "rockstar"] },
+  { id: "mondi", title: "Viaggiatore dei mondi", cards: ["zelda", "tes", "fallout"] },
+  { id: "leggende", title: "Custode delle leggende", cards: ["ac", "online"] },
+];
+
+export const ALBUM_TITLE = "Custode dell'album";
+export const ALBUM_FRAME = "frame-album";
+
+export function collectionTitle(owned: string[]) {
+  const have = new Set(owned);
+  if (CARDS.every((card) => have.has(card.id))) return ALBUM_TITLE;
+  const done = CARD_SETS.filter((set) => set.cards.every((id) => have.has(id)));
+  return done.at(-1)?.title ?? null;
+}
 
 export function ownedFrame(cosmetics: string[]) {
   const id = FRAME_RANK.find((item) => cosmetics.includes(item));

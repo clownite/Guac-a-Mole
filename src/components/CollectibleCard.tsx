@@ -78,7 +78,7 @@ export function CollectibleCard({
             <span className="glare" aria-hidden="true" />
             <span className="glare late" aria-hidden="true" />
             <AvocadoLogo className="collectible-avo" alt="" />
-            <b>{card.title}</b>
+            <b>{owned ? card.title : "Carta mancante"}</b>
             <em>{owned ? "Tocca per girare" : "Guarda il video"}</em>
           </span>
         </span>
@@ -118,7 +118,7 @@ export function CollectibleCard({
       type="button"
       style={style}
       onClick={onFlip}
-      aria-label={owned ? `${card.title}, tocca per girare` : `${card.title}, guarda il video`}
+      aria-label={owned ? `${card.title}, tocca per girare` : `Carta mancante, guarda il video`}
     >
       {face}
     </button>

@@ -1,10 +1,10 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { cardSerial } from "./card-piece";
-import { CARDS, SHOP, ownedFrame } from "./data";
+import { ALBUM_FRAME, ALBUM_TITLE, CARD_SETS, CARDS, SHOP, collectionTitle, ownedFrame } from "./data";
 import { canonicalBuildId, portwatchBoard } from "./portwatch";
 import { watchAnswersMatch, watchCheckpoint, watchCheckpointMatch, watchQuestions, type WatchQuestion } from "./watch-quiz";
 import { sql } from "./db";
-import { cleanInputs, entryCost, guacForRun, lossCost, simulateRoom } from "./run";
+import { DAILY_PRIZE, DAILY_ROOM_ID, cleanInputs, entryCost, guacForRun, lossCost, simulateRoom } from "./run";
 import { romeToday, romeWeek } from "./time";
 import { youtubeVideoIsPublic } from "./youtube";
 
@@ -33,6 +33,7 @@ export type PlayerRow = {
   play_best: number;
   play_paid: number;
   play_cleared: number;
+  daily_run_day: string | null;
 };
 
 export type CardCapture = {
@@ -62,6 +63,7 @@ export type PublicPlayer = {
   playBest: number;
   playPaid: number;
   playCleared: number;
+  dailyRunDone: boolean;
 };
 
 function asCards(value: unknown): string[] {
@@ -108,6 +110,7 @@ function toPublic(row: PlayerRow): PublicPlayer {
     playBest: dateOnly(row.play_day) === today ? row.play_best : 0,
     playPaid: dateOnly(row.play_day) === today ? row.play_paid : 0,
     playCleared: Math.max(0, Math.min(10, Number(row.play_cleared) || 0)),
+    dailyRunDone: dateOnly(row.daily_run_day) === today,
   };
 }
 
@@ -157,7 +160,8 @@ async function readPlayer(id: string): Promise<PlayerRow | null> {
             play_day::text as play_day,
             play_best,
             play_paid,
-            play_cleared
+            play_cleared,
+            daily_run_day::text as daily_run_day
      from players where id = $1`,
     [id],
   );
@@ -243,9 +247,29 @@ async function ensureCaptures(row: PlayerRow): Promise<PlayerRow> {
 export async function getPlayer(id: string): Promise<PublicPlayer | null> {
   await settlePrediction(id);
   await ensurePlayerCode(id);
+  await grantSetRewards(id);
   const row = await readPlayer(id);
   if (!row) return null;
   return toPublic(await ensureCaptures(row));
+}
+
+async function grantSetRewards(id: string) {
+  const row = await readPlayer(id);
+  if (!row) return;
+  const owned = asCards(row.cards);
+  const title = collectionTitle(owned);
+  const collectionTitles = new Set([...CARD_SETS.map((set) => set.title), ALBUM_TITLE]);
+  if (title && row.title !== title && (!row.title || collectionTitles.has(row.title))) {
+    await sql("update players set title = $2 where id = $1", [id, title]);
+  }
+  if (owned.length >= CARDS.length && CARDS.every((card) => owned.includes(card.id)) && !asCards(row.cosmetics).includes(ALBUM_FRAME)) {
+    await sql(
+      `update players
+       set cosmetics = cosmetics || jsonb_build_array($2::text)
+       where id = $1 and not (cosmetics ? $2)`,
+      [id, ALBUM_FRAME],
+    );
+  }
 }
 
 async function settlePrediction(id: string) {
@@ -617,6 +641,7 @@ export async function unlockCard(
     [id, cardId],
   );
   if (!claimed[0]) return { player: (await getPlayer(id))!, error: "Carta già tua" };
+  await grantSetRewards(id);
   await sql("insert into ledger (player_id, amount, reason) values ($1, $2, $3)", [id, 0, `Carta ${card.title}`]);
   const capture = { serial: cardSerial(row.name, cardId), capturedAt: new Date().toISOString() };
   await sql(
@@ -632,10 +657,13 @@ export async function startRun(id: string, room: number): Promise<{ token?: stri
   const row = await readPlayer(id);
   if (!row) return { error: "Giocatore non trovato" };
   const cleared = Math.max(0, Math.min(10, Number(row.play_cleared) || 0));
-  if (!Number.isInteger(room) || room < 1 || room > 10) return { error: "Stanza non valida" };
-  if (room > cleared + 1) return { error: "Prima finisci la stanza precedente" };
+  const daily = room === DAILY_ROOM_ID;
+  if (!Number.isInteger(room) || (!daily && (room < 1 || room > 10))) return { error: "Stanza non valida" };
+  if (!daily && room > cleared + 1) return { error: "Prima finisci la stanza precedente" };
+  const today = romeToday();
+  if (daily && dateOnly(row.daily_run_day) === today) return { error: "La stanza del giorno è già fatta" };
   const token = randomBytes(24).toString("base64url");
-  const seed = randomBytes(16).toString("base64url");
+  const seed = daily ? `daily:${today}` : randomBytes(16).toString("base64url");
   const cost = entryCost(room);
   let paid = 0;
   let started = false;
@@ -664,7 +692,6 @@ export async function startRun(id: string, room: number): Promise<{ token?: stri
   if (paid > 0) {
     await sql("insert into ledger (player_id, amount, reason) values ($1, $2, $3)", [id, -paid, `Salto di Guacha: ingresso stanza ${room}`]);
   }
-  const today = romeToday();
   const latest = await readPlayer(id);
   return {
     token,
@@ -709,15 +736,19 @@ export async function finishRun(
   if (result.won && result.survivedMs < 2500) {
     return { player: (await getPlayer(id))!, score: 0, gained: 0, lost: 0, best: 0, coins: 0, survivedMs: result.survivedMs, won: false, cleared: Number(row.play_cleared) || 0, error: "Partita troppo corta" };
   }
-  if (result.won) {
+  if (result.won && room !== DAILY_ROOM_ID) {
     await sql(
       "update players set play_cleared = greatest(play_cleared, $2) where id = $1",
       [id, room],
     );
   }
-  const settled = result.won
-    ? await settleRunReward(id, result.score, true)
-    : { gained: 0, best: result.score, lost: await settleRunLoss(id, room) };
+  const settled = room === DAILY_ROOM_ID
+    ? result.won
+      ? await settleDailyReward(id, result.score)
+      : { gained: 0, best: result.score, lost: 0 }
+    : result.won
+      ? await settleRunReward(id, result.score, true)
+      : { gained: 0, best: result.score, lost: await settleRunLoss(id, room) };
   const fresh = await readPlayer(id);
   return {
     player: (await getPlayer(id))!,
@@ -730,6 +761,26 @@ export async function finishRun(
     won: result.won,
     cleared: Math.max(0, Math.min(10, Number(fresh?.play_cleared) || 0)),
   };
+}
+
+async function settleDailyReward(id: string, score: number) {
+  const today = romeToday();
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    const fresh = await readPlayer(id);
+    if (!fresh) return { gained: 0, best: score };
+    if (dateOnly(fresh.daily_run_day) === today) return { gained: 0, best: score };
+    const saved = await sql<{ id: string }>(
+      `update players
+       set daily_run_day = $2::date
+       where id = $1 and coalesce(daily_run_day::text, '') = $3
+       returning id`,
+      [id, today, dateOnly(fresh.daily_run_day) ?? ""],
+    );
+    if (!saved[0]) continue;
+    await credit(id, DAILY_PRIZE, "Salto di Guacha: stanza del giorno");
+    return { gained: DAILY_PRIZE, best: score };
+  }
+  return { gained: 0, best: score };
 }
 
 async function settleRunLoss(id: string, room: number) {

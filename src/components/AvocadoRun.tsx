@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { AvocadoLogo } from "./Avocado";
 import { calmTap } from "@/lib/haptic";
 import {
+  DAILY_ROOM_ID,
   ROOMS,
   ROOM_MS,
   STEP_MS,
@@ -13,13 +14,24 @@ import {
   bossSize,
   createRun,
   entryCost,
+  pickupRadius,
   roomInfo,
   stepRun,
+  windAt,
   type RunInput,
   type RunState,
 } from "@/lib/run";
 
-type Phase = "map" | "story" | "count" | "play" | "clear" | "over";
+type Phase = "map" | "story" | "count" | "play" | "scene" | "clear" | "over";
+
+type Juice = {
+  trail: { x: number; y: number; face: number }[];
+  bursts: { x: number; y: number; life: number }[];
+  squash: number;
+  grounded: boolean;
+  coins: number;
+  scene: number;
+};
 
 export type RunFinish = {
   score: number;
@@ -43,6 +55,7 @@ const SCENES = [
   { sky: ["#ffb08a", "#5a2840"], ground: "#2a1420", lip: "#ffd0a0" },
   { sky: ["#b9a0ff", "#241448"], ground: "#180c30", lip: "#d0b0ff" },
   { sky: ["#ff8ad8", "#3a0c28"], ground: "#1c0818", lip: "#ff8ad8" },
+  { sky: ["#9be7c4", "#245848"], ground: "#143428", lip: "#d7ff9a" },
 ];
 
 function wrapX(value: number, span: number) {
@@ -232,6 +245,29 @@ function drawBackdrop(ctx: CanvasRenderingContext2D, room: number, camera: numbe
       ctx.quadraticCurveTo(x + 24, y - 6, x + 48, y);
       ctx.stroke();
     }
+  } else if (room === 11) {
+    ctx.fillStyle = "#fff4b0";
+    ctx.beginPath();
+    ctx.arc(292 - camera * 0.03, 54, 22, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#ffffff66";
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 4; i += 1) {
+      const y = 120 + i * 16;
+      const x = wrapX(time * 36 + i * 40 - camera * 0.25, WORLD.width + 70) - 30;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.quadraticCurveTo(x + 20, y - 5, x + 40, y);
+      ctx.stroke();
+    }
+    ctx.fillStyle = "#2f8f5b";
+    for (let i = 0; i < 6; i += 1) {
+      const x = wrapX(i * 70 - camera * 0.32, WORLD.width + 70) - 16;
+      ctx.beginPath();
+      ctx.moveTo(x, WORLD.ground);
+      ctx.quadraticCurveTo(x + 18, WORLD.ground - 54, x + 36, WORLD.ground);
+      ctx.fill();
+    }
   } else if (room === 9) {
     ctx.fillStyle = "#5a38a8";
     for (let i = 0; i < 6; i += 1) {
@@ -333,8 +369,29 @@ function drawRun(
   foeArt: HTMLCanvasElement | null,
   foeEdge: HTMLCanvasElement | null,
   time: number,
+  juice?: Juice,
 ) {
   drawBackdrop(ctx, state.room, state.camera, time);
+
+  const wind = windAt(state.room, state.t);
+  if (wind !== 0) {
+    ctx.strokeStyle = "#fff6c8";
+    ctx.lineWidth = 3;
+    for (let i = 0; i < 7; i += 1) {
+      const y = 88 + i * 24;
+      const x = wrapX(time * (70 + wind * 1.4) + i * 52 - state.camera * 0.2, WORLD.width + 90) - 36;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.quadraticCurveTo(x + 22 + wind * 0.25, y - 8, x + 52, y);
+      ctx.stroke();
+    }
+    ctx.fillStyle = "#140824cc";
+    ctx.fillRect(WORLD.width / 2 - 54, 10, 108, 22);
+    ctx.fillStyle = "#f7ee00";
+    ctx.font = "700 13px Fredoka, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(wind >= 0 ? "Vento →" : "← Vento", WORLD.width / 2, 26);
+  }
 
   for (const gap of state.gaps) {
     const x = gap.x - state.camera;
@@ -349,6 +406,18 @@ function drawRun(
     ctx.fillStyle = "#ffffff";
     ctx.fillRect(x - 3, WORLD.ground, 3, 4);
     ctx.fillRect(x + gap.w, WORLD.ground, 3, 4);
+  }
+
+  for (const stone of state.stones) {
+    const x = stone.x - state.camera;
+    if (x > WORLD.width || x + stone.w < 0) continue;
+    const y = WORLD.ground + stone.sink;
+    ctx.fillStyle = stone.sink > 8 ? "#6d8f62" : "#c4b48a";
+    ctx.beginPath();
+    ctx.ellipse(x + stone.w / 2, y + 6, stone.w / 2, 10, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#f4ffe8";
+    ctx.fillRect(x + 6, y, stone.w - 12, 3);
   }
 
   for (const spike of state.spikes) {
@@ -366,9 +435,11 @@ function drawRun(
     if (pickup.taken) continue;
     const x = pickup.x - state.camera;
     if (x < -20 || x > WORLD.width + 20) continue;
+    const near = Math.hypot(pickup.x - state.x, pickup.y - (state.y - WORLD.playerH * 0.45));
+    const hidden = state.room === 6 && near > pickupRadius(6) + 48;
     ctx.beginPath();
-    ctx.fillStyle = "#f7ee00";
-    ctx.arc(x, pickup.y, 10, 0, Math.PI * 2);
+    ctx.fillStyle = hidden ? "#f7ee0033" : "#f7ee00";
+    ctx.arc(x, pickup.y, hidden ? 6 : 10, 0, Math.PI * 2);
     ctx.fill();
   }
 
@@ -376,8 +447,8 @@ function drawRun(
     if (!foe.alive) continue;
     const x = foe.x - state.camera;
     if (x < -40 || x > WORLD.width + 40) continue;
-    const drawH = 42;
-    const drawW = 34;
+    const drawH = foe.awake ? 42 : 28;
+    const drawW = foe.awake ? 34 : 26;
     const drawX = x + foe.w / 2 - drawW / 2;
     const drawY = WORLD.ground - drawH;
     ctx.save();
@@ -411,14 +482,20 @@ function drawRun(
     ctx.arc(x + size.w / 2, WORLD.ground - size.h * 0.5, size.w * 0.85, 0, Math.PI * 2);
     ctx.fill();
     ctx.shadowColor = glow;
-    ctx.shadowBlur = state.boss.hurt > 0 ? 32 : 22;
-    if (bossArt) ctx.drawImage(bossArt, x, WORLD.ground - size.h, size.w, size.h);
-    else if (logo && logo.complete) ctx.drawImage(logo, x, WORLD.ground - size.h, size.w, size.h);
+    ctx.shadowBlur = state.boss.hits >= 2 ? 36 : state.boss.hurt > 0 ? 32 : 22;
+    const bob = state.boss.hits >= 2 ? Math.sin(time * 10) * 4 : 0;
+    if (bossArt) ctx.drawImage(bossArt, x, WORLD.ground - size.h + bob, size.w, size.h);
+    else if (logo && logo.complete) ctx.drawImage(logo, x, WORLD.ground - size.h + bob, size.w, size.h);
     ctx.restore();
     ctx.fillStyle = "#140824";
     ctx.font = "700 14px Fredoka, sans-serif";
     ctx.textAlign = "center";
     ctx.fillText(`${3 - state.boss.hits}`, x + size.w / 2, WORLD.ground - size.h * 0.42);
+    if (state.boss.hits >= 2) {
+      ctx.fillStyle = "#f7ee00";
+      ctx.font = "700 12px Fredoka, sans-serif";
+      ctx.fillText("Fase 2", x + size.w / 2, WORLD.ground - size.h - 8);
+    }
   }
 
   if (!state.boss) {
@@ -427,25 +504,72 @@ function drawRun(
     ctx.fillRect(door, WORLD.ground - 64, 28, 64);
   }
 
+  if (juice) {
+    for (const ghost of juice.trail) {
+      const gx = ghost.x - state.camera - WORLD.playerW / 2;
+      const gy = ghost.y - WORLD.playerH;
+      ctx.save();
+      ctx.globalAlpha = 0.18;
+      if (ghost.face < 0) {
+        ctx.translate(gx + WORLD.playerW, gy);
+        ctx.scale(-1, 1);
+        if (logo && logo.complete && logo.naturalWidth > 0) ctx.drawImage(logo, 0, 0, WORLD.playerW, WORLD.playerH);
+      } else if (logo && logo.complete && logo.naturalWidth > 0) {
+        ctx.drawImage(logo, gx, gy, WORLD.playerW, WORLD.playerH);
+      }
+      ctx.restore();
+    }
+    for (const burst of juice.bursts) {
+      const bx = burst.x - state.camera;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, burst.life);
+      ctx.strokeStyle = "#f7ee00";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(bx, burst.y, 8 + (1 - burst.life) * 22, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
   const drawW = WORLD.playerW;
   const drawH = WORLD.playerH;
-  const x = state.x - state.camera - drawW / 2;
-  const y = state.y - drawH;
+  const squash = juice?.squash ?? 0;
+  const scaleX = 1 + squash * 0.16;
+  const scaleY = 1 - squash * 0.18;
+  const x = state.x - state.camera;
+  const y = state.y;
   ctx.save();
-  if (state.face < 0) {
-    ctx.translate(x + drawW, y);
-    ctx.scale(-1, 1);
-    if (logo && logo.complete && logo.naturalWidth > 0) ctx.drawImage(logo, 0, 0, drawW, drawH);
-  } else if (logo && logo.complete && logo.naturalWidth > 0) {
-    ctx.drawImage(logo, x, y, drawW, drawH);
-  }
+  ctx.translate(x, y);
+  ctx.scale(state.face < 0 ? -scaleX : scaleX, scaleY);
+  if (logo && logo.complete && logo.naturalWidth > 0) ctx.drawImage(logo, -drawW / 2, -drawH, drawW, drawH);
   ctx.restore();
+
+  if (juice && juice.scene > 0) {
+    ctx.fillStyle = "#120628cc";
+    ctx.fillRect(24, 36, WORLD.width - 48, 78);
+    ctx.fillStyle = "#f7ee00";
+    ctx.font = "700 18px Fredoka, sans-serif";
+    ctx.textAlign = "center";
+    const line = state.room === 10
+      ? "Il frutteto è salvo. Guacha torna a casa."
+      : state.room === 5
+        ? "Il guardiano lascia passare Guacha."
+        : state.room === DAILY_ROOM_ID
+          ? "La stanza del giorno è finita."
+          : "Guacha saluta la stanza e va avanti.";
+    ctx.fillText(line, WORLD.width / 2, 68);
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "600 13px Fredoka, sans-serif";
+    ctx.fillText("Un saltino, poi la mappa.", WORLD.width / 2, 92);
+  }
 }
 
 export function AvocadoRun({
   best,
   cleared,
   guac,
+  dailyDone,
   onClose,
   onStart,
   onFinish,
@@ -453,6 +577,7 @@ export function AvocadoRun({
   best: number;
   cleared: number;
   guac: number;
+  dailyDone: boolean;
   onClose: () => void;
   onStart: (room: number) => Promise<{ token?: string; seed?: string; room?: number; cleared?: number; paid?: number; error?: string }>;
   onFinish: (token: string, inputs: RunInput[]) => Promise<RunFinish>;
@@ -476,6 +601,7 @@ export function AvocadoRun({
   const [paid, setPaid] = useState<number | null>(null);
   const runRef = useRef<{ token: string; seed: string; inputs: RunInput[]; taken: number; state: RunState } | null>(null);
   const held = useRef({ left: false, right: false });
+  const juiceRef = useRef<Juice>({ trail: [], bursts: [], squash: 0, grounded: true, coins: 0, scene: 0 });
 
   useEffect(() => {
     const image = new Image();
@@ -539,7 +665,7 @@ export function AvocadoRun({
   }, [phase]);
 
   useEffect(() => {
-    if (phase !== "count" && phase !== "play") return;
+    if (phase !== "count" && phase !== "play" && phase !== "scene") return;
     const canvas = canvasRef.current;
     const run = runRef.current;
     if (!canvas || !run) return;
@@ -549,8 +675,26 @@ export function AvocadoRun({
     canvas.width = Math.round(WORLD.width * ratio);
     canvas.height = Math.round(WORLD.height * ratio);
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-    const paint = () => drawRun(ctx, run.state, logoRef.current, bossArtRef.current, foeArtRef.current, foeEdgeRef.current, performance.now() / 1000);
+    const paint = () => drawRun(ctx, run.state, logoRef.current, bossArtRef.current, foeArtRef.current, foeEdgeRef.current, performance.now() / 1000, juiceRef.current);
     paint();
+    if (phase === "scene") {
+      let frame = 0;
+      let alive = true;
+      const started = performance.now();
+      const tickScene = (now: number) => {
+        if (!alive) return;
+        juiceRef.current.scene = Math.min(1, (now - started) / 2400);
+        while (run.state.won && run.state.celebrate > 0) stepRun(run.state);
+        paint();
+        if (now - started < 2400) frame = requestAnimationFrame(tickScene);
+        else setPhase("clear");
+      };
+      frame = requestAnimationFrame(tickScene);
+      return () => {
+        alive = false;
+        cancelAnimationFrame(frame);
+      };
+    }
     if (phase !== "play") return;
 
     let frame = 0;
@@ -607,15 +751,29 @@ export function AvocadoRun({
         stepRun(state);
         acc -= STEP_MS;
       }
+      const juice = juiceRef.current;
+      if (state.grounded && !juice.grounded) juice.squash = 1;
+      if (!state.grounded && juice.grounded) juice.squash = -0.8;
+      juice.grounded = state.grounded;
+      juice.squash *= 0.82;
+      if (Math.abs(juice.squash) < 0.04) juice.squash = 0;
+      juice.trail.push({ x: state.x, y: state.y, face: state.face });
+      if (juice.trail.length > 7) juice.trail.shift();
+      if (state.coins > juice.coins) {
+        juice.bursts.push({ x: state.x, y: state.y - WORLD.playerH * 0.45, life: 1 });
+        juice.coins = state.coins;
+      }
+      juice.bursts = juice.bursts.map((burst) => ({ ...burst, life: burst.life - 0.06 })).filter((burst) => burst.life > 0);
       while (state.won && state.celebrate > 0) stepRun(state);
-      drawRun(ctx, state, logoRef.current, bossArtRef.current, foeArtRef.current, foeEdgeRef.current, performance.now() / 1000);
+      paint();
       if (shown.score !== state.score || shown.coins !== state.coins) {
         shown = { score: state.score, coins: state.coins };
         setHud(shown);
       }
       if (!state.alive || state.won || state.t * 1000 >= ROOM_MS) {
         alive = false;
-        setPhase(state.won ? "clear" : "over");
+        juice.scene = state.won ? 0.01 : 0;
+        setPhase(state.won ? "scene" : "over");
         setBusy(true);
         finishRef.current(run.token, run.inputs).then((done) => {
           setBusy(false);
@@ -640,6 +798,16 @@ export function AvocadoRun({
   }, [phase]);
 
   function choose(id: number) {
+    if (id === DAILY_ROOM_ID) {
+      if (dailyDone) {
+        setNote("La stanza del giorno è già fatta. Torna domani.");
+        return;
+      }
+      setNote("");
+      setRoom(id);
+      setPhase("story");
+      return;
+    }
     if (id > openRooms + 1) {
       setNote("Prima finisci la stanza precedente.");
       return;
@@ -662,6 +830,7 @@ export function AvocadoRun({
     }
     held.current = { left: false, right: false };
     runRef.current = { token: started.token, seed: started.seed, inputs: [], taken: 0, state: createRun(started.seed, room) };
+    juiceRef.current = { trail: [], bursts: [], squash: 0, grounded: true, coins: 0, scene: 0 };
     setHud({ score: 0, coins: 0 });
     setPaid(Number(started.paid) || 0);
     setPhase("count");
@@ -682,7 +851,16 @@ export function AvocadoRun({
 
         {phase === "map" ? (
           <div className="run-map">
-            <p>Muovi il cursore e scegli una stanza. Alla 5 e alla 10 c&apos;è un boss: tre salti sulla testa.</p>
+            <p>Scegli una stanza. Ogni mondo ha una regola. Alla 5 e alla 10 il boss cambia ritmo dopo il secondo colpo.</p>
+            <button
+              className={`daily-room ${dailyDone ? "done" : ""}`}
+              type="button"
+              onClick={() => choose(DAILY_ROOM_ID)}
+            >
+              <b>Stanza del giorno</b>
+              <span>{dailyDone ? "Già fatta oggi" : "Corta, gratis, 4 Guac se la finisci"}</span>
+            </button>
+            {note ? <p className="err">{note}</p> : null}
             <div className="room-grid">
               {ROOMS.map((item) => {
                 const locked = item.id > openRooms + 1;
@@ -707,18 +885,18 @@ export function AvocadoRun({
               <button type="button" onClick={() => setCursor((value) => Math.min(10, value + 1))}>Giù</button>
               <button type="button" className="btn" onClick={() => choose(cursor)}>Scegli</button>
             </div>
-            <p className="note">Cursore sulla stanza {cursor}. Record di oggi: {best}. Entrare costa {entryCost(cursor)} Guac. Con 0 Guac puoi ancora entrare.</p>
-            {note ? <p className="err">{note}</p> : null}
+            <p className="note">Stanza {cursor}. Record {best}. Entrata {entryCost(cursor)} Guac.</p>
           </div>
         ) : null}
 
         {phase === "story" ? (
           <div className="run-ready">
             <AvocadoLogo className="logo-img run-logo" alt="" />
-            <p className="kicker">Stanza {info.id}</p>
+            <p className="kicker">{room === DAILY_ROOM_ID ? "Oggi" : `Stanza ${info.id}`}</p>
             <h3>{info.name}</h3>
             <p>{info.story}</p>
-            <p className="note">Per entrare paghi {entryCost(room)} Guac. {guac <= 0 ? "Con 0 Guac entri lo stesso." : guac < entryCost(room) ? `Ora ne hai ${guac}, quindi paghi ${guac}.` : `Ora ne hai ${guac}.`} Frecce o tasti per muoverti. Su o il tasto Salta per saltare. Sopra un seme, il salto lo ferma. Se cadi, perdi 2 Guac, e 3 nella stanza 10. Al massimo 8 Guac al giorno per le cadute.</p>
+            <p className="note">{info.rule}</p>
+            <p className="note">{room === DAILY_ROOM_ID ? "La stanza del giorno è gratis. Se cadi, non perdi Guac e puoi rifarla. La prima vittoria di oggi dà 4 Guac." : `Per entrare paghi ${entryCost(room)} Guac. ${guac <= 0 ? "Con 0 Guac entri lo stesso." : guac < entryCost(room) ? `Ora ne hai ${guac}, quindi paghi ${guac}.` : `Ora ne hai ${guac}.`} Frecce o tasti per muoverti. Su o il tasto Salta per saltare. Sopra un seme, il salto lo ferma. Se cadi, perdi 2 Guac, e 3 nella stanza 10. Al massimo 8 Guac al giorno per le cadute.`}</p>
             {note ? <p className="err">{note}</p> : null}
             <button className="btn" type="button" disabled={busy} onClick={() => { void begin(); }}>Entra</button>
             <button className="btn ghost" type="button" onClick={() => setPhase("map")}>Mappa</button>
@@ -729,7 +907,7 @@ export function AvocadoRun({
           <div className="run-ready">
             <AvocadoLogo className={`logo-img run-logo ${phase === "clear" ? "happy-hop" : ""}`} alt="" />
             <p className="run-score">{result?.score ?? hud.score}</p>
-            <p>{phase === "clear" ? (room === 10 ? "Il frutteto è salvo. Guacha fa un saltino felice." : "Stanza finita.") : "Guacha è caduto."}</p>
+            <p>{phase === "clear" ? (room === 10 ? "Il frutteto è salvo. Guacha fa un saltino felice." : room === DAILY_ROOM_ID ? "Stanza del giorno finita." : "Stanza finita.") : room === DAILY_ROOM_ID ? "Guacha è caduto. La stanza del giorno si può rifare." : "Guacha è caduto."}</p>
             {result?.gained ? <p>Hai guadagnato {result.gained} Guac</p> : null}
             {result?.lost ? <p>Hai perso {result.lost} Guac</p> : null}
             {note ? <p className="err">{note}</p> : null}
@@ -740,13 +918,14 @@ export function AvocadoRun({
           </div>
         ) : null}
 
-        {phase === "count" || phase === "play" ? (
+        {phase === "count" || phase === "play" || phase === "scene" ? (
           <>
             <div className="run-hud">
               <span><b>{hud.score}</b> punti</span>
               <span><b>{hud.coins}</b> Guac</span>
-              <span><b>{room}</b> stanza</span>
+              <span><b>{room === DAILY_ROOM_ID ? "Oggi" : room}</b> stanza</span>
             </div>
+            <p className="run-rule">{info.rule}</p>
             <div className="run-stage">
               <canvas ref={canvasRef} className="run-canvas" width={WORLD.width} height={WORLD.height} />
               {phase === "count" ? <div className="run-count">{count}</div> : null}
@@ -754,11 +933,13 @@ export function AvocadoRun({
                 <p className="run-paid">{paid > 0 ? `Hai pagato ${paid} Guac. Ti restano ${guac}.` : "Sei entrato senza pagare Guac."}</p>
               ) : null}
             </div>
+            {phase !== "scene" ? (
             <div className="play-pad">
               <button type="button" onPointerDown={() => pushHold("left", true)} onPointerUp={() => pushHold("left", false)} onPointerLeave={() => pushHold("left", false)}>Sinistra</button>
               <button type="button" onPointerDown={() => pushHold("jump", true)}>Salta</button>
               <button type="button" onPointerDown={() => pushHold("right", true)} onPointerUp={() => pushHold("right", false)} onPointerLeave={() => pushHold("right", false)}>Destra</button>
             </div>
+            ) : null}
           </>
         ) : null}
       </div>

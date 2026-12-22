@@ -9,7 +9,7 @@ import { CollectibleCard } from "./CollectibleCard";
 import { WatchPlayer } from "./WatchPlayer";
 import { formatCaptureDate } from "@/lib/card-piece";
 import { blobToBase64, renderCardShare } from "@/lib/card-share";
-import { CARDS, LINKS, SHOP, ownedFrame } from "@/lib/data";
+import { CARD_SETS, CARDS, LINKS, SHOP, ownedFrame } from "@/lib/data";
 import { calmTap } from "@/lib/haptic";
 import type { Card } from "@/lib/data";
 
@@ -31,6 +31,7 @@ type Player = {
   playBest: number;
   playPaid: number;
   playCleared: number;
+  dailyRunDone: boolean;
 };
 
 type Tab = "home" | "gioca" | "carte" | "classifica" | "guac";
@@ -507,7 +508,7 @@ export function GameApp() {
               </button>
               <button className="tile" type="button" onClick={() => setTab("carte")}>
                 <b>Carte</b>
-                <span>{player.cards.length}/10 documentari</span>
+                <span>{player.cards.length}/{CARDS.length} documentari</span>
               </button>
             </div>
           </section>
@@ -525,7 +526,7 @@ export function GameApp() {
                   <AvocadoLogo className="logo-img play-logo" alt="" />
                   <span>
                     <b>Salto di Guacha</b>
-                    <span>{player.playCleared > 0 ? `Stanze finite ${player.playCleared}/10` : "Mappa, cursore e dieci stanze"}. Entrata 2 Guac, 3 nella stanza 10</span>
+                    <span>{player.playCleared > 0 ? `Stanze finite ${player.playCleared}/10` : "Mappa, cursore e dieci stanze"}. Entrata 2 Guac, 3 nella stanza 10. {player.dailyRunDone ? "Stanza del giorno già fatta." : "C'è anche la stanza del giorno."}</span>
                   </span>
                 </button>
                 <button className="play-card" type="button" onClick={() => setPlay("predict")}>
@@ -579,9 +580,25 @@ export function GameApp() {
               <p className="kicker">Documentari</p>
               <h2>Collezione</h2>
             </div>
-            <b className="count">{player.cards.length}/10</b>
+            <b className="count">{player.cards.length}/{CARDS.length}</b>
           </div>
-          <p className="muted">Tocca una carta ottenuta per girarla. Dietro trovi descrizione, Attacco, Difesa, numero e data. L&apos;avocado prende il colore della carta. Poi puoi mostrarla.</p>
+          <p className="muted">Tocca una carta ottenuta per girarla. Dietro trovi descrizione, Attacco, Difesa, numero e data. L&apos;avocado prende il colore della carta. Poi puoi mostrarla. Le carte mancanti restano in ombra. Quando esce un video nuovo, la carta entra qui con lo stesso percorso: guarda, rispondi, sblocca.</p>
+          <div className="card-sets">
+            {CARD_SETS.map((set) => {
+              const have = set.cards.filter((id) => owned.has(id)).length;
+              const done = have === set.cards.length;
+              return (
+                <p key={set.id} className={done ? "set-done" : ""}>
+                  <b>{set.title}</b>
+                  <span>{have}/{set.cards.length}{done ? " · titolo ottenuto" : ""}</span>
+                </p>
+              );
+            })}
+            <p className={player.cards.length >= CARDS.length ? "set-done" : ""}>
+              <b>Album completo</b>
+              <span>{player.cards.length}/{CARDS.length}{player.cards.length >= CARDS.length ? " · bordo e titolo" : " · bordo in classifica"}</span>
+            </p>
+          </div>
           <div className="cards">
             {CARDS.map((card) => {
               const have = owned.has(card.id);
@@ -834,6 +851,7 @@ export function GameApp() {
               <div>
                 <small>Portafoglio</small>
                 <b>{player.name}</b>
+                {player.title ? <small className="player-title">{player.title}</small> : null}
               </div>
               <button className="tg-chip" type="button" onClick={() => setTelegramOpen(true)}>
                 {player.telegramLinked ? "Telegram collegato" : "Collega Telegram"}
@@ -1089,6 +1107,7 @@ export function GameApp() {
           best={player.playBest}
           cleared={player.playCleared ?? 0}
           guac={player.guac}
+          dailyDone={Boolean(player.dailyRunDone)}
           onClose={() => setPlay("menu")}
           onStart={async (room) => {
             const { data } = await api("/api/run", { method: "POST", body: JSON.stringify({ action: "start", room }) });
