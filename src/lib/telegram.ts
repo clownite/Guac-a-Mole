@@ -1,7 +1,25 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { sql } from "./db";
 
-export type TelegramUser = { id: string; name?: string };
+export type TelegramUser = { id: string; name?: string; photoUrl?: string };
+
+export function safeTelegramPhotoUrl(value: unknown): string | undefined {
+  if (typeof value !== "string" || value.length > 500) return undefined;
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "https:" || url.username || url.password || url.port) return undefined;
+    const host = url.hostname.toLowerCase();
+    const allowed =
+      host === "t.me" ||
+      host === "telegram.org" ||
+      host.endsWith(".telegram.org") ||
+      host === "telesco.pe" ||
+      host.endsWith(".telesco.pe");
+    return allowed ? url.toString() : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 const LOGIN_FIELDS = ["auth_date", "first_name", "id", "last_name", "photo_url", "username"] as const;
 
@@ -29,11 +47,11 @@ export function telegramUserFrom(request: Request): TelegramUser | null {
   if (!authDate || Date.now() / 1000 - authDate > 86400) return null;
 
   try {
-    const user = JSON.parse(params.get("user") ?? "") as { id?: unknown; first_name?: unknown; last_name?: unknown; username?: unknown };
+    const user = JSON.parse(params.get("user") ?? "") as { id?: unknown; first_name?: unknown; last_name?: unknown; username?: unknown; photo_url?: unknown };
     if (typeof user.id !== "number" && typeof user.id !== "string") return null;
     const parts = [user.first_name, user.last_name].filter((part) => typeof part === "string") as string[];
     const name = parts.join(" ").trim() || (typeof user.username === "string" ? user.username : "");
-    return { id: String(user.id), name: name || undefined };
+    return { id: String(user.id), name: name || undefined, photoUrl: safeTelegramPhotoUrl(user.photo_url) };
   } catch {
     return null;
   }
@@ -65,7 +83,7 @@ export function telegramLoginFrom(fields: Record<string, string>): TelegramUser 
   if (age < -60 || age > 600) return null;
 
   const name = [data.first_name, data.last_name].filter(Boolean).join(" ").trim();
-  return { id: data.id, name: name || data.username || "Avocado" };
+  return { id: data.id, name: name || data.username || "Avocado", photoUrl: safeTelegramPhotoUrl(data.photo_url) };
 }
 
 export async function consumeTelegramLogin(hash: string): Promise<boolean> {

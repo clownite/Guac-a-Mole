@@ -71,8 +71,8 @@ export function GameApp() {
   const [toast, setToast] = useState("");
   const [error, setError] = useState("");
   const mascotTimer = useRef(0);
-  const [board, setBoard] = useState<{ name: string; frame: string; week: number; sample?: boolean; you?: boolean }[]>([]);
-  const [cardBoard, setCardBoard] = useState<{ name: string; frame: string; cards: number; you?: boolean }[]>([]);
+  const [board, setBoard] = useState<{ name: string; frame: string; week: number; photo?: string | null; sample?: boolean; you?: boolean }[]>([]);
+  const [cardBoard, setCardBoard] = useState<{ name: string; frame: string; cards: number; photo?: string | null; you?: boolean }[]>([]);
   const [showing, setShowing] = useState<Card | null>(null);
   const [shareBusy, setShareBusy] = useState(false);
   const [ledger, setLedger] = useState<{ amount: number; reason: string }[]>([]);
@@ -207,8 +207,8 @@ export function GameApp() {
   useEffect(() => {
     if (tab !== "classifica") return;
     api("/api/leaderboard").then(({ data }) => {
-      const live = (data.live ?? []) as { name: string; frame: string; week: number; you?: boolean }[];
-      const collection = (data.collection ?? []) as { name: string; frame: string; cards: number; you?: boolean }[];
+      const live = (data.live ?? []) as { name: string; frame: string; week: number; photo?: string | null; you?: boolean }[];
+      const collection = (data.collection ?? []) as { name: string; frame: string; cards: number; photo?: string | null; you?: boolean }[];
       setBoard([...live].sort((a, b) => b.week - a.week));
       setCardBoard([...collection].sort((a, b) => b.cards - a.cards || a.name.localeCompare(b.name)));
     });
@@ -641,7 +641,8 @@ export function GameApp() {
               {board.map((row, i) => (
                 <div className={`board-row ${i < 3 ? "top" : ""} ${row.you ? "you" : ""} ${row.frame ? `frame-${row.frame}` : ""}`} key={`week-${row.name}-${i}`}>
                   <span className="rank">{i + 1}</span>
-                  <span>
+                  <BoardPhoto photo={row.photo} />
+                  <span className="board-name">
                     {row.name}
                     {row.you ? " · tu" : ""}
                   </span>
@@ -659,7 +660,8 @@ export function GameApp() {
               {cardBoard.map((row, i) => (
                 <div className={`board-row ${i < 3 ? "top" : ""} ${row.you ? "you" : ""} ${row.frame ? `frame-${row.frame}` : ""}`} key={`cards-${row.name}-${i}`}>
                   <span className="rank">{i + 1}</span>
-                  <span>
+                  <BoardPhoto photo={row.photo} />
+                  <span className="board-name">
                     {row.name}
                     {row.you ? " · tu" : ""}
                   </span>
@@ -927,6 +929,19 @@ function TelegramConnect({ onLinked }: { onLinked: (player: Player) => void }) {
   }
 
   return <TelegramLogin />;
+}
+
+function BoardPhoto({ photo }: { photo?: string | null }) {
+  const [failed, setFailed] = useState(false);
+  const showPhoto = Boolean(photo) && !failed;
+  return (
+    <img
+      className={`board-photo${showPhoto ? "" : " fallback"}`}
+      src={showPhoto ? photo ?? "/logo.png" : "/logo.png"}
+      alt=""
+      onError={() => setFailed(true)}
+    />
+  );
 }
 
 function TelegramLogin() {

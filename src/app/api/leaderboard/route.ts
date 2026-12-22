@@ -1,21 +1,33 @@
 import { cardLeaderboard, frameOf, leaderboard } from "@/lib/game";
 import { json } from "@/lib/http";
 import { currentPlayer } from "@/lib/session";
+import { refreshBoardPhotos } from "@/lib/telegram-photo";
+
+function photoOf(row: { id: string; has_photo: boolean; photo_at: Date | string | null }) {
+  if (!row.has_photo) return null;
+  const stamp = row.photo_at instanceof Date ? row.photo_at.getTime() : Date.parse(String(row.photo_at ?? ""));
+  const version = Number.isFinite(stamp) ? stamp : 0;
+  return `/api/avatar/${row.id}?v=${version}`;
+}
 
 export async function GET(request: Request) {
   const me = await currentPlayer(request);
   const [live, collection] = await Promise.all([leaderboard(), cardLeaderboard()]);
+  await refreshBoardPhotos([...live, ...collection].map((row) => row.id)).catch(() => undefined);
+  const [freshLive, freshCollection] = await Promise.all([leaderboard(), cardLeaderboard()]);
   return json({
-    live: live.map((row) => ({
+    live: freshLive.map((row) => ({
       name: row.name,
       frame: frameOf(row.cosmetics),
       week: row.week_earned,
+      photo: photoOf(row),
       you: Boolean(me && me.id === row.id),
     })),
-    collection: collection.map((row) => ({
+    collection: freshCollection.map((row) => ({
       name: row.name,
       frame: frameOf(row.cosmetics),
       cards: row.cards,
+      photo: photoOf(row),
       you: Boolean(me && me.id === row.id),
     })),
   });

@@ -728,8 +728,8 @@ export async function ledgerFor(id: string) {
 
 export async function leaderboard() {
   const week = romeWeek();
-  return sql<{ id: string; name: string; cosmetics: string[] | string; week_earned: number }>(
-    `select id, name, cosmetics, week_earned from players
+  return sql<{ id: string; name: string; cosmetics: string[] | string; week_earned: number; has_photo: boolean; photo_at: Date | string | null }>(
+    `select id, name, cosmetics, week_earned, (telegram_photo is not null) as has_photo, telegram_photo_at as photo_at from players
      where week_key = $1
      order by week_earned desc, name asc
      limit 20`,
@@ -738,8 +738,8 @@ export async function leaderboard() {
 }
 
 export async function cardLeaderboard() {
-  return sql<{ id: string; name: string; cosmetics: string[] | string; cards: number }>(
-    `select id, name, cosmetics, jsonb_array_length(cards) as cards
+  return sql<{ id: string; name: string; cosmetics: string[] | string; cards: number; has_photo: boolean; photo_at: Date | string | null }>(
+    `select id, name, cosmetics, jsonb_array_length(cards) as cards, (telegram_photo is not null) as has_photo, telegram_photo_at as photo_at
      from players
      where jsonb_array_length(cards) > 0
      order by cards desc, name asc

@@ -147,7 +147,7 @@ async function linkTelegram(playerId: string, telegramId: string) {
 
 export async function unlinkTelegram(playerId: string) {
   await sql(
-    "update players set telegram_id = null, telegram_disconnected = true where id = $1",
+    "update players set telegram_id = null, telegram_disconnected = true, telegram_photo = null, telegram_photo_type = null, telegram_photo_at = null where id = $1",
     [playerId],
   );
 }

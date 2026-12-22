@@ -1,0 +1,19 @@
+import { readTelegramPhoto } from "@/lib/telegram-photo";
+import { currentPlayer } from "@/lib/session";
+
+export async function GET(request: Request, context: { params: Promise<{ id: string }> }) {
+  const me = await currentPlayer(request);
+  if (!me) return new Response("Not found", { status: 404 });
+  const { id } = await context.params;
+  const photo = await readTelegramPhoto(id);
+  if (!photo) return new Response("Not found", { status: 404 });
+  const body = new Blob([Uint8Array.from(photo.bytes)], { type: photo.type });
+  return new Response(body, {
+    headers: {
+      "content-type": photo.type,
+      "content-length": String(photo.bytes.length),
+      "cache-control": "private, max-age=300",
+      "x-content-type-options": "nosniff",
+    },
+  });
+}

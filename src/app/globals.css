@@ -1499,13 +1499,34 @@ h2 {
 
 .board-row {
   display: grid;
-  grid-template-columns: 32px 1fr auto;
+  grid-template-columns: 32px 40px 1fr auto;
   gap: 8px;
   align-items: center;
   padding: 10px;
   border-radius: 12px;
   border: 1px solid transparent;
   background: #120628;
+}
+
+.board-photo {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: #2a1058;
+  border: 2px solid #ffffff66;
+}
+
+.board-photo.fallback {
+  object-fit: contain;
+  padding: 3px;
+}
+
+.board-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .board-row.top { background: #1d0b3d; }

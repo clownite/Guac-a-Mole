@@ -1,6 +1,7 @@
 import { getPlayer } from "@/lib/game";
 import { clearTelegramLoginState, openTelegramLogin, telegramLoginStateMatches } from "@/lib/session";
 import { consumeTelegramLogin, telegramLoginFrom } from "@/lib/telegram";
+import { refreshTelegramPhoto } from "@/lib/telegram-photo";
 
 function redirect(request: Request, location: string, sessionCookie?: string) {
   const headers = new Headers({ location });
@@ -25,5 +26,6 @@ export async function GET(request: Request) {
   if ("error" in opened || !("playerId" in opened)) return redirect(request, "/?telegram=errore");
   const player = await getPlayer(opened.playerId);
   if (!player) return redirect(request, "/?telegram=errore");
+  await refreshTelegramPhoto(opened.playerId, telegram.photoUrl).catch(() => undefined);
   return redirect(request, "/?telegram=ok", opened.setCookie);
 }
