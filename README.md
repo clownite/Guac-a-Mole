@@ -7,6 +7,7 @@ Si gioca, si guadagnano **Guac** (la valuta avocado) e si sbloccano le carte dei
 ## Cosa c'è
 
 - Check-in giornaliero e serie
+- In Home un messaggio diverso a ogni apertura, con consigli e cose del mondo. Al tap si chiude come una cartolina e dopo 70 secondi ne compare un altro
 - Salto di Guacha: un gioco breve con il logo avocado. Il server rifà la partita dai salti e salva il record del giorno
 - Pronostico settimanale
 - Collezione documentari: ogni carta lucida si ottiene solo dopo aver visto il video, e si gira con un tocco. Dietro ci sono descrizione, Attacco e Difesa, e l'avocado prende il colore della carta

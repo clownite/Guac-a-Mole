@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AvocadoCoin, AvocadoLogo, Guacha } from "./Avocado";
+import { HomeNote } from "./HomeNote";
 import { AvocadoRun } from "./AvocadoRun";
 import { CollectibleCard } from "./CollectibleCard";
 import { WatchPlayer } from "./WatchPlayer";
@@ -309,10 +310,7 @@ export function GameApp() {
             >
               <Guacha jumping={false} />
             </button>
-            <p className="bubble">
-              <b>Ciao {player.name}</b>
-              Tocca l&apos;avocado. Poi gioca, prendi Guac e riempi la collezione.
-            </p>
+            <HomeNote name={player.name} />
           </section>
 
           <section className={`panel ${frame}`}>

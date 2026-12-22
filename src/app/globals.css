@@ -128,6 +128,31 @@ a { color: var(--cy); }
 
 .hero .bubble { width: 100%; }
 
+.note-slot {
+  width: 100%;
+  display: grid;
+  grid-template-rows: 1fr;
+  perspective: 900px;
+  transition: grid-template-rows 1.2s ease, opacity 1.2s ease, margin 1.2s ease;
+}
+
+.note-slot.away {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition-duration: 0.7s;
+}
+
+.note-slot-inner {
+  overflow: visible;
+  min-height: 0;
+  padding: 0 6px 8px 0;
+}
+
+.note-slot.away .note-slot-inner {
+  overflow: hidden;
+  padding: 0;
+}
+
 .bubble {
   background: var(--wh);
   color: #140824;
@@ -136,6 +161,38 @@ a { color: var(--cy); }
   padding: 12px 14px;
   box-shadow: 5px 6px 0 var(--mg);
   font-weight: 650;
+}
+
+.note-card {
+  display: block;
+  width: 100%;
+  text-align: center;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+  transform-origin: center bottom;
+  transform-style: preserve-3d;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 1.2s ease, opacity 1.2s ease;
+}
+
+.note-card.closing {
+  transform: rotateX(78deg) translateY(10px);
+  opacity: 0;
+}
+
+.note-card.opening {
+  animation: note-open 1.2s ease both;
+}
+
+@keyframes note-open {
+  from { transform: rotateX(78deg) translateY(10px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+
+.note-card:focus,
+.note-card:focus-visible {
+  outline: none;
 }
 
 .bubble b {
