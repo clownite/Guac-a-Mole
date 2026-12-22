@@ -1636,6 +1636,9 @@ h2 {
 
 .telegram-login:empty { display: none; }
 
+.player-code { margin-top: 14px; }
+.player-code .btn { width: 100%; }
+
 .big-code {
   font: 400 22px/1.2 var(--tit);
   color: var(--ye);

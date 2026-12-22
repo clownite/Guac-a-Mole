@@ -28,6 +28,7 @@ export type PlayerRow = {
   week_key: string | null;
   week_earned: number;
   telegram_id: string | null;
+  player_code: string | null;
   play_day: string | null;
   play_best: number;
   play_paid: number;
@@ -56,6 +57,7 @@ export type PublicPlayer = {
   today: string;
   week: string;
   telegramLinked: boolean;
+  playerCode: string | null;
   playBest: number;
   playPaid: number;
   playCleared: number;
@@ -100,10 +102,45 @@ function toPublic(row: PlayerRow): PublicPlayer {
     today,
     week,
     telegramLinked: Boolean(row.telegram_id),
+    playerCode: row.player_code,
     playBest: dateOnly(row.play_day) === today ? row.play_best : 0,
     playPaid: dateOnly(row.play_day) === today ? row.play_paid : 0,
     playCleared: Math.max(0, Math.min(10, Number(row.play_cleared) || 0)),
   };
+}
+
+const PLAYER_CODE_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+
+function freshPlayerCode() {
+  const bytes = randomBytes(8);
+  let raw = "";
+  for (const byte of bytes) raw += PLAYER_CODE_ALPHABET[byte % PLAYER_CODE_ALPHABET.length];
+  return `GM-${raw.slice(0, 4)}-${raw.slice(4)}`;
+}
+
+async function ensurePlayerCode(id: string) {
+  const rows = await sql<{ telegram_id: string | null; player_code: string | null }>(
+    "select telegram_id, player_code from players where id = $1",
+    [id],
+  );
+  const row = rows[0];
+  if (!row?.telegram_id || row.player_code) return;
+  for (let attempt = 0; attempt < 6; attempt++) {
+    try {
+      const saved = await sql<{ player_code: string }>(
+        `update players set player_code = $2
+         where id = $1 and telegram_id is not null and player_code is null
+         returning player_code`,
+        [id, freshPlayerCode()],
+      );
+      if (saved[0] || attempt === 5) return;
+      const again = await sql<{ player_code: string | null }>("select player_code from players where id = $1", [id]);
+      if (again[0]?.player_code) return;
+    } catch (error) {
+      const code = typeof error === "object" && error && "code" in error ? String(error.code) : "";
+      if (code !== "23505") throw error;
+    }
+  }
 }
 
 async function readPlayer(id: string): Promise<PlayerRow | null> {
@@ -114,6 +151,7 @@ async function readPlayer(id: string): Promise<PlayerRow | null> {
             challenge_day::text as challenge_day,
             predict_week, predict_build, predict_settled_week, cards, watched_cards, card_captures, created_at, cosmetics, title, week_key, week_earned,
             telegram_id,
+            player_code,
             play_day::text as play_day,
             play_best,
             play_paid,
@@ -187,6 +225,7 @@ async function ensureCaptures(row: PlayerRow): Promise<PlayerRow> {
 
 export async function getPlayer(id: string): Promise<PublicPlayer | null> {
   await settlePrediction(id);
+  await ensurePlayerCode(id);
   const row = await readPlayer(id);
   if (!row) return null;
   return toPublic(await ensureCaptures(row));

@@ -26,6 +26,7 @@ type Player = {
   title: string | null;
   weekEarned: number;
   telegramLinked: boolean;
+  playerCode: string | null;
   playBest: number;
   playPaid: number;
   playCleared: number;
@@ -714,6 +715,26 @@ export function GameApp() {
             <p className="note">
               I Guac si guadagnano giocando e si spendono nei bordi. Le carte si ottengono guardando i video. I Guac sono punti di gioco: non sono un token, non si comprano e non si convertono in denaro.
             </p>
+            {player.playerCode ? (
+              <div className="player-code">
+                <p className="kicker">Codice giocatore</p>
+                <p className="big-code">{player.playerCode}</p>
+                <p className="muted">Questo codice resta sul profilo. Serve a riconoscerti quando arrivano i Guac.</p>
+                <button
+                  className="btn ghost"
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard.writeText(player.playerCode ?? "").then(() => flash("Codice copiato")).catch(() => flash("Copia il codice a mano"));
+                  }}
+                >
+                  Copia il codice
+                </button>
+              </div>
+            ) : player.telegramLinked ? (
+              <p className="muted">Il codice del profilo arriva al prossimo aggiornamento.</p>
+            ) : (
+              <p className="muted">Collega Telegram per ricevere il codice del tuo profilo.</p>
+            )}
           </section>
           <section className="panel">
             <p className="kicker">Profilo</p>
