@@ -10,6 +10,7 @@ import {
   STEP_MS,
   WORLD,
   applyInput,
+  bossSize,
   createRun,
   roomInfo,
   stepRun,
@@ -22,6 +23,7 @@ type Phase = "map" | "story" | "count" | "play" | "clear" | "over";
 export type RunFinish = {
   score: number;
   gained: number;
+  lost: number;
   best: number;
   coins: number;
   won?: boolean;
@@ -29,18 +31,276 @@ export type RunFinish = {
   error?: string;
 };
 
-function drawRun(ctx: CanvasRenderingContext2D, state: RunState, logo: HTMLImageElement | null) {
-  const info = roomInfo(state.room);
+const SCENES = [
+  { sky: ["#7dcea0", "#1d6b45"], ground: "#1a3d24", lip: "#d7ff9a" },
+  { sky: ["#f0b36a", "#6a3048"], ground: "#2a1810", lip: "#f0c27a" },
+  { sky: ["#c58cff", "#3a1460"], ground: "#220c38", lip: "#e0b0ff" },
+  { sky: ["#7eb6e8", "#102848"], ground: "#0c1c30", lip: "#7ad7ff" },
+  { sky: ["#f0c27a", "#5a2c10"], ground: "#2a160c", lip: "#ffd27a" },
+  { sky: ["#243868", "#050814"], ground: "#0a1020", lip: "#9ad0ff" },
+  { sky: ["#7ad7c8", "#0c3c40"], ground: "#0a2828", lip: "#7dffd2" },
+  { sky: ["#ffb08a", "#5a2840"], ground: "#2a1420", lip: "#ffd0a0" },
+  { sky: ["#b9a0ff", "#241448"], ground: "#180c30", lip: "#d0b0ff" },
+  { sky: ["#ff8ad8", "#3a0c28"], ground: "#1c0818", lip: "#ff8ad8" },
+];
+
+function wrapX(value: number, span: number) {
+  return ((value % span) + span) % span;
+}
+
+function drawBackdrop(ctx: CanvasRenderingContext2D, room: number, camera: number, time: number) {
+  const scene = SCENES[Math.max(0, Math.min(SCENES.length - 1, room - 1))];
   const sky = ctx.createLinearGradient(0, 0, 0, WORLD.height);
-  sky.addColorStop(0, info.boss ? "#3a1048" : "#2a0a58");
-  sky.addColorStop(1, "#070210");
+  sky.addColorStop(0, scene.sky[0]);
+  sky.addColorStop(1, scene.sky[1]);
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, WORLD.width, WORLD.height);
 
-  ctx.fillStyle = "#120628";
+  if (room === 1) {
+    ctx.fillStyle = "#fff4b0";
+    ctx.beginPath();
+    ctx.arc(286 - camera * 0.04, 58 + Math.sin(time * 0.4) * 4, 26, 0, Math.PI * 2);
+    ctx.fill();
+    for (let i = 0; i < 6; i += 1) {
+      const x = wrapX(i * 70 - camera * 0.2 - time * 10, WORLD.width + 80) - 30;
+      const y = 70 + Math.sin(time * 0.8 + i) * 10;
+      ctx.fillStyle = "#ffffff55";
+      ctx.beginPath();
+      ctx.ellipse(x, y, 26, 10, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = "#2f8f5b";
+    for (let i = 0; i < 8; i += 1) {
+      const x = wrapX(i * 58 - camera * 0.35, WORLD.width + 70) - 20;
+      const sway = Math.sin(time * 1.2 + i) * 6;
+      ctx.beginPath();
+      ctx.moveTo(x, WORLD.ground);
+      ctx.quadraticCurveTo(x + 16 + sway, WORLD.ground - 70, x + 34, WORLD.ground);
+      ctx.fill();
+    }
+  } else if (room === 2) {
+    for (let i = 0; i < 5; i += 1) {
+      const x = wrapX(i * 90 - camera * 0.22 - time * 8, WORLD.width + 100) - 40;
+      ctx.fillStyle = "#ffffff33";
+      ctx.beginPath();
+      ctx.ellipse(x, 48 + (i % 3) * 16, 34, 8, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.strokeStyle = "#f0c27a88";
+    ctx.lineWidth = 10;
+    ctx.beginPath();
+    for (let x = 0; x <= WORLD.width; x += 16) {
+      const y = 250 + Math.sin((x + camera * 0.4 + time * 12) * 0.02) * 16;
+      if (x === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+    ctx.fillStyle = "#8a4a28";
+    for (let i = 0; i < 7; i += 1) {
+      const x = wrapX(i * 64 - camera * 0.5, WORLD.width + 50) - 16;
+      ctx.beginPath();
+      ctx.ellipse(x, WORLD.ground - 10, 10, 6, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (room === 3) {
+    ctx.strokeStyle = "#ffffff33";
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 6; i += 1) {
+      const x = wrapX(i * 78 - camera * 0.15 - time * 6, WORLD.width + 80) - 20;
+      ctx.strokeRect(x, 24, 54, 150);
+    }
+    ctx.fillStyle = "#8a46c8";
+    for (let i = 0; i < 7; i += 1) {
+      const x = wrapX(i * 62 - camera * 0.4, WORLD.width + 60) - 10;
+      const drop = 40 + Math.sin(time * 1.4 + i) * 12;
+      ctx.fillRect(x, 30, 3, drop);
+      ctx.beginPath();
+      ctx.ellipse(x + 1, 30 + drop, 8, 12, 0.3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (room === 4) {
+    ctx.fillStyle = "#d9f4ff";
+    ctx.beginPath();
+    ctx.arc(70, 52, 16, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#9ad0ff88";
+    ctx.lineWidth = 3;
+    for (let i = 0; i < 4; i += 1) {
+      ctx.beginPath();
+      const base = wrapX(i * 120 - camera * 0.3, WORLD.width + 120) - 40;
+      ctx.moveTo(base, 90);
+      ctx.quadraticCurveTo(base + 50, 150 + Math.sin(time + i) * 8, base + 110, 90);
+      ctx.stroke();
+    }
+    ctx.fillStyle = "#1a6a88";
+    for (let band = 0; band < 3; band += 1) {
+      ctx.beginPath();
+      ctx.moveTo(0, WORLD.ground);
+      for (let x = 0; x <= WORLD.width; x += 12) {
+        const y = WORLD.ground - 28 - band * 16 + Math.sin((x + time * (28 + band * 10) + camera * 0.2) * 0.05) * 6;
+        ctx.lineTo(x, y);
+      }
+      ctx.lineTo(WORLD.width, WORLD.ground);
+      ctx.fill();
+    }
+  } else if (room === 5) {
+    const glow = ctx.createRadialGradient(180, 80, 10, 180, 90, 120);
+    glow.addColorStop(0, "#ffe08a88");
+    glow.addColorStop(1, "#ffe08a00");
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, WORLD.width, 220);
+    ctx.fillStyle = "#8a4a18";
+    for (let i = 0; i < 5; i += 1) {
+      const x = wrapX(i * 92 - camera * 0.28, WORLD.width + 90) - 20;
+      ctx.fillRect(x, WORLD.ground - 120, 22, 120);
+      ctx.fillRect(x - 6, WORLD.ground - 132, 34, 14);
+    }
+    for (let i = 0; i < 8; i += 1) {
+      const x = wrapX(i * 48 - camera * 0.5 + time * 16, WORLD.width + 40) - 10;
+      const y = 120 + Math.sin(time * 1.6 + i) * 28;
+      ctx.fillStyle = "#ffe08aaa";
+      ctx.beginPath();
+      ctx.arc(x, y, 2.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (room === 6) {
+    ctx.fillStyle = "#f4f7ff";
+    ctx.beginPath();
+    ctx.arc(280, 54, 18, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#10183a";
+    ctx.beginPath();
+    ctx.arc(288, 50, 14, 0, Math.PI * 2);
+    ctx.fill();
+    for (let i = 0; i < 18; i += 1) {
+      const x = wrapX(i * 37 - camera * 0.08, WORLD.width);
+      const y = 24 + ((i * 19) % 110);
+      ctx.fillStyle = `rgba(255,255,255,${0.35 + Math.sin(time * 2 + i) * 0.25})`;
+      ctx.fillRect(x, y, 2, 2);
+    }
+    for (let i = 0; i < 7; i += 1) {
+      const x = wrapX(i * 58 - camera * 0.4 + Math.sin(time + i) * 20, WORLD.width + 40) - 10;
+      const y = 160 + Math.sin(time * 1.3 + i) * 24;
+      ctx.fillStyle = "#f7ee00aa";
+      ctx.beginPath();
+      ctx.arc(x, y, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (room === 7) {
+    for (let band = 0; band < 4; band += 1) {
+      ctx.strokeStyle = band % 2 ? "#7dffd266" : "#d8fff288";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      for (let x = 0; x <= WORLD.width; x += 10) {
+        const y = 180 + band * 28 + Math.sin((x + time * (36 + band * 8) - camera * 0.25) * 0.04) * 8;
+        if (x === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
+    ctx.strokeStyle = "#1a7a78";
+    ctx.lineWidth = 3;
+    for (let i = 0; i < 9; i += 1) {
+      const x = wrapX(i * 46 - camera * 0.45, WORLD.width + 40) - 8;
+      const sway = Math.sin(time * 1.5 + i) * 8;
+      ctx.beginPath();
+      ctx.moveTo(x, WORLD.ground);
+      ctx.quadraticCurveTo(x + sway, WORLD.ground - 36, x + sway * 0.4, WORLD.ground - 62);
+      ctx.stroke();
+    }
+  } else if (room === 8) {
+    ctx.fillStyle = "#ffd0a0";
+    ctx.beginPath();
+    ctx.arc(64, 70, 22, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#a84858";
+    ctx.beginPath();
+    ctx.moveTo(0, WORLD.ground);
+    for (let x = 0; x <= WORLD.width; x += 16) {
+      ctx.lineTo(x, WORLD.ground - 70 - Math.sin((x + camera * 0.2 + time * 6) * 0.015) * 22);
+    }
+    ctx.lineTo(WORLD.width, WORLD.ground);
+    ctx.fill();
+    ctx.strokeStyle = "#ffffff55";
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 5; i += 1) {
+      const y = 110 + i * 18;
+      const x = wrapX(time * 40 + i * 50 - camera * 0.3, WORLD.width + 80) - 40;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.quadraticCurveTo(x + 24, y - 6, x + 48, y);
+      ctx.stroke();
+    }
+  } else if (room === 9) {
+    ctx.fillStyle = "#5a38a8";
+    for (let i = 0; i < 6; i += 1) {
+      const x = wrapX(i * 78 - camera * 0.3, WORLD.width + 80) - 20;
+      ctx.fillRect(x + 16, WORLD.ground - 70, 8, 70);
+      ctx.beginPath();
+      ctx.arc(x + 20, WORLD.ground - 86, 24, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    for (let i = 0; i < 8; i += 1) {
+      const x = wrapX(i * 50 - camera * 0.55 + time * 14, WORLD.width + 40) - 10;
+      const y = wrapX(time * 28 + i * 36, WORLD.ground - 40);
+      ctx.fillStyle = "#f0c27acc";
+      ctx.beginPath();
+      ctx.arc(x, y, 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else {
+    const glow = ctx.createRadialGradient(180, 70, 8, 180, 80, 140);
+    glow.addColorStop(0, "#ff8ad888");
+    glow.addColorStop(1, "#ff8ad800");
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, WORLD.width, 240);
+    ctx.fillStyle = "#a02068";
+    for (let i = 0; i < 4; i += 1) {
+      const x = wrapX(i * 110 - camera * 0.22, WORLD.width + 110) - 30;
+      ctx.fillRect(x, WORLD.ground - 128, 42, 128);
+      ctx.fillRect(x - 8, WORLD.ground - 146, 58, 18);
+      ctx.fillRect(x + 4, WORLD.ground - 162, 10, 16);
+      ctx.fillRect(x + 28, WORLD.ground - 162, 10, 16);
+    }
+    for (let i = 0; i < 10; i += 1) {
+      const x = wrapX(i * 42 - camera * 0.5 + Math.sin(time + i) * 12, WORLD.width + 30) - 8;
+      const y = wrapX(time * 22 + i * 28, WORLD.ground - 30);
+      ctx.fillStyle = "#ffb0e0aa";
+      ctx.beginPath();
+      ctx.ellipse(x, y, 5, 3, time + i, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  ctx.fillStyle = scene.ground;
   ctx.fillRect(0, WORLD.ground, WORLD.width, WORLD.height - WORLD.ground);
-  ctx.fillStyle = "#7dffb3";
+  ctx.fillStyle = scene.lip;
   ctx.fillRect(0, WORLD.ground, WORLD.width, 4);
+}
+
+function tintLogo(logo: HTMLImageElement, color: string) {
+  const canvas = document.createElement("canvas");
+  canvas.width = logo.naturalWidth;
+  canvas.height = logo.naturalHeight;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return canvas;
+  ctx.drawImage(logo, 0, 0);
+  ctx.globalCompositeOperation = "color";
+  ctx.fillStyle = color;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.globalCompositeOperation = "destination-in";
+  ctx.drawImage(logo, 0, 0);
+  return canvas;
+}
+
+function drawRun(
+  ctx: CanvasRenderingContext2D,
+  state: RunState,
+  logo: HTMLImageElement | null,
+  bossArt: HTMLCanvasElement | null,
+  time: number,
+) {
+  drawBackdrop(ctx, state.room, state.camera, time);
 
   for (const gap of state.gaps) {
     const x = gap.x - state.camera;
@@ -84,15 +344,26 @@ function drawRun(ctx: CanvasRenderingContext2D, state: RunState, logo: HTMLImage
   }
 
   if (state.boss?.alive) {
+    const size = bossSize(state.room);
     const x = state.boss.x - state.camera;
-    ctx.fillStyle = state.boss.hurt > 0 ? "#f7ee00" : info.id === 10 ? "#f000c8" : "#7a4a22";
+    const glow = state.room >= 10 ? "#f000c8" : "#f7ee00";
+    ctx.save();
+    const halo = ctx.createRadialGradient(x + size.w / 2, WORLD.ground - size.h * 0.55, 8, x + size.w / 2, WORLD.ground - size.h * 0.5, size.w * 0.85);
+    halo.addColorStop(0, state.room >= 10 ? "#ff8ad866" : "#ffe08a66");
+    halo.addColorStop(1, "#00000000");
+    ctx.fillStyle = halo;
     ctx.beginPath();
-    ctx.ellipse(x + 39, WORLD.ground - 36, 40, 36, 0, 0, Math.PI * 2);
+    ctx.arc(x + size.w / 2, WORLD.ground - size.h * 0.5, size.w * 0.85, 0, Math.PI * 2);
     ctx.fill();
+    ctx.shadowColor = glow;
+    ctx.shadowBlur = state.boss.hurt > 0 ? 32 : 22;
+    if (bossArt) ctx.drawImage(bossArt, x, WORLD.ground - size.h, size.w, size.h);
+    else if (logo && logo.complete) ctx.drawImage(logo, x, WORLD.ground - size.h, size.w, size.h);
+    ctx.restore();
     ctx.fillStyle = "#140824";
-    ctx.font = "700 12px Fredoka, sans-serif";
+    ctx.font = "700 14px Fredoka, sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText(`${3 - state.boss.hits}`, x + 39, WORLD.ground - 32);
+    ctx.fillText(`${3 - state.boss.hits}`, x + size.w / 2, WORLD.ground - size.h * 0.42);
   }
 
   if (!state.boss) {
@@ -131,6 +402,7 @@ export function AvocadoRun({
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const logoRef = useRef<HTMLImageElement | null>(null);
+  const bossArtRef = useRef<HTMLCanvasElement | null>(null);
   const finishRef = useRef(onFinish);
   finishRef.current = onFinish;
   const [phase, setPhase] = useState<Phase>("map");
@@ -151,6 +423,21 @@ export function AvocadoRun({
     image.decoding = "async";
     logoRef.current = image;
   }, []);
+
+  useEffect(() => {
+    const image = logoRef.current;
+    if (!image || (room !== 5 && room !== 10)) {
+      bossArtRef.current = null;
+      return;
+    }
+    const paintBoss = () => {
+      if (!image.naturalWidth) return;
+      bossArtRef.current = tintLogo(image, room >= 10 ? "#f000c8" : "#f7ee00");
+    };
+    if (image.complete && image.naturalWidth) paintBoss();
+    else image.addEventListener("load", paintBoss);
+    return () => image.removeEventListener("load", paintBoss);
+  }, [room]);
 
   useEffect(() => {
     if (phase !== "map") return;
@@ -194,7 +481,7 @@ export function AvocadoRun({
     canvas.width = Math.round(WORLD.width * ratio);
     canvas.height = Math.round(WORLD.height * ratio);
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-    const paint = () => drawRun(ctx, run.state, logoRef.current);
+    const paint = () => drawRun(ctx, run.state, logoRef.current, bossArtRef.current, performance.now() / 1000);
     paint();
     if (phase !== "play") return;
 
@@ -253,7 +540,7 @@ export function AvocadoRun({
         acc -= STEP_MS;
       }
       while (state.won && state.celebrate > 0) stepRun(state);
-      drawRun(ctx, state, logoRef.current);
+      drawRun(ctx, state, logoRef.current, bossArtRef.current, performance.now() / 1000);
       if (shown.score !== state.score || shown.coins !== state.coins) {
         shown = { score: state.score, coins: state.coins };
         setHud(shown);
@@ -360,7 +647,7 @@ export function AvocadoRun({
             <p className="kicker">Stanza {info.id}</p>
             <h3>{info.name}</h3>
             <p>{info.story}</p>
-            <p className="note">Frecce o tasti per muoverti. Su o il tasto Salta per saltare. Sopra un seme, il salto lo ferma.</p>
+            <p className="note">Frecce o tasti per muoverti. Su o il tasto Salta per saltare. Sopra un seme, il salto lo ferma. Se cadi, perdi 2 Guac, e 3 nella stanza 10. Al massimo 8 Guac al giorno.</p>
             {note ? <p className="err">{note}</p> : null}
             <button className="btn" type="button" disabled={busy} onClick={() => { void begin(); }}>Entra</button>
             <button className="btn ghost" type="button" onClick={() => setPhase("map")}>Mappa</button>
@@ -373,6 +660,7 @@ export function AvocadoRun({
             <p className="run-score">{result?.score ?? hud.score}</p>
             <p>{phase === "clear" ? (room === 10 ? "Il frutteto è salvo. Guacha fa un saltino felice." : "Stanza finita.") : "Guacha è caduto."}</p>
             {result?.gained ? <p>Hai guadagnato {result.gained} Guac</p> : null}
+            {result?.lost ? <p>Hai perso {result.lost} Guac</p> : null}
             {note ? <p className="err">{note}</p> : null}
             {busy ? <p className="note">Salvo il punteggio…</p> : null}
             <button className="btn" type="button" disabled={busy} onClick={() => setPhase("map")}>

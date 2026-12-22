@@ -831,9 +831,11 @@ export function GameApp() {
           onFinish={async (token, inputs) => {
             const data = await act("/api/run", { action: "finish", token, inputs });
             if (!data.error && data.gained) flash(`+${data.gained} Guac`);
+            if (!data.error && data.lost) flash(`-${data.lost} Guac`);
             return {
               score: Number(data.score ?? 0),
               gained: Number(data.gained ?? 0),
+              lost: Number(data.lost ?? 0),
               best: Number(data.best ?? player.playBest),
               coins: Number(data.coins ?? 0),
               won: data.won === true,

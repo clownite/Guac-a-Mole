@@ -89,6 +89,14 @@ export function roomInfo(room: number) {
   return ROOMS[Math.max(0, Math.min(ROOMS.length - 1, room - 1))] ?? ROOMS[0];
 }
 
+export function bossSize(room: number) {
+  return room >= 10 ? { w: 100, h: 132 } : { w: 86, h: 116 };
+}
+
+export function lossCost(room: number) {
+  return room >= 10 ? 3 : 2;
+}
+
 export function buildRoom(seed: string, room: number) {
   const info = roomInfo(room);
   const rand = rngFrom(`${seed}:${info.id}`);
@@ -98,22 +106,22 @@ export function buildRoom(seed: string, room: number) {
   const spikes: Spike[] = [];
   const pickups: Pickup[] = [];
   const foes: Foe[] = [];
-  let x = 280;
-  const end = boss ? length - 520 : length - 180;
+  spikes.push({ x: 118, w: 28 });
+  foes.push({ x: 196, dir: 1, min: 188, max: 228, alive: true, w: 36, h: 30 });
+  let x = 470;
+  const end = boss ? length - 1040 : length - 220;
   while (x < end) {
-    const gapW = 46 + info.id * 3 + rand() * 16;
+    const gapW = Math.min(118, 78 + info.id * 3 + rand() * 14);
     gaps.push({ x, w: gapW });
-    pickups.push({ x: x + gapW * 0.5, y: WORLD.ground - 92, taken: false });
-    const land = 430 + rand() * 24;
-    const foeX = x + gapW + 280;
-    if (foeX + 70 < x + gapW + land - 180 && rand() > 0.22) {
-      foes.push({ x: foeX, dir: 1, min: foeX - 8, max: foeX + 40, alive: true, w: 36, h: 30 });
+    pickups.push({ x: x + gapW * 0.5, y: WORLD.ground - 108, taken: false });
+    const land = 450 + rand() * 20;
+    const foeX = x + gapW + 250;
+    if (foeX + 48 < x + gapW + land - 36) {
+      foes.push({ x: foeX, dir: 1, min: foeX - 8, max: foeX + 36, alive: true, w: 36, h: 30 });
     }
-    if (info.id >= 3 && rand() > 0.55) {
-      spikes.push({ x: x + gapW + 210, w: 26 });
-    }
-    if (rand() > 0.4) pickups.push({ x: x - 40, y: WORLD.ground - 36, taken: false });
-    x += gapW + Math.max(118, land);
+    spikes.push({ x: x + gapW + 168, w: 28 });
+    if (rand() > 0.35) pickups.push({ x: x - 36, y: WORLD.ground - 36, taken: false });
+    x += gapW + Math.max(150, land);
   }
   return {
     length,
@@ -250,8 +258,9 @@ export function stepRun(state: RunState) {
     const left = state.length - 460;
     const right = state.length - 120;
     if (boss.x < left || boss.x > right) boss.dir *= -1;
-    const bw = 78;
-    const bh = 70;
+    const size = bossSize(state.room);
+    const bw = size.w;
+    const bh = size.h;
     const hit = overlaps(bodyX, bodyY, WORLD.playerW * 0.7, WORLD.playerH, boss.x, WORLD.ground - bh, bw, bh);
     if (hit && boss.hurt <= 0) {
       if (state.y <= WORLD.ground - bh + 28) {

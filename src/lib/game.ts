@@ -4,7 +4,7 @@ import { CARDS, SHOP, ownedFrame } from "./data";
 import { canonicalBuildId, portwatchBoard } from "./portwatch";
 import { watchAnswersMatch, watchQuestions, type WatchQuestion } from "./watch-quiz";
 import { sql } from "./db";
-import { cleanInputs, guacForRun, simulateRoom } from "./run";
+import { cleanInputs, guacForRun, lossCost, simulateRoom } from "./run";
 import { romeToday, romeWeek } from "./time";
 import { youtubeVideoIsPublic } from "./youtube";
 
@@ -534,12 +534,12 @@ export async function finishRun(
   id: string,
   token: string,
   rawInputs: unknown,
-): Promise<{ player: PublicPlayer | null; score: number; gained: number; best: number; coins: number; survivedMs: number; won: boolean; cleared: number; error?: string }> {
+): Promise<{ player: PublicPlayer | null; score: number; gained: number; lost: number; best: number; coins: number; survivedMs: number; won: boolean; cleared: number; error?: string }> {
   const row = await readPlayer(id);
-  if (!row) return { player: null, score: 0, gained: 0, best: 0, coins: 0, survivedMs: 0, won: false, cleared: 0, error: "Giocatore non trovato" };
+  if (!row) return { player: null, score: 0, gained: 0, lost: 0, best: 0, coins: 0, survivedMs: 0, won: false, cleared: 0, error: "Giocatore non trovato" };
   const inputs = cleanInputs(rawInputs);
   if (!inputs || !/^[A-Za-z0-9_-]{20,64}$/.test(token)) {
-    return { player: toPublic(row), score: 0, gained: 0, best: 0, coins: 0, survivedMs: 0, won: false, cleared: Number(row.play_cleared) || 0, error: "Partita non valida" };
+    return { player: toPublic(row), score: 0, gained: 0, lost: 0, best: 0, coins: 0, survivedMs: 0, won: false, cleared: Number(row.play_cleared) || 0, error: "Partita non valida" };
   }
   const claimed = await sql<{ play_seed: string; play_started_at: string | Date; play_room: number | null }>(
     `update players
@@ -549,7 +549,7 @@ export async function finishRun(
     [id, token],
   );
   if (!claimed[0]?.play_seed) {
-    return { player: (await getPlayer(id))!, score: 0, gained: 0, best: 0, coins: 0, survivedMs: 0, won: false, cleared: Number(row.play_cleared) || 0, error: "Partita scaduta. Riprova." };
+    return { player: (await getPlayer(id))!, score: 0, gained: 0, lost: 0, best: 0, coins: 0, survivedMs: 0, won: false, cleared: Number(row.play_cleared) || 0, error: "Partita scaduta. Riprova." };
   }
   const room = Number(claimed[0].play_room) || 1;
   await sql(
@@ -560,7 +560,7 @@ export async function finishRun(
   const wallMs = Math.max(0, Date.now() - started);
   const result = simulateRoom(claimed[0].play_seed, room, inputs, wallMs + 1200);
   if (result.won && result.survivedMs < 2500) {
-    return { player: (await getPlayer(id))!, score: 0, gained: 0, best: 0, coins: 0, survivedMs: result.survivedMs, won: false, cleared: Number(row.play_cleared) || 0, error: "Partita troppo corta" };
+    return { player: (await getPlayer(id))!, score: 0, gained: 0, lost: 0, best: 0, coins: 0, survivedMs: result.survivedMs, won: false, cleared: Number(row.play_cleared) || 0, error: "Partita troppo corta" };
   }
   if (result.won) {
     await sql(
@@ -568,18 +568,59 @@ export async function finishRun(
       [id, room],
     );
   }
-  const settled = await settleRunReward(id, result.score, result.won);
+  const settled = result.won
+    ? await settleRunReward(id, result.score, true)
+    : { gained: 0, best: result.score, lost: await settleRunLoss(id, room) };
   const fresh = await readPlayer(id);
   return {
     player: (await getPlayer(id))!,
     score: result.score,
     gained: settled.gained,
+    lost: "lost" in settled ? settled.lost : 0,
     best: settled.best,
     coins: result.coins,
     survivedMs: result.survivedMs,
     won: result.won,
     cleared: Math.max(0, Math.min(10, Number(fresh?.play_cleared) || 0)),
   };
+}
+
+async function settleRunLoss(id: string, room: number) {
+  const today = romeToday();
+  const cost = lossCost(room);
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    const fresh = await sql<{ guac: number; play_loss_day: string | Date | null; play_lost: number }>(
+      "select guac, play_loss_day::text as play_loss_day, play_lost from players where id = $1",
+      [id],
+    );
+    const row = fresh[0];
+    if (!row) return 0;
+    const sameDay = dateOnly(row.play_loss_day) === today;
+    const already = sameDay ? Number(row.play_lost) || 0 : 0;
+    const roomLeft = Math.max(0, 8 - already);
+    const lost = Math.max(0, Math.min(cost, roomLeft, Number(row.guac) || 0));
+    if (lost <= 0) {
+      await sql(
+        "update players set play_loss_day = $2::date, play_lost = $3 where id = $1 and coalesce(play_loss_day::text, '') = $4 and play_lost = $5",
+        [id, today, already, dateOnly(row.play_loss_day) ?? "", Number(row.play_lost) || 0],
+      );
+      return 0;
+    }
+    const saved = await sql<{ id: string }>(
+      `update players
+       set guac = guac - $2,
+           week_earned = greatest(0, week_earned - $2),
+           play_loss_day = $3::date,
+           play_lost = $4
+       where id = $1 and guac = $5 and play_lost = $6 and coalesce(play_loss_day::text, '') = $7
+       returning id`,
+      [id, lost, today, already + lost, Number(row.guac) || 0, Number(row.play_lost) || 0, dateOnly(row.play_loss_day) ?? ""],
+    );
+    if (!saved[0]) continue;
+    await sql("insert into ledger (player_id, amount, reason) values ($1, $2, $3)", [id, -lost, `Salto di Guacha: caduta stanza ${room}`]);
+    return lost;
+  }
+  return 0;
 }
 
 async function settleRunReward(id: string, score: number, won: boolean) {
