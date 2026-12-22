@@ -50,7 +50,7 @@ export type ShopItem = {
   name: string;
   blurb: string;
   cost: number;
-  kind: "frame";
+  kind: "frame" | "ink";
 };
 
 export const FRAME_RANK = ["frame-album", "frame-avocado", "frame-oro", "frame-magenta", "frame-ciano"];
@@ -78,9 +78,18 @@ export function collectionTitle(owned: string[]) {
   return done.at(-1)?.title ?? null;
 }
 
-export function ownedFrame(cosmetics: string[]) {
+export const INK_RANK = ["ink-avocado", "ink-oro", "ink-magenta", "ink-ciano", "ink-bianco"];
+
+export function ownedFrame(cosmetics: string[], equipped?: string | null) {
+  if (equipped && cosmetics.includes(equipped) && equipped.startsWith("frame-")) return equipped.slice("frame-".length);
   const id = FRAME_RANK.find((item) => cosmetics.includes(item));
   return id ? id.slice("frame-".length) : "";
+}
+
+export function ownedInk(cosmetics: string[], equipped?: string | null) {
+  if (equipped && cosmetics.includes(equipped) && equipped.startsWith("ink-")) return equipped.slice("ink-".length);
+  const id = INK_RANK.find((item) => cosmetics.includes(item));
+  return id ? id.slice("ink-".length) : "";
 }
 
 export const SHOP: ShopItem[] = [
@@ -88,6 +97,11 @@ export const SHOP: ShopItem[] = [
   { id: "frame-magenta", name: "Bordo magenta", blurb: "In classifica il tuo nome prende un bordo magenta, con un glow lento.", cost: 55, kind: "frame" },
   { id: "frame-oro", name: "Bordo oro", blurb: "In classifica il tuo nome prende un bordo oro, con un glow lento.", cost: 80, kind: "frame" },
   { id: "frame-avocado", name: "Bordo avocado", blurb: "In classifica il tuo nome prende il bordo verde di Guacha, con un glow lento.", cost: 110, kind: "frame" },
+  { id: "ink-ciano", name: "Nome ciano", blurb: "In classifica il tuo nome resta scritto in ciano.", cost: 40, kind: "ink" },
+  { id: "ink-magenta", name: "Nome magenta", blurb: "In classifica il tuo nome resta scritto in magenta.", cost: 40, kind: "ink" },
+  { id: "ink-oro", name: "Nome oro", blurb: "In classifica il tuo nome resta scritto in oro.", cost: 60, kind: "ink" },
+  { id: "ink-avocado", name: "Nome avocado", blurb: "In classifica il tuo nome resta scritto nel verde di Guacha.", cost: 80, kind: "ink" },
+  { id: "ink-bianco", name: "Nome bianco", blurb: "In classifica il tuo nome resta scritto in bianco.", cost: 35, kind: "ink" },
 ];
 
 export const LINKS = {

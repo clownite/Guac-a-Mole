@@ -9,7 +9,7 @@ import { CollectibleCard } from "./CollectibleCard";
 import { WatchPlayer } from "./WatchPlayer";
 import { formatCaptureDate } from "@/lib/card-piece";
 import { blobToBase64, renderCardShare } from "@/lib/card-share";
-import { CARD_SETS, CARDS, LINKS, SHOP, ownedFrame } from "@/lib/data";
+import { CARD_SETS, CARDS, LINKS, SHOP, ownedFrame, ownedInk } from "@/lib/data";
 import { calmTap } from "@/lib/haptic";
 import type { Card } from "@/lib/data";
 
@@ -32,6 +32,8 @@ type Player = {
   playPaid: number;
   playCleared: number;
   dailyRunDone: boolean;
+  equippedFrame: string | null;
+  equippedInk: string | null;
 };
 
 type Tab = "home" | "gioca" | "carte" | "classifica" | "guac";
@@ -107,8 +109,8 @@ export function GameApp() {
   const [toast, setToast] = useState("");
   const [error, setError] = useState("");
   const mascotTimer = useRef(0);
-  const [board, setBoard] = useState<{ name: string; frame: string; week: number; photo?: string | null; sample?: boolean; you?: boolean }[]>([]);
-  const [cardBoard, setCardBoard] = useState<{ name: string; frame: string; cards: number; photo?: string | null; you?: boolean }[]>([]);
+  const [board, setBoard] = useState<{ name: string; frame: string; ink?: string; week: number; photo?: string | null; sample?: boolean; you?: boolean }[]>([]);
+  const [cardBoard, setCardBoard] = useState<{ name: string; frame: string; ink?: string; cards: number; photo?: string | null; you?: boolean }[]>([]);
   const [showing, setShowing] = useState<Card | null>(null);
   const [shareBusy, setShareBusy] = useState(false);
   const [ledger, setLedger] = useState<{ amount: number; reason: string }[]>([]);
@@ -140,7 +142,7 @@ export function GameApp() {
   const [creditAmount, setCreditAmount] = useState("10");
   const [maintenanceProgress, setMaintenanceProgress] = useState(8);
 
-  const frame = player ? ownedFrame(player.cosmetics) : "";
+  const frame = player ? ownedFrame(player.cosmetics, player.equippedFrame) : "";
 
   function flash(text: string) {
     setToast(text);
@@ -808,7 +810,7 @@ export function GameApp() {
                 <div className={`board-row ${i < 3 ? "top" : ""} ${row.you ? "you" : ""} ${row.frame ? `frame-${row.frame}` : ""}`} key={`week-${row.name}-${i}`}>
                   <span className="rank">{i + 1}</span>
                   <BoardPhoto photo={row.photo} />
-                  <span className="board-name">
+                  <span className={`board-name ${row.ink ? `ink-${row.ink}` : ""}`}>
                     {row.name}
                     {row.you ? " · tu" : ""}
                   </span>
@@ -827,7 +829,7 @@ export function GameApp() {
                 <div className={`board-row ${i < 3 ? "top" : ""} ${row.you ? "you" : ""} ${row.frame ? `frame-${row.frame}` : ""}`} key={`cards-${row.name}-${i}`}>
                   <span className="rank">{i + 1}</span>
                   <BoardPhoto photo={row.photo} />
-                  <span className="board-name">
+                  <span className={`board-name ${row.ink ? `ink-${row.ink}` : ""}`}>
                     {row.name}
                     {row.you ? " · tu" : ""}
                   </span>
@@ -944,7 +946,33 @@ export function GameApp() {
           <section className="panel">
             <p className="kicker">Spendi Guac</p>
             <h2>Bottega</h2>
-            {SHOP.map((item) => (
+            <p className="muted">I bordi e i colori del nome restano tuoi. Dopo l&apos;acquisto scegli quale usare in classifica.</p>
+            {player.cosmetics.includes("frame-album") ? (
+              <div className="row">
+                <span>
+                  <b>Bordo album</b>
+                  <br />
+                  <small className="muted">Il bordo dell&apos;album completo. In classifica ha un glow lento.</small>
+                </span>
+                <button
+                  className="btn shop-buy"
+                  type="button"
+                  disabled={player.equippedFrame === "frame-album" || (!player.equippedFrame && ownedFrame(player.cosmetics) === "album")}
+                  onClick={async () => {
+                    const data = await act("/api/shop", { action: "equip", itemId: "frame-album" });
+                    if (!data.error) flash("Bordo album in uso");
+                  }}
+                >
+                  {player.equippedFrame === "frame-album" || (!player.equippedFrame && ownedFrame(player.cosmetics) === "album") ? "In uso" : "Usa"}
+                </button>
+              </div>
+            ) : null}
+            {SHOP.map((item) => {
+              const owned = player.cosmetics.includes(item.id);
+              const active = item.kind === "frame"
+                ? (player.equippedFrame ? player.equippedFrame === item.id : ownedFrame(player.cosmetics) === item.id.slice("frame-".length))
+                : (player.equippedInk ? player.equippedInk === item.id : ownedInk(player.cosmetics) === item.id.slice("ink-".length));
+              return (
               <div className="row" key={item.id}>
                 <span>
                   <b>{item.name}</b>
@@ -954,16 +982,17 @@ export function GameApp() {
                 <button
                   className="btn shop-buy"
                   type="button"
-                  disabled={player.cosmetics.includes(item.id)}
+                  disabled={owned && active}
                   onClick={async () => {
-                    const data = await act("/api/shop", { itemId: item.id });
-                    if (!data.error) flash(`Preso: ${item.name}`);
+                    const data = await act("/api/shop", owned ? { action: "equip", itemId: item.id } : { itemId: item.id });
+                    if (!data.error) flash(owned ? `In uso: ${item.name}` : `Preso: ${item.name}`);
                   }}
                 >
-                  {player.cosmetics.includes(item.id) ? "Tuo" : `${item.cost}`}
+                  {owned ? (active ? "In uso" : "Usa") : `${item.cost}`}
                 </button>
               </div>
-            ))}
+              );
+            })}
           </section>
           <section className="panel">
             <p className="kicker">Storico</p>

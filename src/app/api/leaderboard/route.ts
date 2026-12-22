@@ -1,4 +1,4 @@
-import { cardLeaderboard, frameOf, leaderboard } from "@/lib/game";
+import { cardLeaderboard, frameOf, inkOf, leaderboard } from "@/lib/game";
 import { json } from "@/lib/http";
 import { maintenanceBlocks } from "@/lib/maintenance";
 import { currentPlayer } from "@/lib/session";
@@ -21,14 +21,16 @@ export async function GET(request: Request) {
   return json({
     live: freshLive.map((row) => ({
       name: row.name,
-      frame: frameOf(row.cosmetics),
+      frame: frameOf(row.cosmetics, row.equipped_frame),
+      ink: inkOf(row.cosmetics, row.equipped_ink),
       week: row.week_earned,
       photo: photoOf(row),
       you: Boolean(me && me.id === row.id),
     })),
     collection: freshCollection.map((row) => ({
       name: row.name,
-      frame: frameOf(row.cosmetics),
+      frame: frameOf(row.cosmetics, row.equipped_frame),
+      ink: inkOf(row.cosmetics, row.equipped_ink),
       cards: row.cards,
       photo: photoOf(row),
       you: Boolean(me && me.id === row.id),

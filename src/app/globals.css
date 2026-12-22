@@ -1577,6 +1577,12 @@ h2 {
   flex: 0 0 auto;
 }
 
+.board-name.ink-ciano { color: var(--cy); }
+.board-name.ink-magenta { color: var(--mg); }
+.board-name.ink-oro { color: var(--ye); }
+.board-name.ink-avocado { color: var(--ok); }
+.board-name.ink-bianco { color: var(--wh); }
+
 .plus { color: var(--ok); }
 
 .board { display: grid; gap: 10px; }

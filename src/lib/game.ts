@@ -1,6 +1,6 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { cardSerial } from "./card-piece";
-import { ALBUM_FRAME, ALBUM_TITLE, CARD_SETS, CARDS, SHOP, collectionTitle, ownedFrame } from "./data";
+import { ALBUM_FRAME, ALBUM_TITLE, CARD_SETS, CARDS, SHOP, collectionTitle, ownedFrame, ownedInk } from "./data";
 import { canonicalBuildId, portwatchBoard } from "./portwatch";
 import { watchAnswersMatch, watchCheckpoint, watchCheckpointMatch, watchQuestions, type WatchQuestion } from "./watch-quiz";
 import { sql } from "./db";
@@ -34,6 +34,8 @@ export type PlayerRow = {
   play_paid: number;
   play_cleared: number;
   daily_run_day: string | null;
+  equipped_frame: string | null;
+  equipped_ink: string | null;
 };
 
 export type CardCapture = {
@@ -64,6 +66,8 @@ export type PublicPlayer = {
   playPaid: number;
   playCleared: number;
   dailyRunDone: boolean;
+  equippedFrame: string | null;
+  equippedInk: string | null;
 };
 
 function asCards(value: unknown): string[] {
@@ -111,6 +115,8 @@ function toPublic(row: PlayerRow): PublicPlayer {
     playPaid: dateOnly(row.play_day) === today ? row.play_paid : 0,
     playCleared: Math.max(0, Math.min(10, Number(row.play_cleared) || 0)),
     dailyRunDone: dateOnly(row.daily_run_day) === today,
+    equippedFrame: row.equipped_frame,
+    equippedInk: row.equipped_ink,
   };
 }
 
@@ -161,7 +167,9 @@ async function readPlayer(id: string): Promise<PlayerRow | null> {
             play_best,
             play_paid,
             play_cleared,
-            daily_run_day::text as daily_run_day
+            daily_run_day::text as daily_run_day,
+            equipped_frame,
+            equipped_ink
      from players where id = $1`,
     [id],
   );
@@ -873,6 +881,23 @@ export async function buyItem(id: string, itemId: string): Promise<{ player: Pub
     return { player: fresh, error: fresh.cosmetics.includes(item.id) ? "Già acquistato" : "Guac insufficienti" };
   }
   await sql("insert into ledger (player_id, amount, reason) values ($1, $2, $3)", [id, -item.cost, item.name]);
+  if (item.kind === "frame") await sql("update players set equipped_frame = $2 where id = $1", [id, item.id]);
+  if (item.kind === "ink") await sql("update players set equipped_ink = $2 where id = $1", [id, item.id]);
+  return { player: (await getPlayer(id))! };
+}
+
+export async function equipItem(id: string, itemId: string): Promise<{ player: PublicPlayer; error?: string }> {
+  const row = await readPlayer(id);
+  if (!row) return { player: null as unknown as PublicPlayer, error: "Giocatore non trovato" };
+  const cosmetics = asCards(row.cosmetics);
+  if (!cosmetics.includes(itemId)) return { player: toPublic(row), error: "Questo pezzo non è tuo" };
+  if (itemId.startsWith("frame-")) {
+    await sql("update players set equipped_frame = $2 where id = $1", [id, itemId]);
+  } else if (itemId.startsWith("ink-") && SHOP.some((item) => item.id === itemId && item.kind === "ink")) {
+    await sql("update players set equipped_ink = $2 where id = $1", [id, itemId]);
+  } else {
+    return { player: toPublic(row), error: "Oggetto sconosciuto" };
+  }
   return { player: (await getPlayer(id))! };
 }
 
@@ -885,8 +910,8 @@ export async function ledgerFor(id: string) {
 
 export async function leaderboard() {
   const week = romeWeek();
-  return sql<{ id: string; name: string; cosmetics: string[] | string; week_earned: number; has_photo: boolean; photo_at: Date | string | null }>(
-    `select id, name, cosmetics, week_earned, (telegram_photo is not null) as has_photo, telegram_photo_at as photo_at from players
+  return sql<{ id: string; name: string; cosmetics: string[] | string; equipped_frame: string | null; equipped_ink: string | null; week_earned: number; has_photo: boolean; photo_at: Date | string | null }>(
+    `select id, name, cosmetics, equipped_frame, equipped_ink, week_earned, (telegram_photo is not null) as has_photo, telegram_photo_at as photo_at from players
      where week_key = $1
      order by week_earned desc, name asc
      limit 20`,
@@ -895,8 +920,8 @@ export async function leaderboard() {
 }
 
 export async function cardLeaderboard() {
-  return sql<{ id: string; name: string; cosmetics: string[] | string; cards: number; has_photo: boolean; photo_at: Date | string | null }>(
-    `select id, name, cosmetics, jsonb_array_length(cards) as cards, (telegram_photo is not null) as has_photo, telegram_photo_at as photo_at
+  return sql<{ id: string; name: string; cosmetics: string[] | string; equipped_frame: string | null; equipped_ink: string | null; cards: number; has_photo: boolean; photo_at: Date | string | null }>(
+    `select id, name, cosmetics, equipped_frame, equipped_ink, jsonb_array_length(cards) as cards, (telegram_photo is not null) as has_photo, telegram_photo_at as photo_at
      from players
      where jsonb_array_length(cards) > 0
      order by cards desc, name asc
@@ -904,6 +929,10 @@ export async function cardLeaderboard() {
   );
 }
 
-export function frameOf(cosmetics: unknown) {
-  return ownedFrame(asCards(cosmetics));
+export function frameOf(cosmetics: unknown, equipped?: string | null) {
+  return ownedFrame(asCards(cosmetics), equipped);
+}
+
+export function inkOf(cosmetics: unknown, equipped?: string | null) {
+  return ownedInk(asCards(cosmetics), equipped);
 }
