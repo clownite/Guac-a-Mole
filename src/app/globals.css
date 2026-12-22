@@ -211,6 +211,134 @@ h2 {
 .play-card b { display: block; font: 400 18px/1.1 var(--tit); margin-bottom: 4px; }
 .play-card span { color: var(--soft); font-size: 13px; }
 
+.play-card.featured {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-color: var(--ye);
+  box-shadow: 4px 5px 0 var(--mg);
+}
+
+.play-logo {
+  width: 64px;
+  height: 64px;
+  flex: 0 0 auto;
+}
+
+.play-card.featured > span { display: block; }
+
+.run-sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  display: grid;
+  place-items: center;
+  padding: 12px;
+  background: #070210;
+}
+
+.run-panel {
+  width: min(448px, 100%);
+  max-height: calc(100dvh - 16px);
+  overflow: auto;
+  padding: 14px;
+  border-radius: 18px;
+  border: 2px solid var(--wh);
+  background: var(--piastra);
+  box-shadow: 5px 6px 0 var(--mg);
+}
+
+.run-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.run-top h2 {
+  margin: 0;
+  white-space: nowrap;
+  font-size: 28px;
+}
+.run-close {
+  flex: 0 0 auto;
+  width: auto;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 2px solid var(--wh);
+  border-radius: 12px;
+  background: var(--piastra);
+  color: var(--wh);
+  box-shadow: 3px 4px 0 var(--cy);
+  font: 400 15px var(--tit);
+  cursor: pointer;
+}
+
+.run-ready {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+}
+
+.run-ready p { margin: 0; }
+.run-logo { width: 148px; height: 148px; }
+.run-score {
+  font: 400 52px/1.15 var(--tit);
+  letter-spacing: 0.08em;
+  color: var(--ye);
+  text-shadow: 3px 3px 0 var(--mg);
+}
+
+.run-hud {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.run-hud span {
+  padding: 8px;
+  border-radius: 12px;
+  background: #120628;
+  color: var(--soft);
+  font-size: 12px;
+  text-align: center;
+}
+
+.run-hud b {
+  display: block;
+  color: var(--ye);
+  font: 400 22px/1 var(--tit);
+}
+
+.run-stage { position: relative; }
+
+.run-canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 16px;
+  border: 2px solid #ffffff44;
+  touch-action: none;
+  background: #070210;
+}
+
+.run-count {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font: 400 84px/1 var(--tit);
+  color: var(--ye);
+  text-shadow: 5px 5px 0 var(--mg);
+  pointer-events: none;
+}
+
+.run-hint { text-align: center; margin: 8px 0 0; }
+
 .back { margin-top: 10px; }
 
 .muted { color: var(--soft); margin: 0 0 12px; }

@@ -7,6 +7,7 @@ Si gioca, si guadagnano **Guac** (la valuta avocado) e si sbloccano le carte dei
 ## Cosa c'è
 
 - Check-in giornaliero e serie
+- Salto di Guacha: un gioco breve con il logo avocado. Il server rifà la partita dai salti e salva il record del giorno
 - Quiz sul canale
 - Sfida sulla classifica pubblica di PortWatch VI
 - Pronostico settimanale

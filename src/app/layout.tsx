@@ -7,7 +7,7 @@ const body = Fredoka({ subsets: ["latin"], variable: "--font-body" });
 
 export const metadata: Metadata = {
   title: "Guacha League",
-  description: "La League degli Avocadi: quiz, pronostici PortWatch e la valuta Guac.",
+  description: "La League degli Avocadi: il salto di Guacha, i pronostici PortWatch e la valuta Guac.",
   icons: { icon: "/logo.png" },
 };
 

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AvocadoCoin, AvocadoLogo, Guacha } from "./Avocado";
+import { AvocadoRun } from "./AvocadoRun";
 import { CollectibleCard } from "./CollectibleCard";
 import { WatchPlayer } from "./WatchPlayer";
 import { CARDS, CHALLENGE, LINKS, QUIZ, SHOP } from "@/lib/data";
@@ -22,10 +23,12 @@ type Player = {
   title: string | null;
   weekEarned: number;
   telegramLinked: boolean;
+  playBest: number;
+  playPaid: number;
 };
 
 type Tab = "home" | "gioca" | "carte" | "classifica" | "guac";
-type PlayMode = "menu" | "quiz" | "challenge" | "predict";
+type PlayMode = "menu" | "run" | "quiz" | "challenge" | "predict";
 
 const FRAME_RANK = ["frame-avocado", "frame-oro", "frame-magenta", "frame-ciano"];
 
@@ -324,17 +327,17 @@ export function GameApp() {
             <p className="kicker">Scorciatoie</p>
             <h2>Cosa fare</h2>
             <div className="grid2">
-              <button className="tile" type="button" onClick={() => { setTab("gioca"); setPlay("quiz"); setStep(0); setAnswers([]); }}>
-                <b>Quiz</b>
-                <span>{player.quizDone ? "Fatto per oggi" : "5 domande sul canale"}</span>
+              <button className="tile" type="button" onClick={() => { setTab("gioca"); setPlay("run"); setError(""); }}>
+                <b>Salto di Guacha</b>
+                <span>{player.playBest > 0 ? `Record ${player.playBest}` : "Il gioco dell'avocado"}</span>
               </button>
               <button className="tile" type="button" onClick={() => { setTab("gioca"); setPlay("challenge"); setStep(0); setAnswers([]); }}>
                 <b>PortWatch</b>
                 <span>{player.challengeDone ? "Sfida chiusa" : "Chi è più forte oggi?"}</span>
               </button>
-              <button className="tile" type="button" onClick={() => { setTab("gioca"); setPlay("predict"); }}>
-                <b>Pronostico</b>
-                <span>{player.prediction ? "Pick salvato" : "Chi sarà in testa?"}</span>
+              <button className="tile" type="button" onClick={() => { setTab("gioca"); setPlay("quiz"); setStep(0); setAnswers([]); }}>
+                <b>Quiz</b>
+                <span>{player.quizDone ? "Fatto per oggi" : "5 domande sul canale"}</span>
               </button>
               <button className="tile" type="button" onClick={() => setTab("carte")}>
                 <b>Carte</b>
@@ -351,8 +354,15 @@ export function GameApp() {
             <>
               <p className="kicker">Ogni giorno</p>
               <h2>Gioca</h2>
-              <p className="muted">Un quiz, una sfida PortWatch e un pronostico a settimana.</p>
+              <p className="muted">Salta con Guacha, poi il quiz, la sfida PortWatch e il pronostico.</p>
               <div className="play-list">
+                <button className="play-card featured" type="button" onClick={() => { setPlay("run"); setError(""); }}>
+                  <AvocadoLogo className="logo-img play-logo" alt="" />
+                  <span>
+                    <b>Salto di Guacha</b>
+                    <span>{player.playBest > 0 ? `Record di oggi ${player.playBest}` : "Tocca, salta e prendi i Guac"}</span>
+                  </span>
+                </button>
                 <button className="play-card" type="button" onClick={() => { setPlay("quiz"); setStep(0); setAnswers([]); }}>
                   <b>Quiz del giorno</b>
                   <span>{player.quizDone ? "Già fatto oggi" : "5 domande sul canale"}</span>
@@ -720,6 +730,28 @@ export function GameApp() {
         </div>
       ) : null}
 
+      {play === "run" ? (
+        <AvocadoRun
+          best={player.playBest}
+          onClose={() => setPlay("menu")}
+          onStart={async () => {
+            const { data } = await api("/api/run", { method: "POST", body: JSON.stringify({ action: "start" }) });
+            return data;
+          }}
+          onFinish={async (token, taps) => {
+            const data = await act("/api/run", { action: "finish", token, taps });
+            if (!data.error && data.gained) flash(`+${data.gained} Guac`);
+            return {
+              score: Number(data.score ?? 0),
+              gained: Number(data.gained ?? 0),
+              best: Number(data.best ?? player.playBest),
+              coins: Number(data.coins ?? 0),
+              error: typeof data.error === "string" ? data.error : undefined,
+            };
+          }}
+        />
+      ) : null}
+
       {toast ? <div className="toast">{toast}</div> : null}
 
       <nav className="nav" aria-label="Sezioni">
@@ -730,7 +762,7 @@ export function GameApp() {
           ["classifica", "Classifica"],
           ["guac", "Guac"],
         ] as [Tab, string][]).map(([id, label]) => (
-          <button key={id} className={tab === id ? "on" : ""} type="button" onClick={() => { setTab(id); if (id === "gioca") setPlay("menu"); setTelegramOpen(false); }}>
+          <button key={id} className={tab === id ? "on" : ""} type="button" onClick={() => { setTab(id); setError(""); if (id === "gioca") setPlay("menu"); setTelegramOpen(false); }}>
             <NavIcon id={id} />
             <span>{label}</span>
           </button>
