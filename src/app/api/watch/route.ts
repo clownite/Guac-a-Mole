@@ -8,23 +8,17 @@ export async function POST(request: Request) {
   let sync = false;
   let stop = false;
   let token = "";
-  let playing = false;
-  let position = Number.NaN;
   try {
     const body = (await request.json()) as {
       cardId?: unknown;
       sync?: unknown;
       stop?: unknown;
       token?: unknown;
-      playing?: unknown;
-      position?: unknown;
     };
     if (typeof body.cardId === "string") cardId = body.cardId.slice(0, 40);
     sync = body.sync === true;
     stop = body.stop === true;
     if (typeof body.token === "string") token = body.token.slice(0, 64);
-    playing = body.playing === true;
-    if (typeof body.position === "number") position = body.position;
   } catch {
     return json({ error: "Richiesta non valida" }, 400);
   }
@@ -36,6 +30,6 @@ export async function POST(request: Request) {
     const started = await startWatch(auth.player.id, cardId);
     return json(started, started.error ? 400 : 200);
   }
-  const result = await syncWatch(auth.player.id, cardId, token, playing, position);
+  const result = await syncWatch(auth.player.id, cardId, token);
   return json(result, result.error ? 400 : 200);
 }

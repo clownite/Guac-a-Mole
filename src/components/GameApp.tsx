@@ -81,6 +81,7 @@ export function GameApp() {
   const [telegramOpen, setTelegramOpen] = useState(false);
   const watchToken = useRef("");
   const playback = useRef({ playing: false, position: 0 });
+  const lastPlayhead = useRef(0);
   const bootDoneRef = useRef(false);
   bootDoneRef.current = bootDone;
   const [watchPercent, setWatchPercent] = useState(0);
@@ -231,9 +232,12 @@ export function GameApp() {
     let cancelled = false;
     const pull = () => {
       const token = watchToken.current;
-      const { playing, position } = playback.current;
       if (!token) return;
-      api("/api/watch", { method: "POST", body: JSON.stringify({ cardId: watching.id, sync: true, token, playing, position }) }).then(async ({ data }) => {
+      const { playing, position } = playback.current;
+      const advanced = position > lastPlayhead.current + 0.4;
+      if (document.visibilityState !== "visible" || !playing || !advanced) return;
+      lastPlayhead.current = position;
+      api("/api/watch", { method: "POST", body: JSON.stringify({ cardId: watching.id, sync: true, token }) }).then(async ({ data }) => {
         if (cancelled) return;
         if (typeof data.watchedSeconds === "number" && typeof data.needed === "number" && data.needed > 0) {
           setWatchPercent((data.watchedSeconds / data.needed) * 100);
@@ -467,6 +471,7 @@ export function GameApp() {
                     setWatchError("");
                     watchToken.current = "";
                     playback.current = { playing: false, position: 0 };
+                    lastPlayhead.current = 0;
                     api("/api/watch", { method: "POST", body: JSON.stringify({ cardId: card.id }) })
                       .then(({ data }) => {
                         if (typeof data.token === "string") watchToken.current = data.token;
