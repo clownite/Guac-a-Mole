@@ -293,11 +293,44 @@ function tintLogo(logo: HTMLImageElement, color: string) {
   return canvas;
 }
 
+function darkLogo(logo: HTMLImageElement) {
+  const canvas = document.createElement("canvas");
+  canvas.width = logo.naturalWidth;
+  canvas.height = logo.naturalHeight;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return canvas;
+  ctx.drawImage(logo, 0, 0);
+  ctx.globalCompositeOperation = "multiply";
+  ctx.fillStyle = "#6d8f62";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.globalCompositeOperation = "source-atop";
+  ctx.fillStyle = "#10201666";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.globalCompositeOperation = "destination-in";
+  ctx.drawImage(logo, 0, 0);
+  return canvas;
+}
+
+function outlineLogo(logo: HTMLImageElement) {
+  const canvas = document.createElement("canvas");
+  canvas.width = logo.naturalWidth;
+  canvas.height = logo.naturalHeight;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return canvas;
+  ctx.drawImage(logo, 0, 0);
+  ctx.globalCompositeOperation = "source-in";
+  ctx.fillStyle = "#d7ff9a";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  return canvas;
+}
+
 function drawRun(
   ctx: CanvasRenderingContext2D,
   state: RunState,
   logo: HTMLImageElement | null,
   bossArt: HTMLCanvasElement | null,
+  foeArt: HTMLCanvasElement | null,
+  foeEdge: HTMLCanvasElement | null,
   time: number,
 ) {
   drawBackdrop(ctx, state.room, state.camera, time);
@@ -305,8 +338,16 @@ function drawRun(
   for (const gap of state.gaps) {
     const x = gap.x - state.camera;
     if (x > WORLD.width || x + gap.w < 0) continue;
-    ctx.fillStyle = "#070210";
+    ctx.fillStyle = "#000000";
     ctx.fillRect(x, WORLD.ground, gap.w, WORLD.height - WORLD.ground);
+    ctx.fillStyle = "#ffffff22";
+    ctx.fillRect(x + 8, WORLD.ground + 10, Math.max(0, gap.w - 16), 3);
+    ctx.fillStyle = "#f4ffe8";
+    ctx.fillRect(x - 4, WORLD.ground - 2, 5, 18);
+    ctx.fillRect(x + gap.w - 1, WORLD.ground - 2, 5, 18);
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(x - 3, WORLD.ground, 3, 4);
+    ctx.fillRect(x + gap.w, WORLD.ground, 3, 4);
   }
 
   for (const spike of state.spikes) {
@@ -334,13 +375,26 @@ function drawRun(
     if (!foe.alive) continue;
     const x = foe.x - state.camera;
     if (x < -40 || x > WORLD.width + 40) continue;
-    ctx.fillStyle = "#c9844a";
-    ctx.beginPath();
-    ctx.ellipse(x + foe.w / 2, WORLD.ground - foe.h / 2, foe.w / 2, foe.h / 2, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = "#140824";
-    ctx.fillRect(x + 10, WORLD.ground - 20, 4, 4);
-    ctx.fillRect(x + 22, WORLD.ground - 20, 4, 4);
+    const drawH = 42;
+    const drawW = 34;
+    const drawX = x + foe.w / 2 - drawW / 2;
+    const drawY = WORLD.ground - drawH;
+    ctx.save();
+    const paintFoe = (dx: number, dy: number) => {
+      if (foeEdge) {
+        ctx.drawImage(foeEdge, dx - 1, dy - 1, drawW + 2, drawH + 2);
+      }
+      if (foeArt) ctx.drawImage(foeArt, dx, dy, drawW, drawH);
+      else if (logo && logo.complete) ctx.drawImage(logo, dx, dy, drawW, drawH);
+    };
+    if (foe.dir < 0) {
+      ctx.translate(drawX + drawW, drawY);
+      ctx.scale(-1, 1);
+      paintFoe(0, 0);
+    } else {
+      paintFoe(drawX, drawY);
+    }
+    ctx.restore();
   }
 
   if (state.boss?.alive) {
@@ -403,6 +457,8 @@ export function AvocadoRun({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const logoRef = useRef<HTMLImageElement | null>(null);
   const bossArtRef = useRef<HTMLCanvasElement | null>(null);
+  const foeArtRef = useRef<HTMLCanvasElement | null>(null);
+  const foeEdgeRef = useRef<HTMLCanvasElement | null>(null);
   const finishRef = useRef(onFinish);
   finishRef.current = onFinish;
   const [phase, setPhase] = useState<Phase>("map");
@@ -422,6 +478,14 @@ export function AvocadoRun({
     image.src = "/logo.png";
     image.decoding = "async";
     logoRef.current = image;
+    const paintFoe = () => {
+      if (!image.naturalWidth) return;
+      foeArtRef.current = darkLogo(image);
+      foeEdgeRef.current = outlineLogo(image);
+    };
+    if (image.complete && image.naturalWidth) paintFoe();
+    else image.addEventListener("load", paintFoe);
+    return () => image.removeEventListener("load", paintFoe);
   }, []);
 
   useEffect(() => {
@@ -481,7 +545,7 @@ export function AvocadoRun({
     canvas.width = Math.round(WORLD.width * ratio);
     canvas.height = Math.round(WORLD.height * ratio);
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-    const paint = () => drawRun(ctx, run.state, logoRef.current, bossArtRef.current, performance.now() / 1000);
+    const paint = () => drawRun(ctx, run.state, logoRef.current, bossArtRef.current, foeArtRef.current, foeEdgeRef.current, performance.now() / 1000);
     paint();
     if (phase !== "play") return;
 
@@ -540,7 +604,7 @@ export function AvocadoRun({
         acc -= STEP_MS;
       }
       while (state.won && state.celebrate > 0) stepRun(state);
-      drawRun(ctx, state, logoRef.current, bossArtRef.current, performance.now() / 1000);
+      drawRun(ctx, state, logoRef.current, bossArtRef.current, foeArtRef.current, foeEdgeRef.current, performance.now() / 1000);
       if (shown.score !== state.score || shown.coins !== state.coins) {
         shown = { score: state.score, coins: state.coins };
         setHud(shown);
