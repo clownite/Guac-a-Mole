@@ -8,6 +8,7 @@ import { CollectibleCard } from "./CollectibleCard";
 import { WatchPlayer } from "./WatchPlayer";
 import { formatCaptureDate } from "@/lib/card-piece";
 import { CARDS, LINKS, SHOP, ownedFrame } from "@/lib/data";
+import { calmTap } from "@/lib/haptic";
 import type { Card } from "@/lib/data";
 
 type Player = {
@@ -40,9 +41,6 @@ function bounceMascot(button: HTMLButtonElement, timer: { current: number }) {
   button.classList.add("salta");
   window.clearTimeout(timer.current);
   timer.current = window.setTimeout(() => button.classList.remove("salta"), 700);
-  const haptic = (window as unknown as { Telegram?: { WebApp?: { HapticFeedback?: { impactOccurred?: (style: string) => void } } } }).Telegram?.WebApp?.HapticFeedback;
-  if (haptic?.impactOccurred) haptic.impactOccurred("medium");
-  else navigator.vibrate?.(40);
 }
 
 async function api(path: string, init?: RequestInit) {
@@ -124,6 +122,29 @@ export function GameApp() {
     if (state.data.ledger) setLedger(state.data.ledger);
     setSaved(true);
   }
+
+  useEffect(() => {
+    const onTap = (event: PointerEvent) => {
+      if (event.button !== 0) return;
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      if (!target.closest("button, a")) return;
+      calmTap();
+    };
+    const onKeyTap = (event: MouseEvent) => {
+      if (event.detail !== 0) return;
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      if (!target.closest("button, a")) return;
+      calmTap();
+    };
+    window.addEventListener("pointerdown", onTap);
+    window.addEventListener("click", onKeyTap);
+    return () => {
+      window.removeEventListener("pointerdown", onTap);
+      window.removeEventListener("click", onKeyTap);
+    };
+  }, []);
 
   useEffect(() => {
     const start = () => {

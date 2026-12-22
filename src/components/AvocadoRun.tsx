@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AvocadoLogo } from "./Avocado";
+import { calmTap } from "@/lib/haptic";
 import { RUN_MS, STEP_MS, WORLD, createRun, stepRun, type RunState } from "@/lib/run";
 
 type Phase = "ready" | "count" | "play" | "over";
@@ -14,11 +15,6 @@ export type RunFinish = {
   coins: number;
   error?: string;
 };
-
-function haptic(kind: "light" | "medium") {
-  const buzz = (window as unknown as { Telegram?: { WebApp?: { HapticFeedback?: { impactOccurred?: (style: string) => void } } } }).Telegram?.WebApp?.HapticFeedback;
-  buzz?.impactOccurred?.(kind);
-}
 
 function drawRun(ctx: CanvasRenderingContext2D, state: RunState, logo: HTMLImageElement | null, sparks: { x: number; y: number; life: number }[]) {
   const sky = ctx.createLinearGradient(0, 0, 0, WORLD.height);
@@ -181,7 +177,7 @@ export function AvocadoRun({
       const state = runRef.current.state;
       if (!state.alive || state.t * 1000 >= RUN_MS) return;
       runRef.current.taps.push(Math.floor(state.t * 1000));
-      haptic("light");
+      calmTap();
     };
     const onPointer = (event: PointerEvent) => {
       event.preventDefault();
@@ -219,7 +215,7 @@ export function AvocadoRun({
       }
       if (state.coins > coinsBefore) {
         sparks.push({ x: WORLD.playerX + WORLD.playerW * 0.5, y: state.y - 48, life: 1 });
-        haptic("medium");
+        calmTap();
       }
       for (const spark of sparks) spark.life -= 0.08;
       while (sparks.length > 0 && sparks[0].life <= 0) sparks.shift();
