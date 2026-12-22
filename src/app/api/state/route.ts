@@ -2,6 +2,7 @@ import { getPlayer, ledgerFor } from "@/lib/game";
 import { json, requirePlayer } from "@/lib/http";
 import { rememberSession } from "@/lib/session";
 import { telegramUserFrom } from "@/lib/telegram";
+import { isOwnerRequest } from "@/lib/owner";
 import { refreshTelegramPhoto } from "@/lib/telegram-photo";
 
 export async function GET(request: Request) {
@@ -14,5 +15,5 @@ export async function GET(request: Request) {
   const ledger = await ledgerFor(auth.player.id);
   const headers = new Headers();
   headers.set("set-cookie", await rememberSession(request, auth.player.id));
-  return json({ player, ledger }, 200, headers);
+  return json({ player, ledger, owner: isOwnerRequest(request) }, 200, headers);
 }

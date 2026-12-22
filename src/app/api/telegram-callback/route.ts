@@ -21,6 +21,10 @@ export async function GET(request: Request) {
   });
   const telegram = telegramLoginFrom(fields);
   if (!telegram || !(await consumeTelegramLogin(fields.hash ?? ""))) return redirect(request, "/?telegram=errore");
+  const { readMaintenance } = await import("@/lib/maintenance");
+  const { ownerTelegramId } = await import("@/lib/owner");
+  const maintenance = await readMaintenance();
+  if (maintenance.on && telegram.id !== ownerTelegramId()) return redirect(request, "/?maintenance=1");
 
   const opened = await openTelegramLogin(request, telegram);
   if ("error" in opened || !("playerId" in opened)) return redirect(request, "/?telegram=errore");

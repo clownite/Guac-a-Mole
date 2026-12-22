@@ -57,6 +57,7 @@ export type PublicPlayer = {
   today: string;
   week: string;
   telegramLinked: boolean;
+  telegramId: string | null;
   playerCode: string | null;
   playBest: number;
   playPaid: number;
@@ -102,6 +103,7 @@ function toPublic(row: PlayerRow): PublicPlayer {
     today,
     week,
     telegramLinked: Boolean(row.telegram_id),
+    telegramId: row.telegram_id,
     playerCode: row.player_code,
     playBest: dateOnly(row.play_day) === today ? row.play_best : 0,
     playPaid: dateOnly(row.play_day) === today ? row.play_paid : 0,
@@ -160,6 +162,21 @@ async function readPlayer(id: string): Promise<PlayerRow | null> {
     [id],
   );
   return rows[0] ?? null;
+}
+
+export async function creditPlayer(id: string, amount: number, reason: string) {
+  await credit(id, amount, reason);
+  return getPlayer(id);
+}
+
+export async function creditByCode(code: string, amount: number) {
+  const clean = code.replace(/\s+/g, "").toUpperCase();
+  if (!/^GM-[0-9A-Z]{4}-[0-9A-Z]{4}$/.test(clean)) return { error: "Codice giocatore non valido" };
+  const rows = await sql<{ id: string }>("select id from players where player_code = $1", [clean]);
+  if (!rows[0]) return { error: "Codice giocatore non trovato" };
+  const player = await creditPlayer(rows[0].id, amount, "Accredito");
+  if (!player) return { error: "Giocatore non trovato" };
+  return { credited: amount, name: player.name, guac: player.guac };
 }
 
 async function credit(id: string, amount: number, reason: string) {

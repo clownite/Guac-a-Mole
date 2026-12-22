@@ -1,5 +1,6 @@
 import { cardLeaderboard, frameOf, leaderboard } from "@/lib/game";
 import { json } from "@/lib/http";
+import { maintenanceBlocks } from "@/lib/maintenance";
 import { currentPlayer } from "@/lib/session";
 import { refreshBoardPhotos } from "@/lib/telegram-photo";
 
@@ -11,6 +12,8 @@ function photoOf(row: { id: string; has_photo: boolean; photo_at: Date | string 
 }
 
 export async function GET(request: Request) {
+  const blocked = await maintenanceBlocks(request);
+  if (blocked) return json({ error: blocked.message, maintenance: true, message: blocked.message }, 503);
   const me = await currentPlayer(request);
   const [live, collection] = await Promise.all([leaderboard(), cardLeaderboard()]);
   if (me) await refreshBoardPhotos([...live, ...collection].map((row) => row.id)).catch(() => undefined);

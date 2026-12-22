@@ -1,9 +1,12 @@
 import { getPlayer } from "@/lib/game";
 import { json } from "@/lib/http";
+import { maintenanceBlocks } from "@/lib/maintenance";
 import { recoverPlayer, refuseCrossSite } from "@/lib/session";
 
 export async function POST(request: Request) {
   if (refuseCrossSite(request)) return json({ error: "Richiesta non valida" }, 403);
+  const blocked = await maintenanceBlocks(request);
+  if (blocked) return json({ error: blocked.message, maintenance: true, message: blocked.message }, 503);
   let code = "";
   try {
     const body = (await request.json()) as { code?: unknown };

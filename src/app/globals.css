@@ -245,6 +245,7 @@ a { color: var(--cy); }
   gap: 8px;
   font: 400 22px/1 var(--tit);
   text-shadow: 3px 3px 0 var(--mg);
+  white-space: nowrap;
 }
 
 .guac-pill {
@@ -259,6 +260,7 @@ a { color: var(--cy); }
   box-shadow: 3px 4px 0 var(--mg);
   color: var(--ye);
   font-weight: 800;
+  white-space: nowrap;
 }
 
 .hero {
@@ -1615,6 +1617,22 @@ h2 {
   color: var(--soft);
   font-weight: 650;
 }
+
+.owner-chip {
+  display: block;
+  width: 100%;
+  min-height: 40px;
+  margin: 0 0 12px;
+  border: 1px solid #ffffff55;
+  border-radius: 999px;
+  background: #160930;
+  color: var(--soft);
+  font-size: 14px;
+}
+.owner-panel { text-align: left; }
+.owner-panel h2, .owner-panel .kicker { text-align: center; }
+.owner-label { display: block; margin-top: 8px; color: var(--soft); font-size: 14px; }
+.owner-panel .btn { width: 100%; margin-top: 8px; }
 
 .name-gate {
   position: relative;

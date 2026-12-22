@@ -26,6 +26,7 @@ type Player = {
   title: string | null;
   weekEarned: number;
   telegramLinked: boolean;
+  telegramId: string | null;
   playerCode: string | null;
   playBest: number;
   playPaid: number;
@@ -128,6 +129,15 @@ export function GameApp() {
   const [recoveryCode, setRecoveryCode] = useState("");
   const [recoverInput, setRecoverInput] = useState("");
   const [race, setRace] = useState<{ builds: { id: string; name: string; score: number; fps: number }[]; label: string; live: boolean } | null>(null);
+  const [owner, setOwner] = useState(false);
+  const [ownerOpen, setOwnerOpen] = useState(false);
+  const [maintenanceOn, setMaintenanceOn] = useState(false);
+  const [maintenanceActive, setMaintenanceActive] = useState(false);
+  const [maintenanceMessage, setMaintenanceMessage] = useState("Manutenzione in corso. Torna tra poco.");
+  const [maintenanceDraft, setMaintenanceDraft] = useState("Manutenzione in corso. Torna tra poco.");
+  const [creditCode, setCreditCode] = useState("");
+  const [creditAmount, setCreditAmount] = useState("10");
+  const [maintenanceProgress, setMaintenanceProgress] = useState(8);
 
   const frame = player ? ownedFrame(player.cosmetics) : "";
 
@@ -161,15 +171,31 @@ export function GameApp() {
       setPlayer(null);
       return;
     }
+    if (data.maintenance) {
+      setMaintenanceOn(true);
+      setOwner(false);
+      if (typeof data.message === "string" && data.message) setMaintenanceMessage(data.message);
+      setPlayer(null);
+      return;
+    }
     if (!data.player) {
       setError(data.error || "Non riesco ad entrare nella League");
       return;
     }
+    setOwner(data.owner === true);
+    setMaintenanceOn(false);
     setPlayer(data.player);
     localStorage.setItem("guacha-league-name", data.player.name);
     const state = await api("/api/state");
+    if (state.data.maintenance) {
+      setMaintenanceOn(true);
+      setOwner(false);
+      setPlayer(null);
+      return;
+    }
     if (state.data.player) setPlayer(state.data.player);
     if (state.data.ledger) setLedger(state.data.ledger);
+    if (typeof state.data.owner === "boolean") setOwner(state.data.owner);
     setSaved(Boolean(state.data.player));
   }
 
@@ -252,6 +278,43 @@ export function GameApp() {
   }, [bootDone, progress]);
 
   useEffect(() => {
+    let cancelled = false;
+    const pull = () => {
+      api("/api/maintenance").then(({ data }) => {
+        if (cancelled) return;
+        const nextOwner = data.owner === true;
+        setOwner(nextOwner);
+        if (typeof data.message === "string" && data.message) {
+          setMaintenanceMessage(data.message);
+          setMaintenanceDraft((current) => (ownerOpen ? current : data.message));
+        }
+        setMaintenanceActive(data.on === true);
+        if (data.on && !nextOwner) {
+          setMaintenanceOn(true);
+          setPlayer(null);
+          setOwnerOpen(false);
+        } else {
+          setMaintenanceOn(false);
+        }
+      }).catch(() => undefined);
+    };
+    pull();
+    const timer = window.setInterval(pull, 5000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [ownerOpen]);
+
+  useEffect(() => {
+    if (!maintenanceOn || owner) return;
+    const timer = window.setInterval(() => {
+      setMaintenanceProgress((current) => (current >= 100 ? 8 : current + 4));
+    }, 180);
+    return () => window.clearInterval(timer);
+  }, [maintenanceOn, owner]);
+
+  useEffect(() => {
     if (!flipped) return;
     const button = document.querySelector(".card-show");
     button?.scrollIntoView({ block: "nearest", behavior: "smooth" });
@@ -326,6 +389,19 @@ export function GameApp() {
   }, [play]);
 
   const owned = useMemo(() => new Set(player?.cards ?? []), [player]);
+
+  if (maintenanceOn && !owner) {
+    return (
+      <main className="boot" aria-busy="true" aria-live="polite">
+        <AvocadoLogo className="logo-img boot-logo" alt="" />
+        <h1>Guacha League</h1>
+        <div className="boot-track" role="progressbar" aria-valuenow={maintenanceProgress} aria-valuemin={0} aria-valuemax={100} aria-label="Manutenzione">
+          <span style={{ width: `${maintenanceProgress}%` }} />
+        </div>
+        <p>{maintenanceMessage}</p>
+      </main>
+    );
+  }
 
   if (!entered) {
     return (
@@ -749,6 +825,11 @@ export function GameApp() {
       {tab === "guac" ? (
         <div className="page">
           <section className="panel wallet">
+            {owner ? (
+              <button className="owner-chip" type="button" onClick={() => setOwnerOpen(true)}>
+                Gestione
+              </button>
+            ) : null}
             <div className="wallet-top">
               <div>
                 <small>Portafoglio</small>
@@ -766,6 +847,7 @@ export function GameApp() {
             <p className="note">
               I Guac si guadagnano giocando e si spendono nei bordi. Le carte si ottengono guardando i video. I Guac sono punti di gioco: non sono un token, non si comprano e non si convertono in denaro.
             </p>
+            {player.telegramId ? <p className="muted">ID Telegram {player.telegramId}</p> : null}
             {player.playerCode ? (
               <div className="player-code">
                 <p className="kicker">Codice giocatore</p>
@@ -876,6 +958,91 @@ export function GameApp() {
               </div>
             ))}
           </section>
+        </div>
+      ) : null}
+
+      {ownerOpen && owner ? (
+        <div className="watch-sheet" role="dialog" aria-modal="true" aria-labelledby="owner-title">
+          <div className="watch-panel telegram-popup owner-panel">
+            <p className="kicker">Solo tu</p>
+            <h2 id="owner-title">Gestione</h2>
+            <label className="owner-label" htmlFor="credit-code">Codice giocatore</label>
+            <input
+              id="credit-code"
+              type="text"
+              value={creditCode}
+              autoComplete="off"
+              spellCheck={false}
+              placeholder="GM-XXXX-XXXX"
+              onChange={(event) => setCreditCode(event.target.value)}
+            />
+            <label className="owner-label" htmlFor="credit-amount">Guac</label>
+            <input
+              id="credit-amount"
+              type="text"
+              inputMode="numeric"
+              value={creditAmount}
+              onChange={(event) => setCreditAmount(event.target.value)}
+            />
+            <button
+              className="btn"
+              type="button"
+              onClick={async () => {
+                const data = await act("/api/owner", { action: "credit", code: creditCode, amount: Number(creditAmount) });
+                if (!data.error) flash(`Accreditati ${data.credited} Guac a ${data.name}`);
+              }}
+            >
+              Accredita
+            </button>
+            <button
+              className="btn ghost back"
+              type="button"
+              onClick={async () => {
+                const data = await act("/api/owner", { action: "credit", code: "me", amount: Number(creditAmount) });
+                if (!data.error) flash(`Accreditati ${data.credited} Guac a te`);
+              }}
+            >
+              Accredita a me
+            </button>
+            <button
+              className="btn ghost back"
+              type="button"
+              onClick={async () => {
+                const data = await api("/api/owner", { method: "POST", body: JSON.stringify({ action: "maintenance", on: !maintenanceOn }) });
+                if (data.data.error) setError(data.data.error);
+                else {
+                  setMaintenanceActive(data.data.on === true);
+                  flash(data.data.on ? "Manutenzione attiva" : "Manutenzione spenta");
+                }
+              }}
+            >
+              {maintenanceActive ? "Spegni manutenzione" : "Vai in manutenzione"}
+            </button>
+            <label className="owner-label" htmlFor="maintenance-text">Testo di manutenzione</label>
+            <input
+              id="maintenance-text"
+              type="text"
+              value={maintenanceDraft}
+              maxLength={160}
+              onChange={(event) => setMaintenanceDraft(event.target.value)}
+            />
+            <button
+              className="btn ghost back"
+              type="button"
+              onClick={async () => {
+                const data = await api("/api/owner", { method: "POST", body: JSON.stringify({ action: "message", message: maintenanceDraft }) });
+                if (data.data.error) setError(data.data.error);
+                else {
+                  if (typeof data.data.message === "string") setMaintenanceMessage(data.data.message);
+                  flash("Testo salvato");
+                }
+              }}
+            >
+              Salva il testo
+            </button>
+            {error ? <p className="err">{error}</p> : null}
+            <button className="btn ghost back" type="button" onClick={() => setOwnerOpen(false)}>Chiudi</button>
+          </div>
         </div>
       ) : null}
 
