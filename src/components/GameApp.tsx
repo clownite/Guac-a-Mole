@@ -394,7 +394,7 @@ export function GameApp() {
                   <AvocadoLogo className="logo-img play-logo" alt="" />
                   <span>
                     <b>Salto di Guacha</b>
-                    <span>{player.playCleared > 0 ? `Stanze finite ${player.playCleared}/10` : "Mappa, cursore e dieci stanze"}</span>
+                    <span>{player.playCleared > 0 ? `Stanze finite ${player.playCleared}/10` : "Mappa, cursore e dieci stanze"}. Entrata 2 Guac, 3 nella stanza 10</span>
                   </span>
                 </button>
                 <button className="play-card" type="button" onClick={() => setPlay("predict")}>
@@ -823,9 +823,12 @@ export function GameApp() {
         <AvocadoRun
           best={player.playBest}
           cleared={player.playCleared ?? 0}
+          guac={player.guac}
           onClose={() => setPlay("menu")}
           onStart={async (room) => {
             const { data } = await api("/api/run", { method: "POST", body: JSON.stringify({ action: "start", room }) });
+            if (data.player) setPlayer(data.player);
+            if (!data.error && Number(data.paid) > 0) flash(`-${data.paid} Guac`);
             return data;
           }}
           onFinish={async (token, inputs) => {

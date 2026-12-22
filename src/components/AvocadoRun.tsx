@@ -12,6 +12,7 @@ import {
   applyInput,
   bossSize,
   createRun,
+  entryCost,
   roomInfo,
   stepRun,
   type RunInput,
@@ -444,14 +445,16 @@ function drawRun(
 export function AvocadoRun({
   best,
   cleared,
+  guac,
   onClose,
   onStart,
   onFinish,
 }: {
   best: number;
   cleared: number;
+  guac: number;
   onClose: () => void;
-  onStart: (room: number) => Promise<{ token?: string; seed?: string; room?: number; cleared?: number; error?: string }>;
+  onStart: (room: number) => Promise<{ token?: string; seed?: string; room?: number; cleared?: number; paid?: number; error?: string }>;
   onFinish: (token: string, inputs: RunInput[]) => Promise<RunFinish>;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -470,6 +473,7 @@ export function AvocadoRun({
   const [result, setResult] = useState<RunFinish | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
+  const [paid, setPaid] = useState<number | null>(null);
   const runRef = useRef<{ token: string; seed: string; inputs: RunInput[]; taken: number; state: RunState } | null>(null);
   const held = useRef({ left: false, right: false });
 
@@ -649,6 +653,7 @@ export function AvocadoRun({
     setBusy(true);
     setNote("");
     setResult(null);
+    setPaid(null);
     const started = await onStart(room);
     setBusy(false);
     if (!started.token || !started.seed) {
@@ -658,6 +663,7 @@ export function AvocadoRun({
     held.current = { left: false, right: false };
     runRef.current = { token: started.token, seed: started.seed, inputs: [], taken: 0, state: createRun(started.seed, room) };
     setHud({ score: 0, coins: 0 });
+    setPaid(Number(started.paid) || 0);
     setPhase("count");
   }
 
@@ -669,6 +675,7 @@ export function AvocadoRun({
           <div>
             <p className="kicker">Storia degli avocado</p>
             <h2>Salto di Guacha</h2>
+            <b className="run-wallet">{guac} Guac</b>
           </div>
           <button className="run-close" type="button" onClick={onClose}>Chiudi</button>
         </div>
@@ -700,7 +707,7 @@ export function AvocadoRun({
               <button type="button" onClick={() => setCursor((value) => Math.min(10, value + 1))}>Giù</button>
               <button type="button" className="btn" onClick={() => choose(cursor)}>Scegli</button>
             </div>
-            <p className="note">Cursore sulla stanza {cursor}. Record di oggi: {best}</p>
+            <p className="note">Cursore sulla stanza {cursor}. Record di oggi: {best}. Entrare costa {entryCost(cursor)} Guac. Con 0 Guac puoi ancora entrare.</p>
             {note ? <p className="err">{note}</p> : null}
           </div>
         ) : null}
@@ -711,7 +718,7 @@ export function AvocadoRun({
             <p className="kicker">Stanza {info.id}</p>
             <h3>{info.name}</h3>
             <p>{info.story}</p>
-            <p className="note">Frecce o tasti per muoverti. Su o il tasto Salta per saltare. Sopra un seme, il salto lo ferma. Se cadi, perdi 2 Guac, e 3 nella stanza 10. Al massimo 8 Guac al giorno.</p>
+            <p className="note">Per entrare paghi {entryCost(room)} Guac. {guac <= 0 ? "Con 0 Guac entri lo stesso." : guac < entryCost(room) ? `Ora ne hai ${guac}, quindi paghi ${guac}.` : `Ora ne hai ${guac}.`} Frecce o tasti per muoverti. Su o il tasto Salta per saltare. Sopra un seme, il salto lo ferma. Se cadi, perdi 2 Guac, e 3 nella stanza 10. Al massimo 8 Guac al giorno per le cadute.</p>
             {note ? <p className="err">{note}</p> : null}
             <button className="btn" type="button" disabled={busy} onClick={() => { void begin(); }}>Entra</button>
             <button className="btn ghost" type="button" onClick={() => setPhase("map")}>Mappa</button>
@@ -743,6 +750,9 @@ export function AvocadoRun({
             <div className="run-stage">
               <canvas ref={canvasRef} className="run-canvas" width={WORLD.width} height={WORLD.height} />
               {phase === "count" ? <div className="run-count">{count}</div> : null}
+              {phase === "count" && paid !== null ? (
+                <p className="run-paid">{paid > 0 ? `Hai pagato ${paid} Guac. Ti restano ${guac}.` : "Sei entrato senza pagare Guac."}</p>
+              ) : null}
             </div>
             <div className="play-pad">
               <button type="button" onPointerDown={() => pushHold("left", true)} onPointerUp={() => pushHold("left", false)} onPointerLeave={() => pushHold("left", false)}>Sinistra</button>

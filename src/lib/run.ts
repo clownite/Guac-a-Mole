@@ -97,6 +97,10 @@ export function lossCost(room: number) {
   return room >= 10 ? 3 : 2;
 }
 
+export function entryCost(room: number) {
+  return room >= 10 ? 3 : 2;
+}
+
 export function buildRoom(seed: string, room: number) {
   const info = roomInfo(room);
   const rand = rngFrom(`${seed}:${info.id}`);

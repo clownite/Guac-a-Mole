@@ -4,7 +4,7 @@ import { CARDS, SHOP, ownedFrame } from "./data";
 import { canonicalBuildId, portwatchBoard } from "./portwatch";
 import { watchAnswersMatch, watchQuestions, type WatchQuestion } from "./watch-quiz";
 import { sql } from "./db";
-import { cleanInputs, guacForRun, lossCost, simulateRoom } from "./run";
+import { cleanInputs, entryCost, guacForRun, lossCost, simulateRoom } from "./run";
 import { romeToday, romeWeek } from "./time";
 import { youtubeVideoIsPublic } from "./youtube";
 
@@ -522,7 +522,7 @@ export async function unlockCard(
   return { player: (await getPlayer(id))! };
 }
 
-export async function startRun(id: string, room: number): Promise<{ token?: string; seed?: string; room?: number; best?: number; cleared?: number; error?: string }> {
+export async function startRun(id: string, room: number): Promise<{ token?: string; seed?: string; room?: number; best?: number; cleared?: number; paid?: number; player?: PublicPlayer; error?: string }> {
   const row = await readPlayer(id);
   if (!row) return { error: "Giocatore non trovato" };
   const cleared = Math.max(0, Math.min(10, Number(row.play_cleared) || 0));
@@ -530,19 +530,44 @@ export async function startRun(id: string, room: number): Promise<{ token?: stri
   if (room > cleared + 1) return { error: "Prima finisci la stanza precedente" };
   const token = randomBytes(24).toString("base64url");
   const seed = randomBytes(16).toString("base64url");
-  await sql(
-    `update players
-     set play_token = $2, play_seed = $3, play_started_at = now(), play_room = $4
-     where id = $1`,
-    [id, token, seed, room],
-  );
+  const cost = entryCost(room);
+  let paid = 0;
+  let started = false;
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    const fresh = await readPlayer(id);
+    if (!fresh) return { error: "Giocatore non trovato" };
+    const guac = Math.max(0, Number(fresh.guac) || 0);
+    paid = Math.min(cost, guac);
+    const saved = await sql<{ id: string }>(
+      `update players
+       set guac = guac - $2,
+           week_earned = greatest(0, week_earned - $2),
+           play_token = $3,
+           play_seed = $4,
+           play_started_at = now(),
+           play_room = $5
+       where id = $1 and guac = $6
+       returning id`,
+      [id, paid, token, seed, room, guac],
+    );
+    if (!saved[0]) continue;
+    started = true;
+    break;
+  }
+  if (!started) return { error: "La partita non è partita. Riprova." };
+  if (paid > 0) {
+    await sql("insert into ledger (player_id, amount, reason) values ($1, $2, $3)", [id, -paid, `Salto di Guacha: ingresso stanza ${room}`]);
+  }
   const today = romeToday();
+  const latest = await readPlayer(id);
   return {
     token,
     seed,
     room,
     cleared,
-    best: dateOnly(row.play_day) === today ? row.play_best : 0,
+    paid,
+    player: (await getPlayer(id)) ?? undefined,
+    best: latest && dateOnly(latest.play_day) === today ? latest.play_best : 0,
   };
 }
 
