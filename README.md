@@ -10,7 +10,7 @@ Si gioca, si guadagnano **Guac** (la valuta avocado) e si sbloccano le carte dei
 - Salto di Guacha: un gioco breve con il logo avocado. Il server rifà la partita dai salti e salva il record del giorno
 - Pronostico settimanale
 - Collezione documentari: ogni carta lucida si ottiene solo dopo aver visto il video, e si gira con un tocco
-- Bottega di titoli e bordi
+- Bottega di bordi, con un glow lento in classifica
 - Classifica settimanale dei Guac e classifica di chi ha più carte
 
 I Guac sono punti di gioco. Non sono un token e non si convertono in denaro.

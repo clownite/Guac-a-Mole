@@ -1,6 +1,6 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { cardSerial } from "./card-piece";
-import { CARDS, SHOP } from "./data";
+import { CARDS, SHOP, ownedFrame } from "./data";
 import { canonicalBuildId, portwatchBoard } from "./portwatch";
 import { cleanTaps, guacForRun, simulateRun } from "./run";
 import { watchAnswersMatch, watchQuestions, type WatchQuestion } from "./watch-quiz";
@@ -611,11 +611,10 @@ export async function buyItem(id: string, itemId: string): Promise<{ player: Pub
   const bought = await sql<{ guac: number }>(
     `update players
      set guac = guac - $2,
-         cosmetics = cosmetics || jsonb_build_array($3::text),
-         title = case when $4 then $5 else title end
+         cosmetics = cosmetics || jsonb_build_array($3::text)
      where id = $1 and guac >= $2 and not (cosmetics ? $3)
      returning guac`,
-    [id, item.cost, item.id, item.kind === "title", item.name],
+    [id, item.cost, item.id],
   );
   if (!bought[0]) {
     const fresh = (await getPlayer(id))!;
@@ -634,8 +633,8 @@ export async function ledgerFor(id: string) {
 
 export async function leaderboard() {
   const week = romeWeek();
-  return sql<{ id: string; name: string; title: string | null; week_earned: number }>(
-    `select id, name, title, week_earned from players
+  return sql<{ id: string; name: string; cosmetics: string[] | string; week_earned: number }>(
+    `select id, name, cosmetics, week_earned from players
      where week_key = $1
      order by week_earned desc, name asc
      limit 20`,
@@ -644,11 +643,15 @@ export async function leaderboard() {
 }
 
 export async function cardLeaderboard() {
-  return sql<{ id: string; name: string; title: string | null; cards: number }>(
-    `select id, name, title, jsonb_array_length(cards) as cards
+  return sql<{ id: string; name: string; cosmetics: string[] | string; cards: number }>(
+    `select id, name, cosmetics, jsonb_array_length(cards) as cards
      from players
      where jsonb_array_length(cards) > 0
      order by cards desc, name asc
      limit 20`,
   );
+}
+
+export function frameOf(cosmetics: unknown) {
+  return ownedFrame(asCards(cosmetics));
 }

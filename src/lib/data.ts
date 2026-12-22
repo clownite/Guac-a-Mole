@@ -47,18 +47,21 @@ export type ShopItem = {
   name: string;
   blurb: string;
   cost: number;
-  kind: "title" | "frame";
+  kind: "frame";
 };
 
+export const FRAME_RANK = ["frame-avocado", "frame-oro", "frame-magenta", "frame-ciano"];
+
+export function ownedFrame(cosmetics: string[]) {
+  const id = FRAME_RANK.find((item) => cosmetics.includes(item));
+  return id ? id.slice("frame-".length) : "";
+}
+
 export const SHOP: ShopItem[] = [
-  { id: "title-avocado", name: "Titolo Avocado", blurb: "Compari in classifica come Avocado.", cost: 40, kind: "title" },
-  { id: "title-mole", name: "Guac a Mole", blurb: "Il nome del canale, accanto al tuo.", cost: 70, kind: "title" },
-  { id: "title-re", name: "Re degli Avocadi", blurb: "Il titolo più giallo della League.", cost: 90, kind: "title" },
-  { id: "title-strada", name: "Re della strada", blurb: "Per chi resta in testa tutta la settimana.", cost: 120, kind: "title" },
-  { id: "frame-ciano", name: "Bordo ciano", blurb: "La carta di oggi prende il ciano.", cost: 55, kind: "frame" },
-  { id: "frame-magenta", name: "Bordo magenta", blurb: "La carta di oggi prende il magenta.", cost: 55, kind: "frame" },
-  { id: "frame-oro", name: "Bordo oro", blurb: "Un bordo giallo, come i Guac.", cost: 80, kind: "frame" },
-  { id: "frame-avocado", name: "Bordo avocado", blurb: "Il bordo verde di Guacha.", cost: 110, kind: "frame" },
+  { id: "frame-ciano", name: "Bordo ciano", blurb: "In classifica il tuo nome prende un bordo ciano, con un glow lento.", cost: 55, kind: "frame" },
+  { id: "frame-magenta", name: "Bordo magenta", blurb: "In classifica il tuo nome prende un bordo magenta, con un glow lento.", cost: 55, kind: "frame" },
+  { id: "frame-oro", name: "Bordo oro", blurb: "In classifica il tuo nome prende un bordo oro, con un glow lento.", cost: 80, kind: "frame" },
+  { id: "frame-avocado", name: "Bordo avocado", blurb: "In classifica il tuo nome prende il bordo verde di Guacha, con un glow lento.", cost: 110, kind: "frame" },
 ];
 
 export const LINKS = {

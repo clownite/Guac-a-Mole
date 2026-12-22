@@ -6,7 +6,7 @@ import { AvocadoRun } from "./AvocadoRun";
 import { CollectibleCard } from "./CollectibleCard";
 import { WatchPlayer } from "./WatchPlayer";
 import { formatCaptureDate } from "@/lib/card-piece";
-import { CARDS, LINKS, SHOP } from "@/lib/data";
+import { CARDS, LINKS, SHOP, ownedFrame } from "@/lib/data";
 import type { Card } from "@/lib/data";
 
 type Player = {
@@ -28,13 +28,6 @@ type Player = {
 
 type Tab = "home" | "gioca" | "carte" | "classifica" | "guac";
 type PlayMode = "menu" | "run" | "predict";
-
-const FRAME_RANK = ["frame-avocado", "frame-oro", "frame-magenta", "frame-ciano"];
-
-function ownedFrame(cosmetics: string[]) {
-  const id = FRAME_RANK.find((item) => cosmetics.includes(item));
-  return id ? id.slice("frame-".length) : "";
-}
 
 function telegramInitData() {
   return (window as unknown as { Telegram?: { WebApp?: { initData?: string } } }).Telegram?.WebApp?.initData ?? "";
@@ -65,8 +58,8 @@ export function GameApp() {
   const [toast, setToast] = useState("");
   const [error, setError] = useState("");
   const [jump, setJump] = useState(false);
-  const [board, setBoard] = useState<{ name: string; title: string | null; week: number; sample?: boolean; you?: boolean }[]>([]);
-  const [cardBoard, setCardBoard] = useState<{ name: string; title: string | null; cards: number; you?: boolean }[]>([]);
+  const [board, setBoard] = useState<{ name: string; frame: string; week: number; sample?: boolean; you?: boolean }[]>([]);
+  const [cardBoard, setCardBoard] = useState<{ name: string; frame: string; cards: number; you?: boolean }[]>([]);
   const [showing, setShowing] = useState<Card | null>(null);
   const [ledger, setLedger] = useState<{ amount: number; reason: string }[]>([]);
   const [saved, setSaved] = useState(false);
@@ -176,8 +169,8 @@ export function GameApp() {
   useEffect(() => {
     if (tab !== "classifica") return;
     api("/api/leaderboard").then(({ data }) => {
-      const live = (data.live ?? []) as { name: string; title: string | null; week: number; you?: boolean }[];
-      const collection = (data.collection ?? []) as { name: string; title: string | null; cards: number; you?: boolean }[];
+      const live = (data.live ?? []) as { name: string; frame: string; week: number; you?: boolean }[];
+      const collection = (data.collection ?? []) as { name: string; frame: string; cards: number; you?: boolean }[];
       setBoard([...live].sort((a, b) => b.week - a.week));
       setCardBoard([...collection].sort((a, b) => b.cards - a.cards || a.name.localeCompare(b.name)));
     });
@@ -570,17 +563,17 @@ export function GameApp() {
 
       {tab === "classifica" ? (
         <div className="page">
-          <section className="panel ciano">
+          <section className="panel">
             <p className="kicker">Questa settimana</p>
             <h2>Avocadi</h2>
             <p className="muted">Guac guadagnati da lunedì. Tu ne hai {player.weekEarned}.</p>
             {board.length === 0 ? <p className="muted">Ancora nessuno in classifica questa settimana.</p> : null}
             <div className="board">
               {board.map((row, i) => (
-                <div className={`board-row ${i < 3 ? "top" : ""} ${row.you ? "you" : ""}`} key={`week-${row.name}-${i}`}>
+                <div className={`board-row ${i < 3 ? "top" : ""} ${row.you ? "you" : ""} ${row.frame ? `frame-${row.frame}` : ""}`} key={`week-${row.name}-${i}`}>
                   <span className="rank">{i + 1}</span>
                   <span>
-                    {row.name}{row.title ? ` · ${row.title}` : ""}
+                    {row.name}
                     {row.you ? " · tu" : ""}
                   </span>
                   <b>{row.week}</b>
@@ -595,10 +588,10 @@ export function GameApp() {
             {cardBoard.length === 0 ? <p className="muted">Ancora nessuno ha una carta.</p> : null}
             <div className="board">
               {cardBoard.map((row, i) => (
-                <div className={`board-row ${i < 3 ? "top" : ""} ${row.you ? "you" : ""}`} key={`cards-${row.name}-${i}`}>
+                <div className={`board-row ${i < 3 ? "top" : ""} ${row.you ? "you" : ""} ${row.frame ? `frame-${row.frame}` : ""}`} key={`cards-${row.name}-${i}`}>
                   <span className="rank">{i + 1}</span>
                   <span>
-                    {row.name}{row.title ? ` · ${row.title}` : ""}
+                    {row.name}
                     {row.you ? " · tu" : ""}
                   </span>
                   <b>{row.cards}</b>
@@ -627,7 +620,7 @@ export function GameApp() {
               <p className="muted">Guac, la valuta avocado della League</p>
             </div>
             <p className="note">
-              I Guac si guadagnano giocando e si spendono in titoli e bordi. Le carte si ottengono guardando i video. I Guac sono punti di gioco: non sono un token, non si comprano e non si convertono in denaro.
+              I Guac si guadagnano giocando e si spendono nei bordi. Le carte si ottengono guardando i video. I Guac sono punti di gioco: non sono un token, non si comprano e non si convertono in denaro.
             </p>
           </section>
           <section className="panel">
