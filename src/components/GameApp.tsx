@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AvocadoCoin, AvocadoLogo, Guacha } from "./Avocado";
+import { AvocadoCoin, AvocadoLogo } from "./Avocado";
+import { LivingLogo } from "./LivingLogo";
 import { HomeNote } from "./HomeNote";
 import { AvocadoRun } from "./AvocadoRun";
 import { CollectibleCard } from "./CollectibleCard";
@@ -329,7 +330,7 @@ export function GameApp() {
                 bounceMascot(event.currentTarget, mascotTimer);
               }}
             >
-              <Guacha jumping={false} />
+              <LivingLogo />
             </button>
             <HomeNote name={player.name} />
           </section>

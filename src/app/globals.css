@@ -267,9 +267,32 @@ a { color: var(--cy); }
   box-shadow: none;
 }
 
-.mascot .logo-img {
+.mascot .logo-img,
+.mascot-smile {
   pointer-events: none;
   -webkit-user-drag: none;
+}
+
+.mascot-face {
+  position: relative;
+  display: block;
+  height: 100%;
+  aspect-ratio: 448 / 607;
+  margin: 0 auto;
+}
+
+.mascot-face .logo-img,
+.mascot-smile {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.mascot-smile {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  filter: drop-shadow(4px 6px 0 rgba(0,0,0,.45));
 }
 
 .logo-img {
@@ -280,7 +303,7 @@ a { color: var(--cy); }
   filter: drop-shadow(4px 6px 0 rgba(0,0,0,.45));
 }
 
-.mascot.salta .logo-img { animation: salto 0.7s ease; }
+.mascot.salta .mascot-face { animation: salto 0.7s ease; }
 
 .gate-logo {
   width: 168px;
