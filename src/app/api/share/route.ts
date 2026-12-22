@@ -14,12 +14,16 @@ function jpegFromBase64(value: string) {
   const image = Buffer.from(value, "base64");
   if (image.length < 32 || image.length > 1_200_000) return null;
   if (image[0] !== 0xff || image[1] !== 0xd8 || image[2] !== 0xff) return null;
+  if (image[image.length - 2] !== 0xff || image[image.length - 1] !== 0xd9) return null;
   return image;
 }
 
 export async function POST(request: Request) {
   const auth = await requirePlayer(request, true);
   if (auth.error) return auth.error;
+
+  const length = Number(request.headers.get("content-length") ?? "0");
+  if (Number.isFinite(length) && length > 2_000_000) return json({ error: "Immagine della carta non valida" }, 400);
 
   let cardId = "";
   let imageText = "";
@@ -34,6 +38,21 @@ export async function POST(request: Request) {
   const card = CARDS.find((item) => item.id === cardId);
   const player = await getPlayer(auth.player.id);
   if (!card || !player?.cards.includes(cardId)) return json({ error: "Questa carta non è tua" }, 400);
+
+  const telegram = telegramUserFrom(request);
+  const token = process.env.BOT_TOKEN?.trim() ?? "";
+  const published = (process.env.CURSOR_APP_ID?.trim() ?? "") !== "";
+  if (!telegram || !token || !published) {
+    return json({ error: "Apri Guacha League da Telegram per scegliere la chat" }, 400);
+  }
+  const linked = await sql<{ telegram_id: string | null }>(
+    "select telegram_id from players where id = $1",
+    [auth.player.id],
+  );
+  if (!linked[0]?.telegram_id || linked[0].telegram_id !== telegram.id) {
+    return json({ error: "Collega Telegram per condividere la carta" }, 400);
+  }
+
   const image = jpegFromBase64(imageText);
   if (!image) return json({ error: "Immagine della carta non valida" }, 400);
 
@@ -50,27 +69,16 @@ export async function POST(request: Request) {
     [id, auth.player.id, cardId, image],
   );
 
-  const telegram = telegramUserFrom(request);
-  const token = process.env.BOT_TOKEN?.trim() ?? "";
-  const published = (process.env.CURSOR_APP_ID?.trim() ?? "") !== "";
-  if (!telegram || !token || !published) {
-    return json({ error: "Apri Guacha League da Telegram per scegliere la chat", imageReady: true }, 400);
-  }
-  const linked = await sql<{ telegram_id: string | null }>(
-    "select telegram_id from players where id = $1",
-    [auth.player.id],
-  );
-  if (!linked[0]?.telegram_id || linked[0].telegram_id !== telegram.id) {
-    return json({ error: "Collega Telegram per condividere la carta" }, 400);
-  }
-
   const capture = player.captures[cardId];
   const caption = capture
     ? `${card.title} · ATK ${card.atk} · DEF ${card.def} · #${capture.serial} · Catturata il ${formatCaptureDate(capture.capturedAt)}`
     : `${card.title} · ATK ${card.atk} · DEF ${card.def}`;
   const photoUrl = `${PUBLIC_ORIGIN}/api/share/${id}`;
   const userId = Number(telegram.id);
-  if (!Number.isSafeInteger(userId)) return json({ error: "Account Telegram non valido" }, 400);
+  if (!Number.isSafeInteger(userId)) {
+    await sql("delete from card_shares where id = $1", [id]);
+    return json({ error: "Account Telegram non valido" }, 400);
+  }
 
   const response = await fetch(`https://api.telegram.org/bot${token}/savePreparedInlineMessage`, {
     method: "POST",
@@ -96,6 +104,7 @@ export async function POST(request: Request) {
   const body = (await response.json().catch(() => null)) as { ok?: boolean; result?: { id?: unknown } } | null;
   const messageId = typeof body?.result?.id === "string" ? body.result.id : "";
   if (!response.ok || !body?.ok || !messageId) {
+    await sql("delete from card_shares where id = $1", [id]);
     return json({ error: "Telegram non ha preparato la carta. Riprova." }, 502);
   }
   return json({ messageId });

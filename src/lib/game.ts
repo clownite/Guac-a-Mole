@@ -327,6 +327,7 @@ export async function syncWatch(
   id: string,
   cardId: string,
   token: string,
+  position: number,
 ): Promise<{
   player: PublicPlayer;
   complete: boolean;
@@ -344,36 +345,51 @@ export async function syncWatch(
   if (!(await readWatch(id, cardId, token))) {
     return { player: toPublic(row), complete: false, watchedSeconds: 0, needed, error: "Apri il video prima di continuare" };
   }
+  if (!Number.isFinite(position) || position < 0 || position > card.seconds + 2) {
+    return { player: toPublic(row), complete: false, watchedSeconds: 0, needed, error: "Visione non valida" };
+  }
+
+  const current = await sql<{
+    watched_seconds: number;
+    last_position: number | null;
+    elapsed: number;
+    session_base_seconds: number;
+    opened: number;
+  }>(
+    `select watched_seconds, last_position,
+            extract(epoch from (now() - coalesce(session_started_at, now()))) as elapsed,
+            session_base_seconds,
+            extract(epoch from (now() - coalesce(session_opened_at, session_started_at, now()))) as opened
+     from card_watches
+     where player_id = $1 and card_id = $2 and watch_token = $3 and session_running = true`,
+    [id, cardId, token],
+  );
+  const watch = current[0];
+  if (!watch) {
+    return { player: toPublic(row), complete: false, watchedSeconds: 0, needed, error: "Visione non valida" };
+  }
+  const elapsed = Number(watch.elapsed) || 0;
+  const previous = watch.last_position == null ? null : Number(watch.last_position);
+  const advance = previous == null ? 0 : position - previous;
+  const playingThrough = previous != null && elapsed >= 2 && elapsed <= 8 && advance >= 0.35 && advance <= elapsed + 1.25;
+  const added = playingThrough ? Math.min(6, Math.floor(elapsed), Math.floor(advance)) : 0;
+  const wall = Math.max(0, Math.floor(Number(watch.opened) || 0));
+  const nextSeconds = Math.min(card.seconds, Number(watch.session_base_seconds) + wall, Number(watch.watched_seconds) + added);
 
   const credited = await sql<{ watched_seconds: number }>(
-    `update card_watches as watch
-     set watched_seconds = least(
-           $4,
-           watch.session_base_seconds + greatest(0, floor(extract(epoch from (now() - coalesce(watch.session_opened_at, watch.session_started_at))))::int),
-           watch.watched_seconds + credit.added
-         ),
+    `update card_watches
+     set watched_seconds = $4,
+         last_position = $5,
          session_started_at = now(),
          updated_at = now()
-     from (
-       select
-         case
-           when extract(epoch from (now() - coalesce(session_started_at, now()))) < 2 then 0
-           when extract(epoch from (now() - coalesce(session_started_at, now()))) > 8 then 0
-           else least(
-             6,
-             floor(extract(epoch from (now() - session_started_at)))::int
-           )
-         end as added
-       from card_watches
-       where player_id = $1 and card_id = $2 and watch_token = $3 and session_running = true
-     ) as credit
-     where watch.player_id = $1 and watch.card_id = $2 and watch.watch_token = $3 and watch.session_running = true
+     where player_id = $1 and card_id = $2 and watch_token = $3 and session_running = true
+       and watched_seconds = $6
        and exists (
          select 1 from players
          where id = $1 and active_watch_card = $2 and active_watch_token = $3
        )
-     returning watch.watched_seconds`,
-    [id, cardId, token, card.seconds],
+     returning watched_seconds`,
+    [id, cardId, token, nextSeconds, position, Number(watch.watched_seconds) || 0],
   );
   if (!credited[0]) {
     return { player: toPublic(row), complete: false, watchedSeconds: 0, needed, error: "Visione non valida" };

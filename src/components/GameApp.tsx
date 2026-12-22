@@ -239,7 +239,7 @@ export function GameApp() {
       const advanced = position > lastPlayhead.current + 0.4;
       if (document.visibilityState !== "visible" || !playing || !advanced) return;
       lastPlayhead.current = position;
-      api("/api/watch", { method: "POST", body: JSON.stringify({ cardId: watching.id, sync: true, token }) }).then(async ({ data }) => {
+      api("/api/watch", { method: "POST", body: JSON.stringify({ cardId: watching.id, sync: true, token, position }) }).then(async ({ data }) => {
         if (cancelled) return;
         if (typeof data.watchedSeconds === "number" && typeof data.needed === "number" && data.needed > 0) {
           setWatchPercent((data.watchedSeconds / data.needed) * 100);
