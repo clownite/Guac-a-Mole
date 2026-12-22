@@ -2,7 +2,8 @@ import { cardLeaderboard, frameOf, inkOf, leaderboard } from "@/lib/game";
 import { json } from "@/lib/http";
 import { maintenanceBlocks } from "@/lib/maintenance";
 import { currentPlayer } from "@/lib/session";
-import { refreshBoardPhotos } from "@/lib/telegram-photo";
+import { telegramUserFrom } from "@/lib/telegram";
+import { refreshBoardPhotos, refreshTelegramPhoto } from "@/lib/telegram-photo";
 
 function photoOf(row: { id: string; has_photo: boolean; photo_at: Date | string | null }) {
   if (!row.has_photo) return null;
@@ -16,7 +17,11 @@ export async function GET(request: Request) {
   if (blocked) return json({ error: blocked.message, maintenance: true, message: blocked.message }, 503);
   const me = await currentPlayer(request);
   const [live, collection] = await Promise.all([leaderboard(), cardLeaderboard()]);
-  if (me) await refreshBoardPhotos([...live, ...collection].map((row) => row.id)).catch(() => undefined);
+  if (me) {
+    const telegram = telegramUserFrom(request);
+    await refreshTelegramPhoto(me.id, telegram?.photoUrl).catch(() => undefined);
+    await refreshBoardPhotos([...live, ...collection].map((row) => row.id)).catch(() => undefined);
+  }
   const [freshLive, freshCollection] = await Promise.all([leaderboard(), cardLeaderboard()]);
   return json({
     live: freshLive.map((row) => ({

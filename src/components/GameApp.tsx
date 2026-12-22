@@ -1243,12 +1243,46 @@ function TelegramConnect({ onLinked }: { onLinked: (player: Player) => void }) {
 }
 
 function BoardPhoto({ photo }: { photo?: string | null }) {
-  const [failed, setFailed] = useState(false);
-  const showPhoto = Boolean(photo) && !failed;
+  const [src, setSrc] = useState("/logo.png");
+  const [failed, setFailed] = useState(!photo);
+
+  useEffect(() => {
+    setFailed(!photo);
+    setSrc("/logo.png");
+    if (!photo) return;
+    let objectUrl = "";
+    let cancelled = false;
+    const initData = telegramInitData();
+    fetch(photo, {
+      credentials: "include",
+      headers: initData ? { "x-telegram-init-data": initData } : {},
+    })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("photo");
+        const blob = await response.blob();
+        if (blob.type && !blob.type.startsWith("image/")) throw new Error("photo");
+        objectUrl = URL.createObjectURL(blob);
+        if (cancelled) {
+          URL.revokeObjectURL(objectUrl);
+          return;
+        }
+        setSrc(objectUrl);
+        setFailed(false);
+      })
+      .catch(() => {
+        if (!cancelled) setFailed(true);
+      });
+    return () => {
+      cancelled = true;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [photo]);
+
+  const showPhoto = Boolean(photo) && !failed && src !== "/logo.png";
   return (
     <img
       className={`board-photo${showPhoto ? "" : " fallback"}`}
-      src={showPhoto ? photo ?? "/logo.png" : "/logo.png"}
+      src={showPhoto ? src : "/logo.png"}
       alt=""
       onError={() => setFailed(true)}
     />

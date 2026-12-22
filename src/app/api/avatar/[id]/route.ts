@@ -1,9 +1,11 @@
-import { maintenanceBlocks } from "@/lib/maintenance";
+import { readMaintenance } from "@/lib/maintenance";
+import { requestIsOwner } from "@/lib/owner";
 import { readTelegramPhoto } from "@/lib/telegram-photo";
 import { currentPlayer } from "@/lib/session";
 
 export async function GET(request: Request, context: { params: Promise<{ id: string }> }) {
-  if (await maintenanceBlocks(request)) return new Response("Not found", { status: 404 });
+  const maintenance = await readMaintenance();
+  if (maintenance.on && !(await requestIsOwner(request))) return new Response("Not found", { status: 404 });
   const me = await currentPlayer(request);
   if (!me) return new Response("Not found", { status: 404 });
   const { id } = await context.params;

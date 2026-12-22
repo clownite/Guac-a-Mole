@@ -3,6 +3,7 @@ import { imageBytes } from "./share-image";
 import { safeTelegramPhotoUrl } from "./telegram";
 
 const FRESH_MS = 12 * 60 * 60 * 1000;
+const RETRY_MS = 10 * 60 * 1000;
 const MAX_BYTES = 400_000;
 const FETCH_MS = 4000;
 
@@ -14,10 +15,11 @@ type PhotoRow = {
   telegram_photo_at: Date | string | null;
 };
 
-function fresh(at: Date | string | null) {
+function fresh(at: Date | string | null, hasPhoto: boolean) {
   if (!at) return false;
   const time = at instanceof Date ? at.getTime() : Date.parse(at);
-  return Number.isFinite(time) && Date.now() - time < FRESH_MS;
+  const windowMs = hasPhoto ? FRESH_MS : RETRY_MS;
+  return Number.isFinite(time) && Date.now() - time < windowMs;
 }
 
 function imageKind(bytes: Buffer): { type: string } | null {
@@ -77,14 +79,16 @@ async function fetchBotPhoto(telegramId: string) {
   if (!listed.ok) return null;
   const body = (await listed.json()) as {
     ok?: boolean;
-    result?: { photos?: { file_id?: unknown; width?: unknown }[][] };
+    result?: { total_count?: unknown; photos?: { file_id?: unknown; width?: unknown }[][] };
   };
-  const sizes = body.ok ? body.result?.photos?.[0] ?? [] : [];
+  if (!body.ok) return null;
+  const sizes = body.result?.photos?.[0] ?? [];
+  if (sizes.length === 0) return body.result?.total_count === 0 ? "none" : null;
   const chosen =
     sizes.find((size) => typeof size.width === "number" && size.width >= 160 && typeof size.file_id === "string") ??
     [...sizes].reverse().find((size) => typeof size.file_id === "string");
   const fileId = typeof chosen?.file_id === "string" ? chosen.file_id : "";
-  if (!fileId || fileId.length > 200) return null;
+  if (!fileId || fileId.length > 512) return null;
 
   const file = await fetch(`https://api.telegram.org/bot${token}/getFile?file_id=${encodeURIComponent(fileId)}`, {
     cache: "no-store",
@@ -117,16 +121,21 @@ export async function refreshTelegramPhoto(playerId: string, photoUrl?: string) 
     [playerId],
   );
   const row = rows[0];
-  if (!row?.telegram_id || fresh(row.telegram_photo_at)) return;
+  const hasPhoto = Boolean(imageBytes(row?.telegram_photo));
+  if (!row?.telegram_id || fresh(row.telegram_photo_at, hasPhoto)) return;
 
   try {
     const fromUrl = photoUrl ? await fetchPhotoUrl(photoUrl) : null;
-    const photo = fromUrl ?? (await fetchBotPhoto(row.telegram_id));
-    if (photo) {
-      await savePhoto(playerId, photo);
+    if (fromUrl) {
+      await savePhoto(playerId, fromUrl);
       return;
     }
-    if (process.env.BOT_TOKEN?.trim() || photoUrl) await savePhoto(playerId, null);
+    const bot = await fetchBotPhoto(row.telegram_id);
+    if (bot && bot !== "none") {
+      await savePhoto(playerId, bot);
+      return;
+    }
+    if (bot === "none") await savePhoto(playerId, null);
   } catch {
     // Keep the previous photo if Telegram does not answer.
   }
@@ -139,8 +148,12 @@ export async function refreshBoardPhotos(playerIds: string[]) {
     `select id from players
      where id = any($1::text[])
        and telegram_id is not null
-       and (telegram_photo_at is null or telegram_photo_at < now() - interval '12 hours')
-     limit 8`,
+       and (
+         (telegram_photo is null and (telegram_photo_at is null or telegram_photo_at < now() - interval '10 minutes'))
+         or (telegram_photo is not null and (telegram_photo_at is null or telegram_photo_at < now() - interval '12 hours'))
+       )
+     order by (telegram_photo is null) desc, telegram_photo_at asc nulls first
+     limit 12`,
     [unique],
   );
   for (let i = 0; i < rows.length; i += 3) {
