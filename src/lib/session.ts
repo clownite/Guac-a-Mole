@@ -1,7 +1,7 @@
 import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 import { getIdentity } from "../../cursor/identity";
-import { sql } from "./db";
+import { sql, sqlTransaction } from "./db";
 import { telegramUserFrom } from "./telegram";
 import { cleanName, romeWeek } from "./time";
 
@@ -232,33 +232,23 @@ function clientKey(request: Request) {
 
 async function allowAttempt(request: Request, kind: "new" | "recover" | "telegram", perKey: number) {
   const key = clientKey(request);
-  const rows = await sql<{ inserted: number }>(
-    `with locked as (
-       select pg_advisory_xact_lock(hashtext($1), hashtext($2)) as held
-     ),
-     cleaned as (
-       delete from session_attempts
-       where kind = $1 and ip_hash = $2 and created_at < now() - interval '2 hours'
-         and exists (select 1 from locked)
-       returning 1
-     ),
-     recent as (
-       select count(*)::int as n
+  return sqlTransaction(async (query) => {
+    await query("select pg_advisory_xact_lock(hashtext($1), hashtext($2))", [kind, key]);
+    await query(
+      `delete from session_attempts
+       where kind = $1 and ip_hash = $2 and created_at < now() - interval '2 hours'`,
+      [kind, key],
+    );
+    const recent = await query<{ n: number }>(
+      `select count(*)::int as n
        from session_attempts
-       where kind = $1 and ip_hash = $2 and created_at > now() - interval '1 hour'
-         and exists (select 1 from locked)
-     ),
-     ins as (
-       insert into session_attempts (ip_hash, kind)
-       select $2, $1
-       from recent
-       where recent.n < $3::int
-       returning 1
-     )
-     select coalesce((select count(*)::int from ins), 0) as inserted`,
-    [kind, key, perKey],
-  );
-  return Number(rows[0]?.inserted ?? 0) > 0;
+       where kind = $1 and ip_hash = $2 and created_at > now() - interval '1 hour'`,
+      [kind, key],
+    );
+    if (Number(recent[0]?.n ?? 0) >= perKey) return false;
+    await query("insert into session_attempts (ip_hash, kind) values ($1, $2)", [key, kind]);
+    return true;
+  });
 }
 
 async function allowNewPlayer(request: Request) {
