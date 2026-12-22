@@ -1055,10 +1055,11 @@ export function GameApp() {
               className="btn ghost back"
               type="button"
               onClick={async () => {
-                const data = await api("/api/owner", { method: "POST", body: JSON.stringify({ action: "maintenance", on: !maintenanceOn }) });
+                const data = await api("/api/owner", { method: "POST", body: JSON.stringify({ action: "maintenance", on: !maintenanceActive }) });
                 if (data.data.error) setError(data.data.error);
                 else {
                   setMaintenanceActive(data.data.on === true);
+                  if (!data.data.on) setMaintenanceOn(false);
                   flash(data.data.on ? "Manutenzione attiva" : "Manutenzione spenta");
                 }
               }}
