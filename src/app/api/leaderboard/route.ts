@@ -13,7 +13,7 @@ function photoOf(row: { id: string; has_photo: boolean; photo_at: Date | string 
 export async function GET(request: Request) {
   const me = await currentPlayer(request);
   const [live, collection] = await Promise.all([leaderboard(), cardLeaderboard()]);
-  await refreshBoardPhotos([...live, ...collection].map((row) => row.id)).catch(() => undefined);
+  if (me) await refreshBoardPhotos([...live, ...collection].map((row) => row.id)).catch(() => undefined);
   const [freshLive, freshCollection] = await Promise.all([leaderboard(), cardLeaderboard()]);
   return json({
     live: freshLive.map((row) => ({

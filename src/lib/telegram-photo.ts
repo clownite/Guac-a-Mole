@@ -34,18 +34,37 @@ async function readBytes(response: Response) {
   if (!response.ok) return null;
   const length = Number(response.headers.get("content-length") ?? 0);
   if (length > MAX_BYTES) return null;
-  const bytes = Buffer.from(await response.arrayBuffer());
+  const reader = response.body?.getReader();
+  if (!reader) return null;
+  const chunks: Buffer[] = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > MAX_BYTES) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(Buffer.from(value));
+  }
+  const bytes = Buffer.concat(chunks);
   const kind = imageKind(bytes);
   return kind ? { bytes, type: kind.type } : null;
 }
 
 async function fetchPhotoUrl(photoUrl: string) {
-  const safe = safeTelegramPhotoUrl(photoUrl);
-  if (!safe) return null;
-  const response = await fetch(safe, { cache: "no-store", redirect: "follow", signal: AbortSignal.timeout(FETCH_MS) });
-  const finalUrl = safeTelegramPhotoUrl(response.url || safe);
-  if (!finalUrl) return null;
-  return readBytes(response);
+  let url = safeTelegramPhotoUrl(photoUrl);
+  for (let hop = 0; hop < 3 && url; hop++) {
+    const response = await fetch(url, { cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(FETCH_MS) });
+    if (response.status >= 300 && response.status < 400) {
+      const location = response.headers.get("location");
+      url = location ? safeTelegramPhotoUrl(new URL(location, url).toString()) : undefined;
+      continue;
+    }
+    return readBytes(response);
+  }
+  return null;
 }
 
 async function fetchBotPhoto(telegramId: string) {
