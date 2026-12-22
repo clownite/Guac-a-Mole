@@ -5,9 +5,9 @@ export const WORLD = {
   width: 360,
   height: 440,
   ground: 358,
-  playerX: 64,
-  playerW: 92,
-  playerH: 125,
+  playerX: 70,
+  playerW: 80,
+  playerH: 108,
   gravity: 1580,
   jump: -730,
   coyote: 0.11,
@@ -52,7 +52,8 @@ function rngFrom(seed: string) {
 }
 
 export function speedAt(t: number) {
-  return 158 + Math.min(78, t * 1.85);
+  const u = Math.min(1, Math.max(0, t / 40));
+  return 156 + u * 42 + u * u * 78;
 }
 
 export function buildCourse(seed: string) {
@@ -60,15 +61,18 @@ export function buildCourse(seed: string) {
   const gaps: Gap[] = [];
   const pickups: Pickup[] = [];
   let x = 420;
-  const limit = 158 * 40 + 78 * 22 + 800;
+  const span = speedAt(40) * 40;
+  const limit = span + 900;
   while (x < limit) {
-    const gapW = 46 + rand() * 16;
+    const pace = Math.min(1, x / span);
+    const gapW = 42 + pace * 28 + rand() * 10;
     gaps.push({ x, w: gapW });
-    pickups.push({ x: x + gapW * 0.5, y: WORLD.ground - 92 - rand() * 22, taken: false });
+    pickups.push({ x: x + gapW * 0.5, y: WORLD.ground - 86 - rand() * 18, taken: false });
     if (rand() > 0.42) {
-      pickups.push({ x: x - 42 - rand() * 20, y: WORLD.ground - 36, taken: false });
+      pickups.push({ x: x - 38 - rand() * 16, y: WORLD.ground - 34, taken: false });
     }
-    x += gapW + 168 + rand() * 70;
+    const land = 198 - pace * 82 + rand() * 34;
+    x += gapW + land;
   }
   return { gaps, pickups };
 }

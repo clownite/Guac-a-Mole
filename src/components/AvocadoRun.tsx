@@ -75,11 +75,8 @@ function drawRun(ctx: CanvasRenderingContext2D, state: RunState, logo: HTMLImage
     const bob = Math.sin(state.t * 6 + pickup.x) * 3;
     ctx.beginPath();
     ctx.fillStyle = "#f7ee00";
-    ctx.shadowColor = "#f7ee00";
-    ctx.shadowBlur = 16;
     ctx.arc(x, pickup.y + bob, 11, 0, Math.PI * 2);
     ctx.fill();
-    ctx.shadowBlur = 0;
     ctx.fillStyle = "#140824";
     ctx.font = "800 11px Fredoka, sans-serif";
     ctx.textAlign = "center";
@@ -136,7 +133,7 @@ export function AvocadoRun({
   useEffect(() => {
     const image = new Image();
     image.src = "/logo.png";
-    image.decoding = "sync";
+    image.decoding = "async";
     logoRef.current = image;
   }, []);
 
@@ -156,7 +153,7 @@ export function AvocadoRun({
     const canvas = canvasRef.current;
     const run = runRef.current;
     if (!canvas || !run) return;
-    const ctx = canvas.getContext("2d");
+    const ctx = canvas.getContext("2d", { alpha: false });
     if (!ctx) return;
 
     const ratio = Math.min(2, window.devicePixelRatio || 1);
@@ -176,6 +173,7 @@ export function AvocadoRun({
     let last = performance.now();
     let acc = 0;
     let alive = true;
+    let shown = { score: 0, left: 40, coins: 0 };
     const sparks: { x: number; y: number; life: number }[] = [];
 
     const jump = () => {
@@ -205,7 +203,7 @@ export function AvocadoRun({
         frame = requestAnimationFrame(tick);
         return;
       }
-      acc += Math.min(48, now - last);
+      acc += Math.min(100, now - last);
       last = now;
       const state = run.state;
       const coinsBefore = state.coins;
@@ -220,18 +218,18 @@ export function AvocadoRun({
         acc -= STEP_MS;
       }
       if (state.coins > coinsBefore) {
-        sparks.push({ x: WORLD.playerX + 42, y: state.y - 54, life: 1 });
+        sparks.push({ x: WORLD.playerX + WORLD.playerW * 0.5, y: state.y - 48, life: 1 });
         haptic("medium");
       }
       for (const spark of sparks) spark.life -= 0.08;
       while (sparks.length > 0 && sparks[0].life <= 0) sparks.shift();
 
       drawRun(ctx, state, logoRef.current, sparks);
-      setHud({
-        score: state.score,
-        left: Math.max(0, Math.ceil((RUN_MS - state.t * 1000) / 1000)),
-        coins: state.coins,
-      });
+      const left = Math.max(0, Math.ceil((RUN_MS - state.t * 1000) / 1000));
+      if (shown.score !== state.score || shown.left !== left || shown.coins !== state.coins) {
+        shown = { score: state.score, left, coins: state.coins };
+        setHud(shown);
+      }
 
       if (!state.alive || state.t * 1000 >= RUN_MS) {
         alive = false;
@@ -290,7 +288,7 @@ export function AvocadoRun({
             <AvocadoLogo className="logo-img run-logo" alt="Logo avocado di Guach a Mole" />
             {phase === "ready" ? (
               <>
-                <p>Tocca lo schermo per far saltare Guacha. Prendi i Guac gialli e salta i buchi. Hai 40 secondi.</p>
+                <p>Tocca lo schermo per far saltare Guacha. Prendi i Guac gialli e salta i buchi. Hai 40 secondi. Più vai avanti, più diventa difficile.</p>
                 <p className="note">Record di oggi: {best}</p>
               </>
             ) : (
