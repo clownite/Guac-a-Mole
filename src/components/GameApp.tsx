@@ -6,7 +6,7 @@ import { AvocadoRun } from "./AvocadoRun";
 import { CollectibleCard } from "./CollectibleCard";
 import { WatchPlayer } from "./WatchPlayer";
 import { formatCaptureDate } from "@/lib/card-piece";
-import { CARDS, CHALLENGE, LINKS, QUIZ, SHOP } from "@/lib/data";
+import { CARDS, LINKS, SHOP } from "@/lib/data";
 import type { Card } from "@/lib/data";
 
 type Player = {
@@ -14,8 +14,6 @@ type Player = {
   guac: number;
   streak: number;
   checkedInToday: boolean;
-  quizDone: boolean;
-  challengeDone: boolean;
   prediction: string | null;
   cards: string[];
   watched: string[];
@@ -29,7 +27,7 @@ type Player = {
 };
 
 type Tab = "home" | "gioca" | "carte" | "classifica" | "guac";
-type PlayMode = "menu" | "run" | "quiz" | "challenge" | "predict";
+type PlayMode = "menu" | "run" | "predict";
 
 const FRAME_RANK = ["frame-avocado", "frame-oro", "frame-magenta", "frame-ciano"];
 
@@ -67,8 +65,6 @@ export function GameApp() {
   const [toast, setToast] = useState("");
   const [error, setError] = useState("");
   const [jump, setJump] = useState(false);
-  const [answers, setAnswers] = useState<number[]>([]);
-  const [step, setStep] = useState(0);
   const [board, setBoard] = useState<{ name: string; title: string | null; week: number; sample?: boolean; you?: boolean }[]>([]);
   const [cardBoard, setCardBoard] = useState<{ name: string; title: string | null; cards: number; you?: boolean }[]>([]);
   const [showing, setShowing] = useState<Card | null>(null);
@@ -240,10 +236,6 @@ export function GameApp() {
     };
   }, [play]);
 
-  const quiz = QUIZ;
-  const challenge = CHALLENGE;
-  const current = play === "quiz" ? quiz[step] : challenge[step];
-
   const owned = useMemo(() => new Set(player?.cards ?? []), [player]);
 
   if (!entered) {
@@ -344,13 +336,9 @@ export function GameApp() {
                 <b>Salto di Guacha</b>
                 <span>{player.playBest > 0 ? `Record ${player.playBest}` : "Il gioco dell'avocado"}</span>
               </button>
-              <button className="tile" type="button" onClick={() => { setTab("gioca"); setPlay("challenge"); setStep(0); setAnswers([]); }}>
-                <b>PortWatch</b>
-                <span>{player.challengeDone ? "Sfida chiusa" : "Chi è più forte oggi?"}</span>
-              </button>
-              <button className="tile" type="button" onClick={() => { setTab("gioca"); setPlay("quiz"); setStep(0); setAnswers([]); }}>
-                <b>Quiz</b>
-                <span>{player.quizDone ? "Fatto per oggi" : "5 domande sul canale"}</span>
+              <button className="tile" type="button" onClick={() => { setTab("gioca"); setPlay("predict"); setError(""); }}>
+                <b>Pronostico</b>
+                <span>{player.prediction ? "Pick salvato" : "Chi resterà in testa?"}</span>
               </button>
               <button className="tile" type="button" onClick={() => setTab("carte")}>
                 <b>Carte</b>
@@ -367,7 +355,7 @@ export function GameApp() {
             <>
               <p className="kicker">Ogni giorno</p>
               <h2>Gioca</h2>
-              <p className="muted">Salta con Guacha, poi il quiz, la sfida PortWatch e il pronostico.</p>
+              <p className="muted">Salta con Guacha, poi fai il pronostico della settimana.</p>
               <div className="play-list">
                 <button className="play-card featured" type="button" onClick={() => { setPlay("run"); setError(""); }}>
                   <AvocadoLogo className="logo-img play-logo" alt="" />
@@ -376,58 +364,11 @@ export function GameApp() {
                     <span>{player.playBest > 0 ? `Record di oggi ${player.playBest}` : "Tocca, salta e prendi i Guac"}</span>
                   </span>
                 </button>
-                <button className="play-card" type="button" onClick={() => { setPlay("quiz"); setStep(0); setAnswers([]); }}>
-                  <b>Quiz del giorno</b>
-                  <span>{player.quizDone ? "Già fatto oggi" : "5 domande sul canale"}</span>
-                </button>
-                <button className="play-card" type="button" onClick={() => { setPlay("challenge"); setStep(0); setAnswers([]); }}>
-                  <b>Sfida PortWatch</b>
-                  <span>{player.challengeDone ? "Sfida chiusa" : "Chi è più forte oggi?"}</span>
-                </button>
                 <button className="play-card" type="button" onClick={() => setPlay("predict")}>
                   <b>Pronostico settimanale</b>
                   <span>{player.prediction ? "Pick salvato" : "Chi resterà in testa?"}</span>
                 </button>
               </div>
-            </>
-          ) : null}
-
-          {(play === "quiz" || play === "challenge") && current ? (
-            <>
-              <h2>{play === "quiz" ? "Quiz" : "Sfida"} {step + 1}/{(play === "quiz" ? quiz : challenge).length}</h2>
-              <p>{current.prompt}</p>
-              {current.options.map((opt, i) => (
-                <button
-                  key={opt}
-                  className={`choice ${answers[step] === i ? "on" : ""}`}
-                  type="button"
-                  onClick={() => {
-                    const next = [...answers];
-                    next[step] = i;
-                    setAnswers(next);
-                  }}
-                >
-                  {opt}
-                </button>
-              ))}
-              <button
-                className="btn"
-                type="button"
-                disabled={answers[step] === undefined}
-                onClick={async () => {
-                  const list = play === "quiz" ? quiz : challenge;
-                  if (step < list.length - 1) {
-                    setStep(step + 1);
-                    return;
-                  }
-                  const data = await act(play === "quiz" ? "/api/quiz" : "/api/challenge", { answers });
-                  if (!data.error) flash(`${data.correct} giuste · +${data.gained} Guac`);
-                  setPlay("menu");
-                }}
-              >
-                {step < (play === "quiz" ? quiz : challenge).length - 1 ? "Avanti" : "Consegna"}
-              </button>
-              <button className="btn ghost back" type="button" onClick={() => setPlay("menu")}>Torna ai giochi</button>
             </>
           ) : null}
 

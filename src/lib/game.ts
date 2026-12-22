@@ -1,7 +1,6 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { CHALLENGE_ANSWERS, QUIZ_ANSWERS } from "./answers";
 import { cardSerial } from "./card-piece";
-import { CARDS, CHALLENGE, QUIZ, SHOP } from "./data";
+import { CARDS, SHOP } from "./data";
 import { canonicalBuildId, portwatchBoard } from "./portwatch";
 import { cleanTaps, guacForRun, simulateRun } from "./run";
 import { watchAnswersMatch, watchQuestions, type WatchQuestion } from "./watch-quiz";
@@ -230,44 +229,6 @@ export async function checkIn(id: string): Promise<{ player: PublicPlayer; gaine
   const gained = Math.min(30, 12 + claimed[0].streak * 2);
   await credit(id, gained, `Check-in giorno ${claimed[0].streak}`);
   return { player: (await getPlayer(id))!, gained };
-}
-
-export async function submitQuiz(id: string, answers: number[]): Promise<{ player: PublicPlayer; gained: number; correct: number; error?: string }> {
-  const row = await readPlayer(id);
-  if (!row) return { player: null as unknown as PublicPlayer, gained: 0, correct: 0, error: "Giocatore non trovato" };
-  if (!Array.isArray(answers) || answers.length !== QUIZ.length) {
-    return { player: toPublic(row), gained: 0, correct: 0, error: "Risposte incomplete" };
-  }
-  const claimed = await sql<{ id: string }>(
-    "update players set quiz_day = $2::date where id = $1 and quiz_day is distinct from $2::date returning id",
-    [id, romeToday()],
-  );
-  if (!claimed[0]) {
-    return { player: (await getPlayer(id))!, gained: 0, correct: 0, error: "Il quiz di oggi è già fatto" };
-  }
-  const correct = QUIZ_ANSWERS.reduce<number>((n, answer, i) => n + (answers[i] === answer ? 1 : 0), 0);
-  const gained = correct * 8 + (correct === QUIZ.length ? 20 : 0);
-  if (gained > 0) await credit(id, gained, `Quiz del giorno: ${correct}/${QUIZ.length}`);
-  return { player: (await getPlayer(id))!, gained, correct };
-}
-
-export async function submitChallenge(id: string, answers: number[]): Promise<{ player: PublicPlayer; gained: number; correct: number; error?: string }> {
-  const row = await readPlayer(id);
-  if (!row) return { player: null as unknown as PublicPlayer, gained: 0, correct: 0, error: "Giocatore non trovato" };
-  if (!Array.isArray(answers) || answers.length !== CHALLENGE.length) {
-    return { player: toPublic(row), gained: 0, correct: 0, error: "Risposte incomplete" };
-  }
-  const claimed = await sql<{ id: string }>(
-    "update players set challenge_day = $2::date where id = $1 and challenge_day is distinct from $2::date returning id",
-    [id, romeToday()],
-  );
-  if (!claimed[0]) {
-    return { player: (await getPlayer(id))!, gained: 0, correct: 0, error: "La sfida di oggi è già fatta" };
-  }
-  const correct = CHALLENGE_ANSWERS.reduce<number>((n, answer, i) => n + (answers[i] === answer ? 1 : 0), 0);
-  const gained = correct * 10;
-  if (gained > 0) await credit(id, gained, `Sfida PortWatch: ${correct}/${CHALLENGE.length}`);
-  return { player: (await getPlayer(id))!, gained, correct };
 }
 
 export async function placePrediction(id: string, buildId: string): Promise<{ player: PublicPlayer; gained: number; error?: string }> {

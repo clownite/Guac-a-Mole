@@ -42,32 +42,6 @@ export const CARDS: Card[] = [
   { id: "online", title: "Ultimi guerrieri", blurb: "Quando spengono i server", rarity: "leggendaria", youtube: "https://www.youtube.com/watch?v=zE_Hu_IWnJE", youtubeId: "zE_Hu_IWnJE", seconds: 558, hue: 176, glow: "#00e7ed" },
 ];
 
-export type Question = {
-  id: string;
-  prompt: string;
-  options: string[];
-};
-
-export const QUIZ: Question[] = [
-  { id: "q1", prompt: "Come si chiama la mascotte avocado di Guach a Mole?", options: ["Guacha", "Pesto", "Nocciolo", "Mole"] },
-  { id: "q2", prompt: "Cosa trovi soprattutto sul canale Telegram?", options: ["Solo meme", "Port, hack e mod appena escono", "Ricette", "Risultati di calcio"] },
-  { id: "q3", prompt: "Quanto dura il documentario sulla PS3 bucata?", options: ["3 minuti", "11 minuti", "1 ora", "32 minuti"] },
-  { id: "q4", prompt: "Qual è il motto del canale?", options: ["Play Hard", "Good Games. Good Stories.", "No Press", "Avocado Club"] },
-  { id: "q5", prompt: "Nella classifica PortWatch del 21 dicembre, chi è in testa?", options: ["vodka", "larp-more-better", "PengVIn", "DarlingLucia"] },
-];
-
-export type Challenge = {
-  id: string;
-  prompt: string;
-  options: string[];
-};
-
-export const CHALLENGE: Challenge[] = [
-  { id: "c1", prompt: "Nello snapshot PortWatch del 21 dicembre, chi ha il punteggio più alto?", options: ["vodka", "PengVIn", "victory-bogdy"] },
-  { id: "c2", prompt: "Nello stesso snapshot, chi fa più fps tra vodka e vodka-rdna?", options: ["vodka", "vodka-rdna", "Pari"] },
-  { id: "c3", prompt: "Nello stesso snapshot, chi ha più tester tra i primi tre?", options: ["PengVIn", "vodka", "victory-bogdy"] },
-];
-
 export type ShopItem = {
   id: string;
   name: string;
