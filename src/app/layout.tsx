@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Fredoka, Titan_One } from "next/font/google";
+import { CalmSky } from "@/components/CalmSky";
 import "./globals.css";
 
 const display = Titan_One({ weight: "400", subsets: ["latin"], variable: "--font-display" });
@@ -23,7 +24,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <meta name="twitter:card" content="summary_large_image" />
         <link rel="preload" as="image" href="/logo.png" fetchPriority="high" />
       </head>
-      <body className={`${display.variable} ${body.variable}`}>{children}</body>
+      <body className={`${display.variable} ${body.variable}`}>
+        <CalmSky />
+        {children}
+      </body>
     </html>
   );
 }
