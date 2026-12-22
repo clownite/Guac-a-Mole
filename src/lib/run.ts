@@ -1,34 +1,68 @@
-export const RUN_MS = 40000;
 export const STEP_MS = 1000 / 60;
+export const ROOM_MS = 70000;
 
 export const WORLD = {
   width: 360,
   height: 440,
   ground: 358,
-  playerX: 70,
-  playerW: 80,
-  playerH: 108,
-  gravity: 1580,
-  jump: -730,
-  coyote: 0.11,
+  playerW: 54,
+  playerH: 74,
+  gravity: 1680,
+  jump: -820,
+  speed: 176,
+  coyote: 0.1,
 };
 
+export type RoomInfo = {
+  id: number;
+  name: string;
+  story: string;
+  boss: string | null;
+};
+
+export const ROOMS: RoomInfo[] = [
+  { id: 1, name: "Orto di Guacha", story: "Guacha nasce tra le foglie. I Guac d'oro sono spariti dall'orto.", boss: null },
+  { id: 2, name: "Sentiero dei noccioli", story: "Sul sentiero restano bucce e impronte piccole. Qualcuno è passato di corsa.", boss: null },
+  { id: 3, name: "Serra viola", story: "Nella serra i semi camminano da soli. Guacha deve saltarli, non schiacciarli a caso.", boss: null },
+  { id: 4, name: "Ponte dei Guac", story: "Sotto il ponte c'è il buio. Un salto corto non basta più.", boss: null },
+  { id: 5, name: "Guardiano del nocciolo", story: "Il guardiano tiene la porta. Si batte solo saltandogli in testa, tre volte.", boss: "Guardiano" },
+  { id: 6, name: "Notte dei semi", story: "Dopo il guardiano il sentiero è buio. I Guac gialli fanno da guida.", boss: null },
+  { id: 7, name: "Fiume lento", story: "Le pietre sono lontane. Il salto deve essere lungo.", boss: null },
+  { id: 8, name: "Collina del toast", story: "In cima il vento porta altri semi. Restare fermi non serve.", boss: null },
+  { id: 9, name: "Porta del frutteto", story: "Dietro la porta c'è il re. Prima bisogna arrivarci interi.", boss: null },
+  { id: 10, name: "Re della buccia", story: "Il re ha chiuso il frutteto. Tre salti sulla testa, poi Guacha può tornare a casa.", boss: "Re della buccia" },
+];
+
 export type Gap = { x: number; w: number };
+export type Spike = { x: number; w: number };
 export type Pickup = { x: number; y: number; taken: boolean };
+export type Foe = { x: number; dir: number; min: number; max: number; alive: boolean; w: number; h: number };
+export type RunInput = { t: number; key: "left" | "right" | "jump"; down: boolean };
 
 export type RunState = {
+  room: number;
   t: number;
-  camera: number;
+  x: number;
   y: number;
+  vx: number;
   vy: number;
   grounded: boolean;
   coyote: number;
+  face: number;
+  camera: number;
   score: number;
   coins: number;
   alive: boolean;
+  won: boolean;
+  celebrate: number;
+  left: boolean;
+  right: boolean;
+  length: number;
   gaps: Gap[];
+  spikes: Spike[];
   pickups: Pickup[];
-  hop: number;
+  foes: Foe[];
+  boss: { x: number; dir: number; hits: number; alive: boolean; hurt: number } | null;
 };
 
 function hashSeed(seed: string) {
@@ -51,78 +85,117 @@ function rngFrom(seed: string) {
   };
 }
 
-export function speedAt(t: number) {
-  const u = Math.min(1, Math.max(0, t / 40));
-  return 156 + u * 42 + u * u * 78;
+export function roomInfo(room: number) {
+  return ROOMS[Math.max(0, Math.min(ROOMS.length - 1, room - 1))] ?? ROOMS[0];
 }
 
-export function buildCourse(seed: string) {
-  const rand = rngFrom(seed);
+export function buildRoom(seed: string, room: number) {
+  const info = roomInfo(room);
+  const rand = rngFrom(`${seed}:${info.id}`);
+  const boss = Boolean(info.boss);
+  const length = boss ? 2400 : 2300 + info.id * 70;
   const gaps: Gap[] = [];
+  const spikes: Spike[] = [];
   const pickups: Pickup[] = [];
-  let x = 420;
-  const span = speedAt(40) * 40;
-  const limit = span + 900;
-  while (x < limit) {
-    const pace = Math.min(1, x / span);
-    const gapW = 42 + pace * 28 + rand() * 10;
+  const foes: Foe[] = [];
+  let x = 280;
+  const end = boss ? length - 520 : length - 180;
+  while (x < end) {
+    const gapW = 46 + info.id * 3 + rand() * 16;
     gaps.push({ x, w: gapW });
-    pickups.push({ x: x + gapW * 0.5, y: WORLD.ground - 86 - rand() * 18, taken: false });
-    if (rand() > 0.42) {
-      pickups.push({ x: x - 38 - rand() * 16, y: WORLD.ground - 34, taken: false });
+    pickups.push({ x: x + gapW * 0.5, y: WORLD.ground - 92, taken: false });
+    const land = 430 + rand() * 24;
+    const foeX = x + gapW + 280;
+    if (foeX + 70 < x + gapW + land - 180 && rand() > 0.22) {
+      foes.push({ x: foeX, dir: 1, min: foeX - 8, max: foeX + 40, alive: true, w: 36, h: 30 });
     }
-    const land = 198 - pace * 82 + rand() * 34;
-    x += gapW + land;
+    if (info.id >= 3 && rand() > 0.55) {
+      spikes.push({ x: x + gapW + 210, w: 26 });
+    }
+    if (rand() > 0.4) pickups.push({ x: x - 40, y: WORLD.ground - 36, taken: false });
+    x += gapW + Math.max(118, land);
   }
-  return { gaps, pickups };
+  return {
+    length,
+    gaps,
+    spikes,
+    pickups,
+    foes,
+    boss: boss ? { x: length - 280, dir: -1, hits: 0, alive: true, hurt: 0 } : null,
+  };
 }
 
-export function createRun(seed: string): RunState {
-  const course = buildCourse(seed);
+export function createRun(seed: string, room: number): RunState {
+  const course = buildRoom(seed, room);
   return {
+    room: roomInfo(room).id,
     t: 0,
-    camera: 0,
+    x: 36,
     y: WORLD.ground,
+    vx: 0,
     vy: 0,
     grounded: true,
     coyote: 0,
+    face: 1,
+    camera: 0,
     score: 0,
     coins: 0,
     alive: true,
+    won: false,
+    celebrate: 0,
+    left: false,
+    right: false,
+    length: course.length,
     gaps: course.gaps,
+    spikes: course.spikes,
     pickups: course.pickups,
-    hop: 0,
+    foes: course.foes,
+    boss: course.boss,
   };
 }
 
 function solidUnder(state: RunState, worldX: number) {
+  if (worldX < 8 || worldX > state.length - 8) return true;
   return !state.gaps.some((gap) => worldX > gap.x + 2 && worldX < gap.x + gap.w - 2);
 }
 
-export function stepRun(state: RunState, jump: boolean) {
-  if (!state.alive || state.t * 1000 >= RUN_MS) return;
-  const dt = STEP_MS / 1000;
-  const speed = speedAt(state.t);
-  state.camera += speed * dt;
-  state.t += dt;
-  if (state.hop > 0) state.hop = Math.max(0, state.hop - dt);
+function overlaps(ax: number, ay: number, aw: number, ah: number, bx: number, by: number, bw: number, bh: number) {
+  return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
+}
 
-  const center = state.camera + WORLD.playerX + WORLD.playerW * 0.5;
-  const supported = solidUnder(state, center);
-
-  if (jump && (state.grounded || state.coyote > 0)) {
+export function applyInput(state: RunState, input: RunInput) {
+  if (input.key === "left") state.left = input.down;
+  if (input.key === "right") state.right = input.down;
+  if (input.key === "jump" && input.down && (state.grounded || state.coyote > 0) && state.alive && !state.won) {
     state.vy = WORLD.jump;
     state.grounded = false;
     state.coyote = 0;
-    state.hop = 0.18;
   }
+}
 
+export function stepRun(state: RunState) {
+  if (!state.alive) return;
+  const dt = STEP_MS / 1000;
+  state.t += dt;
+  if (state.celebrate > 0) {
+    state.celebrate = Math.max(0, state.celebrate - dt);
+    state.y = WORLD.ground - Math.abs(Math.sin(state.celebrate * 10)) * 18;
+    return;
+  }
+  if (state.won) return;
+
+  const move = (state.right ? 1 : 0) - (state.left ? 1 : 0);
+  state.vx = move * WORLD.speed;
+  if (move !== 0) state.face = move;
+  state.x = Math.max(16, Math.min(state.length - 16, state.x + state.vx * dt));
+
+  const foot = state.x;
+  const supported = solidUnder(state, foot);
   if (state.grounded && !supported) {
     state.grounded = false;
     state.coyote = WORLD.coyote;
-    state.vy = 40;
+    state.vy = 30;
   }
-
   if (!state.grounded) {
     state.vy += WORLD.gravity * dt;
     state.y += state.vy * dt;
@@ -131,70 +204,136 @@ export function stepRun(state: RunState, jump: boolean) {
       state.y = WORLD.ground;
       state.vy = 0;
       state.grounded = true;
-      state.coyote = 0;
     }
   } else {
     state.y = WORLD.ground;
   }
 
-  if (state.y > WORLD.ground + 42) {
+  if (state.y > WORLD.ground + 48) {
     state.alive = false;
     return;
   }
 
-  const bodyX = state.camera + WORLD.playerX + WORLD.playerW * 0.5;
-  const bodyY = state.y - WORLD.playerH * 0.45;
+  const bodyX = state.x - WORLD.playerW * 0.35;
+  const bodyY = state.y - WORLD.playerH;
+  const feet = state.y - 8;
+
+  for (const spike of state.spikes) {
+    if (overlaps(bodyX, bodyY, WORLD.playerW * 0.7, WORLD.playerH, spike.x, WORLD.ground - 16, spike.w, 16) && state.y > WORLD.ground - 18) {
+      state.alive = false;
+      return;
+    }
+  }
+
+  for (const foe of state.foes) {
+    if (!foe.alive) continue;
+    foe.x += foe.dir * 46 * dt;
+    if (foe.x < foe.min || foe.x > foe.max) foe.dir *= -1;
+    const hit = overlaps(bodyX, bodyY, WORLD.playerW * 0.7, WORLD.playerH, foe.x, WORLD.ground - foe.h, foe.w, foe.h);
+    if (!hit) continue;
+    if (state.y <= WORLD.ground - foe.h + 26) {
+      foe.alive = false;
+      state.vy = WORLD.jump * 0.42;
+      state.grounded = false;
+      state.y = Math.min(state.y, WORLD.ground - foe.h);
+      state.score += 15;
+    } else {
+      state.alive = false;
+      return;
+    }
+  }
+
+  if (state.boss?.alive) {
+    const boss = state.boss;
+    if (boss.hurt > 0) boss.hurt = Math.max(0, boss.hurt - dt);
+    boss.x += boss.dir * 54 * dt;
+    const left = state.length - 460;
+    const right = state.length - 120;
+    if (boss.x < left || boss.x > right) boss.dir *= -1;
+    const bw = 78;
+    const bh = 70;
+    const hit = overlaps(bodyX, bodyY, WORLD.playerW * 0.7, WORLD.playerH, boss.x, WORLD.ground - bh, bw, bh);
+    if (hit && boss.hurt <= 0) {
+      if (state.y <= WORLD.ground - bh + 28) {
+        boss.hits += 1;
+        boss.hurt = 0.45;
+        state.vy = WORLD.jump * 0.62;
+        state.grounded = false;
+        state.score += 25;
+        if (boss.hits >= 3) {
+          boss.alive = false;
+          state.won = true;
+          state.celebrate = 1.6;
+          state.score += 40;
+        }
+      } else {
+        state.alive = false;
+        return;
+      }
+    }
+  }
+
   for (const pickup of state.pickups) {
     if (pickup.taken) continue;
-    const dx = pickup.x - bodyX;
-    const dy = pickup.y - bodyY;
-    if (dx * dx + dy * dy < 28 * 28) {
+    const dx = pickup.x - state.x;
+    const dy = pickup.y - (state.y - WORLD.playerH * 0.45);
+    if (dx * dx + dy * dy < 30 * 30) {
       pickup.taken = true;
       state.coins += 1;
       state.score += 10;
     }
   }
 
-  const survived = Math.min(RUN_MS, Math.round(state.t * 1000));
-  state.score = state.coins * 10 + Math.floor(survived / 1000);
+  if (!state.boss && state.x >= state.length - 70) {
+    state.won = true;
+    state.celebrate = 1.4;
+    state.score += 20;
+  }
+
+  state.camera = Math.max(0, Math.min(state.length - WORLD.width, state.x - 110));
+  state.score = Math.max(state.score, state.coins * 10 + Math.floor(state.x / 40));
 }
 
-export function cleanTaps(raw: unknown): number[] | null {
-  if (!Array.isArray(raw) || raw.length > 180) return null;
-  const taps: number[] = [];
+export function cleanInputs(raw: unknown): RunInput[] | null {
+  if (!Array.isArray(raw) || raw.length > 800) return null;
+  const inputs: RunInput[] = [];
   for (const item of raw) {
-    const n = Math.floor(Number(item));
-    if (!Number.isFinite(n) || n < 0 || n > RUN_MS + 400) return null;
-    if (taps.length > 0 && n < taps[taps.length - 1] + 55) continue;
-    taps.push(n);
+    if (!item || typeof item !== "object") return null;
+    const row = item as { t?: unknown; key?: unknown; down?: unknown };
+    const t = Math.floor(Number(row.t));
+    const key = row.key;
+    if (!Number.isFinite(t) || t < 0 || t > ROOM_MS + 800) return null;
+    if (key !== "left" && key !== "right" && key !== "jump") return null;
+    if (typeof row.down !== "boolean") return null;
+    if (inputs.length > 0 && t < inputs[inputs.length - 1].t) return null;
+    inputs.push({ t, key, down: row.down });
   }
-  return taps;
+  return inputs;
 }
 
-export function simulateRun(seed: string, taps: number[], limitMs: number) {
-  const state = createRun(seed);
-  const cap = Math.max(0, Math.min(RUN_MS, limitMs));
-  let tapIndex = 0;
-  while (state.alive && state.t * 1000 < cap) {
+export function simulateRoom(seed: string, room: number, inputs: RunInput[], limitMs: number) {
+  const state = createRun(seed, room);
+  const cap = Math.max(0, Math.min(ROOM_MS, limitMs));
+  let index = 0;
+  while (state.alive && !state.won && state.t * 1000 < cap) {
     const now = state.t * 1000;
-    let jump = false;
-    while (tapIndex < taps.length && taps[tapIndex] <= now + 0.6) {
-      jump = true;
-      tapIndex += 1;
+    while (index < inputs.length && inputs[index].t <= now + 0.6) {
+      applyInput(state, inputs[index]);
+      index += 1;
     }
-    stepRun(state, jump);
+    stepRun(state);
   }
-  const survivedMs = Math.min(cap, Math.round(state.t * 1000));
+  while (state.won && state.celebrate > 0 && state.t * 1000 < cap + 2000) stepRun(state);
   return {
-    score: state.coins * 10 + Math.floor(survivedMs / 1000),
-    survivedMs,
+    score: state.score,
+    survivedMs: Math.round(state.t * 1000),
     coins: state.coins,
-    alive: state.alive && survivedMs >= RUN_MS - 20,
+    won: state.won,
+    alive: state.alive,
   };
 }
 
-export function guacForRun(score: number, survivedMs: number) {
-  if (survivedMs < 3500) return 0;
-  if (score < 8) return 2;
-  return Math.min(36, 4 + Math.floor(score / 5));
+export function guacForRun(score: number, won: boolean) {
+  if (!won && score < 8) return 0;
+  return Math.min(36, (won ? 6 : 2) + Math.floor(score / 8));
 }

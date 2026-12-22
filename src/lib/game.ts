@@ -2,9 +2,9 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { cardSerial } from "./card-piece";
 import { CARDS, SHOP, ownedFrame } from "./data";
 import { canonicalBuildId, portwatchBoard } from "./portwatch";
-import { cleanTaps, guacForRun, simulateRun } from "./run";
 import { watchAnswersMatch, watchQuestions, type WatchQuestion } from "./watch-quiz";
 import { sql } from "./db";
+import { cleanInputs, guacForRun, simulateRoom } from "./run";
 import { romeToday, romeWeek } from "./time";
 import { youtubeVideoIsPublic } from "./youtube";
 
@@ -31,6 +31,7 @@ export type PlayerRow = {
   play_day: string | null;
   play_best: number;
   play_paid: number;
+  play_cleared: number;
 };
 
 export type CardCapture = {
@@ -57,6 +58,7 @@ export type PublicPlayer = {
   telegramLinked: boolean;
   playBest: number;
   playPaid: number;
+  playCleared: number;
 };
 
 function asCards(value: unknown): string[] {
@@ -88,7 +90,7 @@ function toPublic(row: PlayerRow): PublicPlayer {
     checkedInToday: dateOnly(row.last_checkin) === today,
     quizDone: dateOnly(row.quiz_day) === today,
     challengeDone: dateOnly(row.challenge_day) === today,
-    prediction: row.predict_week === week ? row.predict_build : null,
+    prediction: row.predict_week === today ? row.predict_build : null,
     cards: asCards(row.cards),
     watched: asCards(row.watched_cards),
     captures: asCaptures(row.card_captures),
@@ -100,6 +102,7 @@ function toPublic(row: PlayerRow): PublicPlayer {
     telegramLinked: Boolean(row.telegram_id),
     playBest: dateOnly(row.play_day) === today ? row.play_best : 0,
     playPaid: dateOnly(row.play_day) === today ? row.play_paid : 0,
+    playCleared: Math.max(0, Math.min(10, Number(row.play_cleared) || 0)),
   };
 }
 
@@ -113,7 +116,8 @@ async function readPlayer(id: string): Promise<PlayerRow | null> {
             telegram_id,
             play_day::text as play_day,
             play_best,
-            play_paid
+            play_paid,
+            play_cleared
      from players where id = $1`,
     [id],
   );
@@ -191,8 +195,8 @@ export async function getPlayer(id: string): Promise<PublicPlayer | null> {
 async function settlePrediction(id: string) {
   const row = await readPlayer(id);
   if (!row?.predict_week || !row.predict_build) return;
-  const week = romeWeek();
-  if (row.predict_week >= week || row.predict_settled_week === row.predict_week) return;
+  const today = romeToday();
+  if (row.predict_week >= today || row.predict_settled_week === row.predict_week) return;
   const claimed = await sql<{ predict_build: string }>(
     `update players
      set predict_settled_week = predict_week
@@ -203,12 +207,7 @@ async function settlePrediction(id: string) {
   if (!claimed[0]) return;
   const leader = (await portwatchBoard()).builds[0];
   if (!leader || canonicalBuildId(claimed[0].predict_build) !== leader.id) return;
-  const already = await sql<{ n: string }>(
-    "select count(*)::text as n from ledger where player_id = $1 and reason = $2",
-    [id, "Pronostico della settimana"],
-  );
-  const gained = Number(already[0]?.n ?? 0) > 0 ? 14 : 20;
-  await credit(id, gained, "Pronostico indovinato");
+  await credit(id, 8, "Pronostico del giorno");
 }
 
 export async function checkIn(id: string): Promise<{ player: PublicPlayer; gained: number; error?: string }> {
@@ -234,7 +233,7 @@ export async function checkIn(id: string): Promise<{ player: PublicPlayer; gaine
 export async function placePrediction(id: string, buildId: string): Promise<{ player: PublicPlayer; gained: number; error?: string }> {
   const row = await readPlayer(id);
   if (!row) return { player: null as unknown as PublicPlayer, gained: 0, error: "Giocatore non trovato" };
-  const week = romeWeek();
+  const today = romeToday();
   const known = (await portwatchBoard()).builds.some((b) => b.id === buildId);
   if (!known) {
     return { player: toPublic(row), gained: 0, error: "Build non valida" };
@@ -243,10 +242,10 @@ export async function placePrediction(id: string, buildId: string): Promise<{ pl
     `update players set predict_week = $2, predict_build = $3
      where id = $1 and predict_week is distinct from $2
      returning id`,
-    [id, week, buildId],
+    [id, today, buildId],
   );
   if (!claimed[0]) {
-    return { player: (await getPlayer(id))!, gained: 0, error: "Hai già fatto il pronostico di questa settimana" };
+    return { player: (await getPlayer(id))!, gained: 0, error: "Hai già fatto il pronostico di oggi" };
   }
   return { player: (await getPlayer(id))!, gained: 0 };
 }
@@ -518,21 +517,26 @@ export async function unlockCard(
   return { player: (await getPlayer(id))! };
 }
 
-export async function startRun(id: string): Promise<{ token?: string; seed?: string; best?: number; error?: string }> {
+export async function startRun(id: string, room: number): Promise<{ token?: string; seed?: string; room?: number; best?: number; cleared?: number; error?: string }> {
   const row = await readPlayer(id);
   if (!row) return { error: "Giocatore non trovato" };
+  const cleared = Math.max(0, Math.min(10, Number(row.play_cleared) || 0));
+  if (!Number.isInteger(room) || room < 1 || room > 10) return { error: "Stanza non valida" };
+  if (room > cleared + 1) return { error: "Prima finisci la stanza precedente" };
   const token = randomBytes(24).toString("base64url");
   const seed = randomBytes(16).toString("base64url");
   await sql(
     `update players
-     set play_token = $2, play_seed = $3, play_started_at = now()
+     set play_token = $2, play_seed = $3, play_started_at = now(), play_room = $4
      where id = $1`,
-    [id, token, seed],
+    [id, token, seed, room],
   );
   const today = romeToday();
   return {
     token,
     seed,
+    room,
+    cleared,
     best: dateOnly(row.play_day) === today ? row.play_best : 0,
   };
 }
@@ -540,32 +544,43 @@ export async function startRun(id: string): Promise<{ token?: string; seed?: str
 export async function finishRun(
   id: string,
   token: string,
-  rawTaps: unknown,
-): Promise<{ player: PublicPlayer | null; score: number; gained: number; best: number; coins: number; survivedMs: number; error?: string }> {
+  rawInputs: unknown,
+): Promise<{ player: PublicPlayer | null; score: number; gained: number; best: number; coins: number; survivedMs: number; won: boolean; cleared: number; error?: string }> {
   const row = await readPlayer(id);
-  if (!row) return { player: null, score: 0, gained: 0, best: 0, coins: 0, survivedMs: 0, error: "Giocatore non trovato" };
-  const taps = cleanTaps(rawTaps);
-  if (!taps || !/^[A-Za-z0-9_-]{20,64}$/.test(token)) {
-    return { player: toPublic(row), score: 0, gained: 0, best: 0, coins: 0, survivedMs: 0, error: "Partita non valida" };
+  if (!row) return { player: null, score: 0, gained: 0, best: 0, coins: 0, survivedMs: 0, won: false, cleared: 0, error: "Giocatore non trovato" };
+  const inputs = cleanInputs(rawInputs);
+  if (!inputs || !/^[A-Za-z0-9_-]{20,64}$/.test(token)) {
+    return { player: toPublic(row), score: 0, gained: 0, best: 0, coins: 0, survivedMs: 0, won: false, cleared: Number(row.play_cleared) || 0, error: "Partita non valida" };
   }
-  const claimed = await sql<{ play_seed: string; play_started_at: string | Date }>(
+  const claimed = await sql<{ play_seed: string; play_started_at: string | Date; play_room: number | null }>(
     `update players
      set play_token = null
-     where id = $1 and play_token = $2 and play_started_at > now() - interval '90 seconds'
-     returning play_seed, play_started_at`,
+     where id = $1 and play_token = $2 and play_started_at > now() - interval '120 seconds'
+     returning play_seed, play_started_at, play_room`,
     [id, token],
   );
   if (!claimed[0]?.play_seed) {
-    return { player: (await getPlayer(id))!, score: 0, gained: 0, best: 0, coins: 0, survivedMs: 0, error: "Partita scaduta. Riprova." };
+    return { player: (await getPlayer(id))!, score: 0, gained: 0, best: 0, coins: 0, survivedMs: 0, won: false, cleared: Number(row.play_cleared) || 0, error: "Partita scaduta. Riprova." };
   }
+  const room = Number(claimed[0].play_room) || 1;
   await sql(
-    "update players set play_seed = null, play_started_at = null where id = $1 and play_seed = $2 and play_token is null",
+    "update players set play_seed = null, play_started_at = null, play_room = null where id = $1 and play_seed = $2 and play_token is null",
     [id, claimed[0].play_seed],
   );
   const started = new Date(claimed[0].play_started_at).getTime();
   const wallMs = Math.max(0, Date.now() - started);
-  const result = simulateRun(claimed[0].play_seed, taps, wallMs + 1200);
-  const settled = await settleRunReward(id, result.score, result.survivedMs);
+  const result = simulateRoom(claimed[0].play_seed, room, inputs, wallMs + 1200);
+  if (result.won && result.survivedMs < 2500) {
+    return { player: (await getPlayer(id))!, score: 0, gained: 0, best: 0, coins: 0, survivedMs: result.survivedMs, won: false, cleared: Number(row.play_cleared) || 0, error: "Partita troppo corta" };
+  }
+  if (result.won) {
+    await sql(
+      "update players set play_cleared = greatest(play_cleared, $2) where id = $1",
+      [id, room],
+    );
+  }
+  const settled = await settleRunReward(id, result.score, result.won);
+  const fresh = await readPlayer(id);
   return {
     player: (await getPlayer(id))!,
     score: result.score,
@@ -573,10 +588,12 @@ export async function finishRun(
     best: settled.best,
     coins: result.coins,
     survivedMs: result.survivedMs,
+    won: result.won,
+    cleared: Math.max(0, Math.min(10, Number(fresh?.play_cleared) || 0)),
   };
 }
 
-async function settleRunReward(id: string, score: number, survivedMs: number) {
+async function settleRunReward(id: string, score: number, won: boolean) {
   const today = romeToday();
   for (let attempt = 0; attempt < 6; attempt += 1) {
     const fresh = await readPlayer(id);
@@ -585,7 +602,7 @@ async function settleRunReward(id: string, score: number, survivedMs: number) {
     const previousBest = sameDay ? fresh.play_best : 0;
     const previousPaid = sameDay ? fresh.play_paid : 0;
     const best = Math.max(previousBest, score);
-    const reward = guacForRun(best, sameDay && previousBest > 0 ? 4000 : survivedMs);
+    const reward = guacForRun(best, won || previousBest > 0);
     const gained = Math.max(0, reward - previousPaid);
     const saved = await sql<{ id: string }>(
       `update players

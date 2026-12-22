@@ -1,7 +1,15 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Fredoka, Titan_One } from "next/font/google";
 import { CalmSky } from "@/components/CalmSky";
+import { ZoomLock } from "@/components/ZoomLock";
 import "./globals.css";
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  maximumScale: 1,
+  userScalable: false,
+};
 
 const display = Titan_One({ weight: "400", subsets: ["latin"], variable: "--font-display" });
 const body = Fredoka({ subsets: ["latin"], variable: "--font-body" });
@@ -25,6 +33,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <link rel="preload" as="image" href="/logo.png" fetchPriority="high" />
       </head>
       <body className={`${display.variable} ${body.variable}`}>
+        <ZoomLock />
         <CalmSky />
         {children}
       </body>

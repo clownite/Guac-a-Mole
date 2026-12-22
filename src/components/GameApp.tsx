@@ -27,6 +27,7 @@ type Player = {
   telegramLinked: boolean;
   playBest: number;
   playPaid: number;
+  playCleared: number;
 };
 
 type Tab = "home" | "gioca" | "carte" | "classifica" | "guac";
@@ -307,15 +308,14 @@ export function GameApp() {
   return (
     <main className={`app${watching ? " watching" : ""}`}>
       <header className="top">
-        <div className="brand"><AvocadoLogo className="logo-img coin" alt="" /> Guacha League</div>
+        <div className="brand"><AvocadoLogo className="logo-img coin" alt="" /> Guach a Mole</div>
         <button className="guac-pill" type="button" onClick={() => setTab("guac")}>
           <AvocadoCoin />
           {player.guac} Guac
         </button>
       </header>
 
-      {tab === "home" ? (
-        <div className="page">
+      <div className="page" hidden={tab !== "home"}>
           <section className="hero">
             <button
               className="mascot"
@@ -362,11 +362,11 @@ export function GameApp() {
             <div className="grid2">
               <button className="tile" type="button" onClick={() => { setTab("gioca"); setPlay("run"); setError(""); }}>
                 <b>Salto di Guacha</b>
-                <span>{player.playBest > 0 ? `Record ${player.playBest}` : "Il gioco dell'avocado"}</span>
+                <span>{(player.playCleared ?? 0) > 0 ? `Stanze ${player.playCleared}/10` : "Mappa e cursore"}</span>
               </button>
               <button className="tile" type="button" onClick={() => { setTab("gioca"); setPlay("predict"); setError(""); }}>
                 <b>Pronostico</b>
-                <span>{player.prediction ? "Pick salvato" : "Chi resterà in testa?"}</span>
+                <span>{player.prediction ? "Pick salvato" : "Chi sarà in testa oggi?"}</span>
               </button>
               <button className="tile" type="button" onClick={() => setTab("carte")}>
                 <b>Carte</b>
@@ -374,8 +374,7 @@ export function GameApp() {
               </button>
             </div>
           </section>
-        </div>
-      ) : null}
+      </div>
 
       {tab === "gioca" ? (
         <section className="panel page">
@@ -383,18 +382,18 @@ export function GameApp() {
             <>
               <p className="kicker">Ogni giorno</p>
               <h2>Gioca</h2>
-              <p className="muted">Salta con Guacha, poi fai il pronostico della settimana.</p>
+              <p className="muted">Attraversa le stanze di Guacha, poi fai il pronostico del giorno.</p>
               <div className="play-list">
                 <button className="play-card featured" type="button" onClick={() => { setPlay("run"); setError(""); }}>
                   <AvocadoLogo className="logo-img play-logo" alt="" />
                   <span>
                     <b>Salto di Guacha</b>
-                    <span>{player.playBest > 0 ? `Record di oggi ${player.playBest}` : "Tocca, salta e prendi i Guac"}</span>
+                    <span>{player.playCleared > 0 ? `Stanze finite ${player.playCleared}/10` : "Mappa, cursore e dieci stanze"}</span>
                   </span>
                 </button>
                 <button className="play-card" type="button" onClick={() => setPlay("predict")}>
-                  <b>Pronostico settimanale</b>
-                  <span>{player.prediction ? "Pick salvato" : "Chi resterà in testa?"}</span>
+                  <b>Pronostico del giorno</b>
+                  <span>{player.prediction ? "Pick salvato" : "Chi sarà in testa oggi?"}</span>
                 </button>
               </div>
             </>
@@ -402,13 +401,13 @@ export function GameApp() {
 
           {play === "predict" ? (
             <>
-              <p className="kicker">Settimana</p>
+              <p className="kicker">Oggi</p>
               <h2>Pronostico</h2>
               <p className="muted">
                 {race?.live
-                  ? `Classifica PortWatch aggiornata il ${race.label}. Scegli chi pensi resterà in testa. Se a fine settimana è ancora primo, prendi 20 Guac.`
+                  ? `Classifica PortWatch aggiornata il ${race.label}. Scegli chi pensi sarà in testa. Se domani è ancora primo, prendi 8 Guac.`
                   : race
-                    ? `Classifica PortWatch del ${race.label}. Il sito non risponde, quindi uso questo snapshot. Se a fine settimana è ancora primo, prendi 20 Guac.`
+                    ? `Classifica PortWatch del ${race.label}. Il sito non risponde, quindi uso questo snapshot. Se domani è ancora primo, prendi 8 Guac.`
                     : "Carico la classifica PortWatch…"}
                 {" "}Il link porta alla classifica pubblica, non ai download.
               </p>
@@ -420,7 +419,7 @@ export function GameApp() {
                   disabled={Boolean(player.prediction)}
                   onClick={async () => {
                     const data = await act("/api/predict", { buildId: b.id });
-                    if (!data.error) flash("Pronostico salvato. I Guac arrivano a fine settimana se indovini.");
+                    if (!data.error) flash("Pronostico salvato. I Guac arrivano domani se indovini.");
                   }}
                 >
                   {b.name} · {b.score}% · {b.fps} fps
@@ -791,19 +790,22 @@ export function GameApp() {
       {play === "run" ? (
         <AvocadoRun
           best={player.playBest}
+          cleared={player.playCleared ?? 0}
           onClose={() => setPlay("menu")}
-          onStart={async () => {
-            const { data } = await api("/api/run", { method: "POST", body: JSON.stringify({ action: "start" }) });
+          onStart={async (room) => {
+            const { data } = await api("/api/run", { method: "POST", body: JSON.stringify({ action: "start", room }) });
             return data;
           }}
-          onFinish={async (token, taps) => {
-            const data = await act("/api/run", { action: "finish", token, taps });
+          onFinish={async (token, inputs) => {
+            const data = await act("/api/run", { action: "finish", token, inputs });
             if (!data.error && data.gained) flash(`+${data.gained} Guac`);
             return {
               score: Number(data.score ?? 0),
               gained: Number(data.gained ?? 0),
               best: Number(data.best ?? player.playBest),
               coins: Number(data.coins ?? 0),
+              won: data.won === true,
+              cleared: Number(data.cleared ?? player.playCleared ?? 0),
               error: typeof data.error === "string" ? data.error : undefined,
             };
           }}
