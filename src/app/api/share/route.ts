@@ -27,10 +27,12 @@ export async function POST(request: Request) {
 
   let cardId = "";
   let imageText = "";
+  let thumbText = "";
   try {
-    const body = (await request.json()) as { cardId?: unknown; image?: unknown };
+    const body = (await request.json()) as { cardId?: unknown; image?: unknown; thumb?: unknown };
     if (typeof body.cardId === "string") cardId = body.cardId.slice(0, 40);
     if (typeof body.image === "string") imageText = body.image;
+    if (typeof body.thumb === "string") thumbText = body.thumb;
   } catch {
     return json({ error: "Richiesta non valida" }, 400);
   }
@@ -54,7 +56,8 @@ export async function POST(request: Request) {
   }
 
   const image = jpegFromBase64(imageText);
-  if (!image) return json({ error: "Immagine della carta non valida" }, 400);
+  const thumb = jpegFromBase64(thumbText);
+  if (!image || !thumb) return json({ error: "Immagine della carta non valida" }, 400);
 
   const recent = await sql<{ n: string | number }>(
     "select count(*)::int as n from card_shares where player_id = $1 and created_at > now() - interval '1 hour'",
@@ -65,15 +68,16 @@ export async function POST(request: Request) {
   await sql("delete from card_shares where created_at < now() - interval '1 day'");
   const id = randomBytes(24).toString("base64url");
   await sql(
-    "insert into card_shares (id, player_id, card_id, image) values ($1, $2, $3, $4)",
-    [id, auth.player.id, cardId, image],
+    "insert into card_shares (id, player_id, card_id, image, thumb) values ($1, $2, $3, $4, $5)",
+    [id, auth.player.id, cardId, image, thumb],
   );
 
   const capture = player.captures[cardId];
   const caption = capture
     ? `${card.title} · ATK ${card.atk} · DEF ${card.def} · #${capture.serial} · Catturata il ${formatCaptureDate(capture.capturedAt)}`
     : `${card.title} · ATK ${card.atk} · DEF ${card.def}`;
-  const photoUrl = `${PUBLIC_ORIGIN}/api/share/${id}`;
+  const photoUrl = `${PUBLIC_ORIGIN}/api/share/${id}/card.jpg`;
+  const thumbUrl = `${PUBLIC_ORIGIN}/api/share/${id}/thumb.jpg`;
   const userId = Number(telegram.id);
   if (!Number.isSafeInteger(userId)) {
     await sql("delete from card_shares where id = $1", [id]);
@@ -89,7 +93,7 @@ export async function POST(request: Request) {
         type: "photo",
         id: id.slice(0, 64),
         photo_url: photoUrl,
-        thumbnail_url: photoUrl,
+        thumbnail_url: thumbUrl,
         photo_width: 720,
         photo_height: 1080,
         title: card.title,

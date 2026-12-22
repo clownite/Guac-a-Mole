@@ -588,15 +588,16 @@ export function GameApp() {
                 if (!player || shareBusy) return;
                 setShareBusy(true);
                 void renderCardShare(showing, player.captures?.[showing.id])
-                  .then(async (blob) => {
+                  .then(async ({ image: blob, thumb }) => {
                     const tg = (window as unknown as {
                       Telegram?: { WebApp?: { initData?: string; shareMessage?: (id: string) => void } };
                     }).Telegram?.WebApp;
                     if (tg?.initData && tg.shareMessage) {
                       const image = await blobToBase64(blob);
+                      const preview = await blobToBase64(thumb);
                       const { data } = await api("/api/share", {
                         method: "POST",
-                        body: JSON.stringify({ cardId: showing.id, image }),
+                        body: JSON.stringify({ cardId: showing.id, image, thumb: preview }),
                       });
                       if (typeof data.messageId !== "string") {
                         flash(typeof data.error === "string" ? data.error : "Condivisione non riuscita");

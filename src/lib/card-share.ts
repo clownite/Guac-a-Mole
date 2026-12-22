@@ -66,7 +66,7 @@ function wrapText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number)
 export async function renderCardShare(
   card: Card,
   capture?: { serial: string; capturedAt: string },
-): Promise<Blob> {
+): Promise<{ image: Blob; thumb: Blob }> {
   await document.fonts.ready;
   const logo = await loadLogo();
   const canvas = document.createElement("canvas");
@@ -132,7 +132,15 @@ export async function renderCardShare(
 
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.9));
   if (!blob) throw new Error("jpeg");
-  return blob;
+  const thumbCanvas = document.createElement("canvas");
+  thumbCanvas.width = 360;
+  thumbCanvas.height = 540;
+  const thumbCtx = thumbCanvas.getContext("2d");
+  if (!thumbCtx) throw new Error("canvas");
+  thumbCtx.drawImage(canvas, 0, 0, 360, 540);
+  const thumb = await new Promise<Blob | null>((resolve) => thumbCanvas.toBlob(resolve, "image/jpeg", 0.86));
+  if (!thumb) throw new Error("jpeg");
+  return { image: blob, thumb };
 }
 
 export function blobToBase64(blob: Blob) {
