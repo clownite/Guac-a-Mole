@@ -88,6 +88,7 @@ export function GameApp() {
   bootDoneRef.current = bootDone;
   const [watchPercent, setWatchPercent] = useState(0);
   const [watchQuestions, setWatchQuestions] = useState<{ prompt: string; options: string[] }[] | null>(null);
+  const [watchCheckpoint, setWatchCheckpoint] = useState<{ prompt: string; options: string[] } | null>(null);
   const [watchQuizPassed, setWatchQuizPassed] = useState(false);
   const [watchError, setWatchError] = useState("");
   const [recoveryCode, setRecoveryCode] = useState("");
@@ -247,6 +248,8 @@ export function GameApp() {
         if (data.complete && Array.isArray(data.questions)) {
           setWatchQuestions((current) => current ?? data.questions);
         }
+        if (data.checkpoint && typeof data.checkpoint.prompt === "string") setWatchCheckpoint(data.checkpoint);
+        else if (!data.checkpoint) setWatchCheckpoint(null);
         if (data.complete && data.quizPassed) setWatchQuizPassed(true);
       }).catch(() => undefined);
     };
@@ -469,6 +472,7 @@ export function GameApp() {
                     setWatching(card);
                     setWatchPercent(0);
                     setWatchQuestions(null);
+                    setWatchCheckpoint(null);
                     setWatchQuizPassed(false);
                     setWatchError("");
                     watchToken.current = "";
@@ -482,6 +486,7 @@ export function GameApp() {
                           setWatchPercent((data.watchedSeconds / data.needed) * 100);
                         }
                         if (data.complete && Array.isArray(data.questions)) setWatchQuestions(data.questions);
+                        if (data.checkpoint && typeof data.checkpoint.prompt === "string") setWatchCheckpoint(data.checkpoint);
                         if (data.complete && data.quizPassed) setWatchQuizPassed(true);
                       })
                       .catch(() => setError("Il video non si è aperto. Riprova."));
@@ -505,7 +510,21 @@ export function GameApp() {
           card={watching}
           percent={watchPercent}
           questions={watchQuestions}
+          checkpoint={watchCheckpoint}
           quizPassed={watchQuizPassed}
+          onCheckpoint={(answer) => {
+            setWatchError("");
+            const token = watchToken.current;
+            api("/api/watch", { method: "POST", body: JSON.stringify({ cardId: watching.id, token, checkpoint: true, answer }) })
+              .then(({ data }) => {
+                if (data.error) {
+                  setWatchError(data.error);
+                  return;
+                }
+                if (data.checkpointPassed) setWatchCheckpoint(null);
+              })
+              .catch(() => setWatchError("La risposta non è arrivata. Riprova."));
+          }}
           error={watchError}
           onPick={() => setWatchError("")}
           onPlayback={(sample) => {
@@ -524,6 +543,7 @@ export function GameApp() {
                 const cardId = watching.id;
                 watchToken.current = "";
                 setWatchQuestions(null);
+                setWatchCheckpoint(null);
                 setWatchQuizPassed(false);
                 setReveal(watching);
                 setWatching(null);
@@ -539,6 +559,7 @@ export function GameApp() {
             const cardId = watching.id;
             watchToken.current = "";
             setWatchQuestions(null);
+            setWatchCheckpoint(null);
             setWatchQuizPassed(false);
             setWatchError("");
             setWatching(null);

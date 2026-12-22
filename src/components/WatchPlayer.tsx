@@ -46,9 +46,11 @@ export function WatchPlayer({
   card,
   percent,
   questions,
+  checkpoint,
   quizPassed,
   error,
   onAnswer,
+  onCheckpoint,
   onPick,
   onClose,
   onPlayback,
@@ -56,9 +58,11 @@ export function WatchPlayer({
   card: Card;
   percent: number;
   questions: WatchQuestion[] | null;
+  checkpoint: WatchQuestion | null;
   quizPassed: boolean;
   error: string;
   onAnswer: (answers: number[]) => void;
+  onCheckpoint: (answer: number) => void;
   onPick: () => void;
   onClose: () => void;
   onPlayback: (sample: PlaybackSample) => void;
@@ -67,6 +71,7 @@ export function WatchPlayer({
   const playerRef = useRef<YoutubePlayer | null>(null);
   const playbackRef = useRef(onPlayback);
   const [picked, setPicked] = useState<number[]>([]);
+  const [checkpointPick, setCheckpointPick] = useState<number | null>(null);
   playbackRef.current = onPlayback;
 
   useEffect(() => {
@@ -107,21 +112,24 @@ export function WatchPlayer({
 
   useEffect(() => {
     setPicked([]);
-  }, [card.id]);
+    setCheckpointPick(null);
+  }, [card.id, checkpoint?.prompt]);
 
   const shown = Math.min(100, Math.max(0, Math.round(percent)));
   const ready = quizPassed || (Boolean(questions?.length) && questions!.every((_, index) => picked[index] !== undefined));
 
   const sheet = (
     <div className="watch-sheet">
-      <div className="watch-panel">
+      <div className={`watch-panel${checkpoint || questions ? " asking" : ""}`}>
         <h2>{card.title}</h2>
         <p className="muted">
           {quizPassed
             ? "Il tempo del video è completo. Tieni aperto il video e prendi la carta."
             : questions
               ? "Il server ha contato il tempo del video. Tieni aperto il video e rispondi alle domande per prendere la carta."
-              : "Fai partire il video e tienilo in riproduzione. Il server conta solo i propri secondi mentre il video è in play, poi rispondi alle domande sul video."}
+              : checkpoint
+                ? "Il server ha fermato il conteggio. Rispondi alla domanda sul video per farlo ripartire."
+                : "Fai partire il video e tienilo in riproduzione. Il server conta solo i propri secondi, e a metà video chiede una domanda."}
         </p>
         <div className="watch-frame">
           <iframe
@@ -133,6 +141,28 @@ export function WatchPlayer({
           />
         </div>
         <p className="note">Visto {shown}%</p>
+        {checkpoint && !questions && !quizPassed ? (
+          <div className="watch-quiz">
+            {error ? <p className="err">{error}</p> : null}
+            <p>{checkpoint.prompt}</p>
+            {checkpoint.options.map((option, optionIndex) => (
+              <button
+                key={option}
+                className={`choice ${checkpointPick === optionIndex ? "on" : ""}`}
+                type="button"
+                onClick={() => {
+                  setCheckpointPick(optionIndex);
+                  onPick();
+                }}
+              >
+                {option}
+              </button>
+            ))}
+            <button className="btn" type="button" disabled={checkpointPick == null} onClick={() => onCheckpoint(checkpointPick ?? -1)}>
+              Continua
+            </button>
+          </div>
+        ) : null}
         {questions || quizPassed ? (
           <div className="watch-quiz">
             {error ? <p className="err">{error}</p> : null}
@@ -161,7 +191,7 @@ export function WatchPlayer({
             </button>
           </div>
         ) : null}
-        <button className="btn ghost" type="button" onClick={onClose}>Chiudi</button>
+        <button className="btn ghost watch-close" type="button" onClick={onClose}>Chiudi</button>
       </div>
     </div>
   );

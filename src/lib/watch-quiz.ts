@@ -151,6 +151,14 @@ export function watchQuestions(cardId: string): WatchQuestion[] | null {
   return quiz ? quiz.questions : null;
 }
 
+export function watchCheckpoint(cardId: string): WatchQuestion | null {
+  return WATCH_QUIZ[cardId]?.questions[0] ?? null;
+}
+
+export function watchCheckpointMatch(cardId: string, answer: number): boolean {
+  return WATCH_QUIZ[cardId]?.answers[0] === answer;
+}
+
 export function watchAnswersMatch(cardId: string, answers: number[]): boolean {
   const quiz = WATCH_QUIZ[cardId];
   if (!quiz || answers.length !== quiz.answers.length) return false;

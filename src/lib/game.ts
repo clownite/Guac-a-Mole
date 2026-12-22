@@ -2,7 +2,7 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { cardSerial } from "./card-piece";
 import { CARDS, SHOP, ownedFrame } from "./data";
 import { canonicalBuildId, portwatchBoard } from "./portwatch";
-import { watchAnswersMatch, watchQuestions, type WatchQuestion } from "./watch-quiz";
+import { watchAnswersMatch, watchCheckpoint, watchCheckpointMatch, watchQuestions, type WatchQuestion } from "./watch-quiz";
 import { sql } from "./db";
 import { cleanInputs, entryCost, guacForRun, lossCost, simulateRoom } from "./run";
 import { romeToday, romeWeek } from "./time";
@@ -254,6 +254,10 @@ function watchNeeded(seconds: number) {
   return Math.floor(seconds * 0.92);
 }
 
+function checkpointDue(watchedSeconds: number, needed: number, step: number) {
+  return step < 1 && watchedSeconds >= Math.floor(needed * 0.5) && watchedSeconds < needed;
+}
+
 async function readWatch(id: string, cardId: string, token: string) {
   if (!/^[A-Za-z0-9_-]{20,64}$/.test(token)) return null;
   const watches = await sql<{ watch_token: string | null }>(
@@ -277,6 +281,7 @@ export async function startWatch(
   complete?: boolean;
   quizPassed?: boolean;
   questions?: WatchQuestion[];
+  checkpoint?: WatchQuestion;
 }> {
   const card = CARDS.find((item) => item.id === cardId);
   if (!card) return { error: "Carta sconosciuta" };
@@ -296,14 +301,15 @@ export async function startWatch(
     );
   }
   const token = randomBytes(24).toString("base64url");
-  const saved = await sql<{ watched_seconds: number; quiz_passed: boolean }>(
+  const saved = await sql<{ watched_seconds: number; quiz_passed: boolean; checkpoint_step: number }>(
     `insert into card_watches (player_id, card_id, watch_token, session_started_at, session_opened_at, session_base_seconds, session_running)
      values ($1, $2, $3, now(), now(), 0, true)
      on conflict (player_id, card_id) do update
        set updated_at = now(), last_position = null, watch_token = $3, session_started_at = now(),
            session_opened_at = now(), session_base_seconds = card_watches.watched_seconds, session_running = true,
-           quiz_tries = case when card_watches.quiz_tries >= 5 then 0 else card_watches.quiz_tries end
-     returning watched_seconds, quiz_passed`,
+           quiz_tries = case when card_watches.quiz_tries >= 5 then 0 else card_watches.quiz_tries end,
+           checkpoint_tries = case when card_watches.checkpoint_tries >= 5 then 0 else card_watches.checkpoint_tries end
+     returning watched_seconds, quiz_passed, checkpoint_step`,
     [id, cardId, token],
   );
   await sql(
@@ -320,6 +326,9 @@ export async function startWatch(
     complete,
     quizPassed: Boolean(saved[0]?.quiz_passed),
     questions: complete && !saved[0]?.quiz_passed ? watchQuestions(cardId) ?? undefined : undefined,
+    checkpoint: checkpointDue(watchedSeconds, needed, saved[0]?.checkpoint_step ?? 0)
+      ? watchCheckpoint(cardId) ?? undefined
+      : undefined,
   };
 }
 
@@ -335,6 +344,7 @@ export async function syncWatch(
   needed: number;
   quizPassed?: boolean;
   questions?: WatchQuestion[];
+  checkpoint?: WatchQuestion;
   error?: string;
 }> {
   const row = await readPlayer(id);
@@ -355,8 +365,9 @@ export async function syncWatch(
     elapsed: number;
     session_base_seconds: number;
     opened: number;
+    checkpoint_step: number;
   }>(
-    `select watched_seconds, last_position,
+    `select watched_seconds, last_position, checkpoint_step,
             extract(epoch from (now() - coalesce(session_started_at, now()))) as elapsed,
             session_base_seconds,
             extract(epoch from (now() - coalesce(session_opened_at, session_started_at, now()))) as opened
@@ -372,7 +383,8 @@ export async function syncWatch(
   const previous = watch.last_position == null ? null : Number(watch.last_position);
   const advance = previous == null ? 0 : position - previous;
   const playingThrough = previous != null && elapsed >= 2 && elapsed <= 8 && advance >= 0.35 && advance <= elapsed + 1.25;
-  const added = playingThrough ? Math.min(6, Math.floor(elapsed), Math.floor(advance)) : 0;
+  const waiting = checkpointDue(Number(watch.watched_seconds) || 0, needed, Number(watch.checkpoint_step) || 0);
+  const added = playingThrough && !waiting ? Math.min(6, Math.floor(elapsed)) : 0;
   const wall = Math.max(0, Math.floor(Number(watch.opened) || 0));
   const nextSeconds = Math.min(card.seconds, Number(watch.session_base_seconds) + wall, Number(watch.watched_seconds) + added);
 
@@ -409,7 +421,45 @@ export async function syncWatch(
     needed,
     quizPassed: Boolean(passed[0]?.quiz_passed),
     questions: complete && !passed[0]?.quiz_passed ? watchQuestions(cardId) ?? undefined : undefined,
+    checkpoint: checkpointDue(watchedSeconds, needed, Number(watch.checkpoint_step) || 0)
+      ? watchCheckpoint(cardId) ?? undefined
+      : undefined,
   };
+}
+
+export async function answerWatchCheckpoint(
+  id: string,
+  cardId: string,
+  token: string,
+  answer: number,
+): Promise<{ error?: string; checkpointPassed?: boolean }> {
+  const card = CARDS.find((item) => item.id === cardId);
+  if (!card) return { error: "Carta sconosciuta" };
+  if (!(await readWatch(id, cardId, token))) return { error: "Apri il video prima di continuare" };
+  const needed = watchNeeded(card.seconds);
+  const rows = await sql<{ watched_seconds: number; checkpoint_step: number; checkpoint_tries: number }>(
+    `select watched_seconds, checkpoint_step, checkpoint_tries
+     from card_watches
+     where player_id = $1 and card_id = $2 and watch_token = $3 and session_running = true`,
+    [id, cardId, token],
+  );
+  const watch = rows[0];
+  if (!watch || !checkpointDue(watch.watched_seconds, needed, watch.checkpoint_step)) {
+    return { error: "La domanda di controllo non è ancora pronta" };
+  }
+  if (watch.checkpoint_tries >= 5) return { error: "Hai sbagliato troppe volte. Riapri il video e riprova." };
+  if (!watchCheckpointMatch(cardId, answer)) {
+    await sql(
+      "update card_watches set checkpoint_tries = checkpoint_tries + 1, updated_at = now() where player_id = $1 and card_id = $2 and watch_token = $3",
+      [id, cardId, token],
+    );
+    return { error: "Risposta non corretta" };
+  }
+  await sql(
+    "update card_watches set checkpoint_step = 1, updated_at = now() where player_id = $1 and card_id = $2 and watch_token = $3",
+    [id, cardId, token],
+  );
+  return { checkpointPassed: true };
 }
 
 export async function stopWatch(id: string, cardId: string, token: string): Promise<{ watchedSeconds: number; error?: string }> {

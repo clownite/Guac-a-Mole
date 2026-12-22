@@ -1331,13 +1331,24 @@ h2 {
 
 .watch-panel {
   width: min(448px, 100%);
-  max-height: calc(100dvh - 120px);
+  max-height: calc(100dvh - 32px);
   overflow: auto;
   padding: 16px;
   border-radius: 18px;
   border: 2px solid var(--wh);
   background: var(--piastra);
   box-shadow: 5px 6px 0 var(--mg);
+}
+
+.watch-panel.asking .watch-frame {
+  aspect-ratio: auto;
+  height: 132px;
+}
+
+.watch-close {
+  position: sticky;
+  bottom: 0;
+  margin-top: 8px;
 }
 
 .watch-quiz { margin: 8px 0 12px; }
