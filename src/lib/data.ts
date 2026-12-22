@@ -27,19 +27,22 @@ export type Card = {
   seconds: number;
   hue: number;
   glow: string;
+  lore: string;
+  atk: number;
+  def: number;
 };
 
 export const CARDS: Card[] = [
-  { id: "ps3", title: "PS3 bucata", blurb: "Come venne bucata la PS3", rarity: "leggendaria", youtube: "https://www.youtube.com/watch?v=KLFK0nb_GKQ", youtubeId: "KLFK0nb_GKQ", seconds: 663, hue: 312, glow: "#f000c8" },
-  { id: "gta", title: "Storia di GTA", blurb: "Dagli inizi a GTA 6", rarity: "rara", youtube: "https://www.youtube.com/watch?v=tizYgukhBMw", youtubeId: "tizYgukhBMw", seconds: 1914, hue: 48, glow: "#f7ee00" },
-  { id: "nintendo", title: "Nintendo e PlayStation", blurb: "Nata da un tradimento", rarity: "rara", youtube: "https://www.youtube.com/watch?v=-xTwaVupq3c", youtubeId: "-xTwaVupq3c", seconds: 823, hue: 8, glow: "#ff4d6d" },
-  { id: "ac", title: "Assassin's Creed", blurb: "Ascesa e declino", rarity: "comune", youtube: "https://www.youtube.com/watch?v=HRUW-bw6hIg", youtubeId: "HRUW-bw6hIg", seconds: 1808, hue: 190, glow: "#d9fbff" },
-  { id: "rdr", title: "Red Dead", blurb: "Da Revolver a RDR2", rarity: "comune", youtube: "https://www.youtube.com/watch?v=nIvyPjGqSaw", youtubeId: "nIvyPjGqSaw", seconds: 1278, hue: 24, glow: "#ff9a3c" },
-  { id: "rockstar", title: "Rockstar Games", blurb: "Rockstar non ha inventato GTA", rarity: "rara", youtube: "https://www.youtube.com/watch?v=gBDTWIhgUs0", youtubeId: "gBDTWIhgUs0", seconds: 1414, hue: 56, glow: "#ff8a3d" },
-  { id: "zelda", title: "Cronologia Zelda", blurb: "Fino a Tears of the Kingdom", rarity: "comune", youtube: "https://www.youtube.com/watch?v=KZ7MO0X5wXU", youtubeId: "KZ7MO0X5wXU", seconds: 1445, hue: 118, glow: "#7dffb3" },
-  { id: "tes", title: "Elder Scrolls", blurb: "Da Arena a TES 6", rarity: "rara", youtube: "https://www.youtube.com/watch?v=LOdgXmjw7cA", youtubeId: "LOdgXmjw7cA", seconds: 3873, hue: 268, glow: "#b388ff" },
-  { id: "fallout", title: "Fallout", blurb: "Dal primo gioco alla serie TV", rarity: "comune", youtube: "https://www.youtube.com/watch?v=KmmQZDXUfQ8", youtubeId: "KmmQZDXUfQ8", seconds: 733, hue: 78, glow: "#d6ff4a" },
-  { id: "online", title: "Ultimi guerrieri", blurb: "Quando spengono i server", rarity: "leggendaria", youtube: "https://www.youtube.com/watch?v=zE_Hu_IWnJE", youtubeId: "zE_Hu_IWnJE", seconds: 558, hue: 176, glow: "#00e7ed" },
+  { id: "ps3", title: "PS3 bucata", blurb: "Come venne bucata la PS3", rarity: "leggendaria", youtube: "https://www.youtube.com/watch?v=KLFK0nb_GKQ", youtubeId: "KLFK0nb_GKQ", seconds: 663, hue: 312, glow: "#f000c8", lore: "La console che nessuno doveva aprire.", atk: 2500, def: 1800 },
+  { id: "gta", title: "Storia di GTA", blurb: "Dagli inizi a GTA 6", rarity: "rara", youtube: "https://www.youtube.com/watch?v=tizYgukhBMw", youtubeId: "tizYgukhBMw", seconds: 1914, hue: 48, glow: "#f7ee00", lore: "Dalla prima strada a GTA 6.", atk: 2100, def: 1700 },
+  { id: "nintendo", title: "Nintendo e PlayStation", blurb: "Nata da un tradimento", rarity: "rara", youtube: "https://www.youtube.com/watch?v=-xTwaVupq3c", youtubeId: "-xTwaVupq3c", seconds: 823, hue: 8, glow: "#ff4d6d", lore: "Un patto rotto, nasce PlayStation.", atk: 2000, def: 1900 },
+  { id: "ac", title: "Assassin's Creed", blurb: "Ascesa e declino", rarity: "comune", youtube: "https://www.youtube.com/watch?v=HRUW-bw6hIg", youtubeId: "HRUW-bw6hIg", seconds: 1808, hue: 190, glow: "#d9fbff", lore: "Il Credo sale e poi cade.", atk: 1700, def: 1500 },
+  { id: "rdr", title: "Red Dead", blurb: "Da Revolver a RDR2", rarity: "comune", youtube: "https://www.youtube.com/watch?v=nIvyPjGqSaw", youtubeId: "nIvyPjGqSaw", seconds: 1278, hue: 24, glow: "#ff9a3c", lore: "Dal revolver al tramonto.", atk: 1600, def: 1800 },
+  { id: "rockstar", title: "Rockstar Games", blurb: "Rockstar non ha inventato GTA", rarity: "rara", youtube: "https://www.youtube.com/watch?v=gBDTWIhgUs0", youtubeId: "gBDTWIhgUs0", seconds: 1414, hue: 56, glow: "#ff8a3d", lore: "GTA non nasce da Rockstar.", atk: 1900, def: 1600 },
+  { id: "zelda", title: "Cronologia Zelda", blurb: "Fino a Tears of the Kingdom", rarity: "comune", youtube: "https://www.youtube.com/watch?v=KZ7MO0X5wXU", youtubeId: "KZ7MO0X5wXU", seconds: 1445, hue: 118, glow: "#7dffb3", lore: "Ogni regno, fino a Tears.", atk: 1500, def: 2000 },
+  { id: "tes", title: "Elder Scrolls", blurb: "Da Arena a TES 6", rarity: "rara", youtube: "https://www.youtube.com/watch?v=LOdgXmjw7cA", youtubeId: "LOdgXmjw7cA", seconds: 3873, hue: 268, glow: "#b388ff", lore: "Da Arena fino a TES 6.", atk: 1800, def: 2200 },
+  { id: "fallout", title: "Fallout", blurb: "Dal primo gioco alla serie TV", rarity: "comune", youtube: "https://www.youtube.com/watch?v=KmmQZDXUfQ8", youtubeId: "KmmQZDXUfQ8", seconds: 733, hue: 78, glow: "#d6ff4a", lore: "Dal primo rifugio alla serie TV.", atk: 1600, def: 2100 },
+  { id: "online", title: "Ultimi guerrieri", blurb: "Quando spengono i server", rarity: "leggendaria", youtube: "https://www.youtube.com/watch?v=zE_Hu_IWnJE", youtubeId: "zE_Hu_IWnJE", seconds: 558, hue: 176, glow: "#00e7ed", lore: "I server si spengono, loro restano.", atk: 2200, def: 2400 },
 ];
 
 export type ShopItem = {

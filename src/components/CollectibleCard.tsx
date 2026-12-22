@@ -1,9 +1,37 @@
 "use client";
 
-import type { CSSProperties } from "react";
+import { useEffect, useRef, type CSSProperties } from "react";
 import { formatCaptureDate } from "@/lib/card-piece";
 import type { Card } from "@/lib/data";
 import { AvocadoLogo } from "./Avocado";
+
+function TintedAvocado({ color }: { color: string }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const node = canvas.current;
+    if (!node) return;
+    const image = new Image();
+    image.src = "/logo.png";
+    let cancelled = false;
+    image.decode().then(() => {
+      if (cancelled) return;
+      node.width = image.naturalWidth;
+      node.height = image.naturalHeight;
+      const ctx = node.getContext("2d");
+      if (!ctx) return;
+      ctx.drawImage(image, 0, 0);
+      ctx.globalCompositeOperation = "color";
+      ctx.fillStyle = color;
+      ctx.fillRect(0, 0, node.width, node.height);
+      ctx.globalCompositeOperation = "destination-in";
+      ctx.drawImage(image, 0, 0);
+    }).catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [color]);
+  return <canvas ref={canvas} className="collectible-avo" aria-hidden="true" />;
+}
 
 const LOOKS: Record<string, { material: string; stamp: string }> = {
   ps3: { material: "Circuito", stamp: "BUCATA" },
@@ -61,9 +89,16 @@ export function CollectibleCard({
               <span className="glare" aria-hidden="true" />
               <span className="glare late" aria-hidden="true" />
               <small>{capture ? `#${capture.serial} · ${RARITY[card.rarity]}` : RARITY[card.rarity]}</small>
-              <AvocadoLogo className="collectible-avo" alt="" />
+              <span className="collectible-avo-wrap">
+                <TintedAvocado color={card.glow} />
+              </span>
               <b>{card.title}</b>
-              <em>{captured ? `Catturata il ${captured}` : look.material}</em>
+              <span className="card-lore">{card.lore}</span>
+              <span className="card-stats">
+                <span>ATK {card.atk}</span>
+                <span>DEF {card.def}</span>
+              </span>
+              <em>{captured || look.material}</em>
               <span className="card-stamp">{look.stamp}</span>
             </span>
           </span>

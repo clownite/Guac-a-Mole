@@ -410,7 +410,7 @@ export function GameApp() {
             </div>
             <b className="count">{player.cards.length}/10</b>
           </div>
-          <p className="muted">Tocca una carta ottenuta per girarla. Dietro trovi rarità, numero e data di cattura. Poi puoi mostrarla.</p>
+          <p className="muted">Tocca una carta ottenuta per girarla. Dietro trovi descrizione, Attacco, Difesa, numero e data. L&apos;avocado prende il colore della carta. Poi puoi mostrarla.</p>
           <div className="cards">
             {CARDS.map((card) => {
               const have = owned.has(card.id);
@@ -532,10 +532,12 @@ export function GameApp() {
               capture={player.captures?.[showing.id]}
               onFlip={() => undefined}
             />
+            <p className="showcase-lore">{showing.lore}</p>
             <p className="showcase-meta">
+              ATK {showing.atk} · DEF {showing.def}
               {player.captures?.[showing.id]
-                ? `#${player.captures[showing.id].serial} · Catturata il ${formatCaptureDate(player.captures[showing.id].capturedAt)}`
-                : showing.title}
+                ? ` · #${player.captures[showing.id].serial} · Catturata il ${formatCaptureDate(player.captures[showing.id].capturedAt)}`
+                : ""}
             </p>
             <button
               className="btn"
@@ -544,8 +546,8 @@ export function GameApp() {
                 const capture = player.captures?.[showing.id];
                 const date = capture ? formatCaptureDate(capture.capturedAt) : "";
                 const text = capture
-                  ? `${showing.title} · #${capture.serial} · Catturata il ${date}`
-                  : showing.title;
+                  ? `${showing.title} · ATK ${showing.atk} · DEF ${showing.def} · #${capture.serial} · Catturata il ${date}`
+                  : `${showing.title} · ATK ${showing.atk} · DEF ${showing.def}`;
                 const url = window.location.origin;
                 if (navigator.share) {
                   navigator.share({ title: showing.title, text, url }).catch(() => undefined);

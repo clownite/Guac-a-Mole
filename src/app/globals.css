@@ -617,8 +617,73 @@ h2 {
 .collectible-clip > small { top: 8px; }
 .collectible-front b { bottom: 28px; }
 .collectible-front em { bottom: 10px; }
-.collectible-back b { bottom: 58px; }
-.collectible-back em { bottom: 32px; }
+.collectible-back .collectible-clip::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 48%;
+  z-index: 2;
+  pointer-events: none;
+  background: linear-gradient(transparent, #090314d9 42%, #090314f2);
+}
+
+.collectible-avo-wrap {
+  position: absolute;
+  left: 50%;
+  top: 30%;
+  z-index: 3;
+  width: 68px;
+  height: 82px;
+  transform: translate(-50%, -50%);
+}
+
+.collectible-avo-wrap .collectible-avo {
+  position: static;
+  width: 100%;
+  height: 100%;
+  transform: none;
+  object-fit: contain;
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--glow) 65%, transparent));
+}
+
+.collectible-back b { bottom: 86px; }
+.collectible-back em {
+  left: 8px;
+  right: 54px;
+  bottom: 12px;
+  text-align: left;
+  font-size: 9px;
+  white-space: nowrap;
+}
+
+.card-lore,
+.card-stats {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  z-index: 3;
+  text-align: center;
+}
+
+.card-lore {
+  bottom: 66px;
+  font-size: 9px;
+  line-height: 1.15;
+  color: #fff;
+  white-space: nowrap;
+}
+
+.card-stats {
+  bottom: 42px;
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  font: 700 11px/1 var(--txt);
+  color: var(--glow);
+  white-space: nowrap;
+}
 
 .card-art {
   position: absolute;
@@ -891,6 +956,12 @@ h2 {
   width: min(260px, 78%);
   margin: 8px auto 12px;
   pointer-events: none;
+}
+
+.showcase-lore {
+  margin: 0 0 6px;
+  text-align: center;
+  color: var(--soft);
 }
 
 .showcase-meta {
