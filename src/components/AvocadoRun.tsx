@@ -30,6 +30,9 @@ type Juice = {
   squash: number;
   grounded: boolean;
   coins: number;
+  hearts: number;
+  hits: number;
+  pit: boolean;
   scene: number;
 };
 
@@ -43,6 +46,47 @@ export type RunFinish = {
   cleared?: number;
   error?: string;
 };
+
+const PATH = [
+  { id: 1, x: 14, y: 78 },
+  { id: 2, x: 36, y: 78 },
+  { id: 3, x: 58, y: 78 },
+  { id: 4, x: 80, y: 78 },
+  { id: 5, x: 88, y: 52 },
+  { id: 6, x: 66, y: 52 },
+  { id: 7, x: 44, y: 52 },
+  { id: 8, x: 22, y: 52 },
+  { id: 9, x: 16, y: 26 },
+  { id: 10, x: 42, y: 26 },
+];
+const DAILY_SPOT = { x: 78, y: 24 };
+
+function stepCursor(value: number, dir: -1 | 1) {
+  if (value === DAILY_ROOM_ID) return dir < 0 ? 10 : DAILY_ROOM_ID;
+  if (value >= 10 && dir > 0) return DAILY_ROOM_ID;
+  return Math.max(1, Math.min(10, value + dir));
+}
+
+let audioCtx: AudioContext | null = null;
+
+function beep(freq: number, dur = 0.08, vol = 0.045) {
+  try {
+    audioCtx ??= new AudioContext();
+    if (audioCtx.state === "suspended") void audioCtx.resume();
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = "square";
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + dur);
+  } catch {
+    /* Il telefono può bloccare l'audio finché non c'è un tocco. */
+  }
+}
 
 const SCENES = [
   { sky: ["#7dcea0", "#1d6b45"], ground: "#1a3d24", lip: "#d7ff9a" },
@@ -443,6 +487,22 @@ function drawRun(
     ctx.fill();
   }
 
+  if (state.pit && !state.pit.taken) {
+    const x = state.pit.x - state.camera;
+    if (x > -24 && x < WORLD.width + 24) {
+      ctx.fillStyle = "#f7ee00";
+      ctx.beginPath();
+      ctx.ellipse(x, state.pit.y, 11, 15, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#8a5a12";
+      ctx.beginPath();
+      ctx.ellipse(x, state.pit.y + 2, 5, 8, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#fff6b0";
+      ctx.fillRect(x - 3, state.pit.y - 10, 4, 4);
+    }
+  }
+
   for (const foe of state.foes) {
     if (!foe.alive) continue;
     const x = foe.x - state.camera;
@@ -484,17 +544,31 @@ function drawRun(
     ctx.shadowColor = glow;
     ctx.shadowBlur = state.boss.hits >= 2 ? 36 : state.boss.hurt > 0 ? 32 : 22;
     const bob = state.boss.hits >= 2 ? Math.sin(time * 10) * 4 : 0;
-    if (bossArt) ctx.drawImage(bossArt, x, WORLD.ground - size.h + bob, size.w, size.h);
-    else if (logo && logo.complete) ctx.drawImage(logo, x, WORLD.ground - size.h + bob, size.w, size.h);
+    const lift = state.boss.lift;
+    if (bossArt) ctx.drawImage(bossArt, x, WORLD.ground - size.h - lift + bob, size.w, size.h);
+    else if (logo && logo.complete) ctx.drawImage(logo, x, WORLD.ground - size.h - lift + bob, size.w, size.h);
     ctx.restore();
     ctx.fillStyle = "#140824";
     ctx.font = "700 14px Fredoka, sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText(`${3 - state.boss.hits}`, x + size.w / 2, WORLD.ground - size.h * 0.42);
+    ctx.fillText(`${3 - state.boss.hits}`, x + size.w / 2, WORLD.ground - size.h * 0.42 - lift);
     if (state.boss.hits >= 2) {
       ctx.fillStyle = "#f7ee00";
       ctx.font = "700 12px Fredoka, sans-serif";
-      ctx.fillText("Fase 2", x + size.w / 2, WORLD.ground - size.h - 8);
+      ctx.fillText("Fase 2", x + size.w / 2, WORLD.ground - size.h - lift - 8);
+    }
+    for (const shot of state.boss.shots) {
+      if (!shot.alive) continue;
+      const sx = shot.x - state.camera;
+      if (sx < -16 || sx > WORLD.width + 16) continue;
+      ctx.fillStyle = "#c4a06a";
+      ctx.beginPath();
+      ctx.ellipse(sx, shot.y, 7, 9, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#6a3c18";
+      ctx.beginPath();
+      ctx.ellipse(sx, shot.y + 1, 3, 4, 0, 0, Math.PI * 2);
+      ctx.fill();
     }
   }
 
@@ -540,10 +614,22 @@ function drawRun(
   const x = state.x - state.camera;
   const y = state.y;
   ctx.save();
+  if (state.invuln > 0 && Math.floor(time * 14) % 2 === 0) ctx.globalAlpha = 0.35;
   ctx.translate(x, y);
   ctx.scale(state.face < 0 ? -scaleX : scaleX, scaleY);
   if (logo && logo.complete && logo.naturalWidth > 0) ctx.drawImage(logo, -drawW / 2, -drawH, drawW, drawH);
   ctx.restore();
+
+  ctx.fillStyle = state.hearts > 0 ? "#ff4d6d" : "#ffffff55";
+  ctx.font = "700 16px Fredoka, sans-serif";
+  ctx.textAlign = "left";
+  ctx.fillText(state.hearts > 0 ? "♥" : "♡", 12, 24);
+  if (state.boost > 0) {
+    ctx.fillStyle = "#f7ee00";
+    ctx.font = "700 13px Fredoka, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("Salto alto", WORLD.width / 2, 24);
+  }
 
   if (juice && juice.scene > 0) {
     ctx.fillStyle = "#120628cc";
@@ -594,14 +680,14 @@ export function AvocadoRun({
   const [openRooms, setOpenRooms] = useState(cleared);
   const [room, setRoom] = useState(1);
   const [count, setCount] = useState(3);
-  const [hud, setHud] = useState({ score: 0, coins: 0 });
+  const [hud, setHud] = useState({ score: 0, coins: 0, hearts: 1 });
   const [result, setResult] = useState<RunFinish | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
   const [paid, setPaid] = useState<number | null>(null);
   const runRef = useRef<{ token: string; seed: string; inputs: RunInput[]; taken: number; state: RunState } | null>(null);
   const held = useRef({ left: false, right: false });
-  const juiceRef = useRef<Juice>({ trail: [], bursts: [], squash: 0, grounded: true, coins: 0, scene: 0 });
+  const juiceRef = useRef<Juice>({ trail: [], bursts: [], squash: 0, grounded: true, coins: 0, hearts: 1, hits: 0, pit: false, scene: 0 });
 
   useEffect(() => {
     const image = new Image();
@@ -638,13 +724,13 @@ export function AvocadoRun({
     const onKey = (event: KeyboardEvent) => {
       if (event.code === "ArrowRight" || event.code === "ArrowDown") {
         event.preventDefault();
-        setCursor((value) => Math.min(10, value + 1));
+        setCursor((value) => stepCursor(value, 1));
       }
       if (event.code === "ArrowLeft" || event.code === "ArrowUp") {
         event.preventDefault();
-        setCursor((value) => Math.max(1, value - 1));
+        setCursor((value) => stepCursor(value, -1));
       }
-      if (event.code === "Enter" || event.code === "Space") {
+      if (event.code === "Enter" || event.code === "Space" || event.code === "KeyZ") {
         event.preventDefault();
         choose(cursor);
       }
@@ -701,7 +787,7 @@ export function AvocadoRun({
     let last = performance.now();
     let acc = 0;
     let alive = true;
-    let shown = { score: 0, coins: 0 };
+      let shown = { score: 0, coins: 0, hearts: 1 };
 
     const push = (key: RunInput["key"], down: boolean) => {
       const current = runRef.current;
@@ -716,6 +802,7 @@ export function AvocadoRun({
     const jump = (down: boolean) => {
       if (!down) return;
       push("jump", true);
+      beep(520, 0.07);
       calmTap();
     };
     const onKey = (event: KeyboardEvent) => {
@@ -729,9 +816,17 @@ export function AvocadoRun({
         event.preventDefault();
         setHold("right", down);
       }
-      if (event.code === "Space" || event.code === "ArrowUp" || event.code === "KeyW") {
+      if (event.code === "Space" || event.code === "ArrowUp" || event.code === "KeyW" || event.code === "KeyZ") {
         event.preventDefault();
         if (down) jump(true);
+      }
+      if (event.code === "KeyX" || event.code === "ShiftLeft" || event.code === "KeyB") {
+        event.preventDefault();
+        if (down) {
+          push("dash", true);
+          beep(280, 0.07);
+          calmTap();
+        }
       }
     };
     window.addEventListener("keydown", onKey);
@@ -762,12 +857,27 @@ export function AvocadoRun({
       if (state.coins > juice.coins) {
         juice.bursts.push({ x: state.x, y: state.y - WORLD.playerH * 0.45, life: 1 });
         juice.coins = state.coins;
+        beep(760, 0.06);
+      }
+      if (state.hearts < juice.hearts) {
+        juice.hearts = state.hearts;
+        beep(160, 0.12);
+      }
+      const hits = state.boss?.hits ?? 0;
+      if (hits > juice.hits) {
+        juice.hits = hits;
+        beep(180, 0.1);
+      }
+      if (state.pit?.taken && !juice.pit) {
+        juice.pit = true;
+        beep(880, 0.05);
+        window.setTimeout(() => beep(660, 0.07), 70);
       }
       juice.bursts = juice.bursts.map((burst) => ({ ...burst, life: burst.life - 0.06 })).filter((burst) => burst.life > 0);
       while (state.won && state.celebrate > 0) stepRun(state);
       paint();
-      if (shown.score !== state.score || shown.coins !== state.coins) {
-        shown = { score: state.score, coins: state.coins };
+      if (shown.score !== state.score || shown.coins !== state.coins || shown.hearts !== state.hearts) {
+        shown = { score: state.score, coins: state.coins, hearts: state.hearts };
         setHud(shown);
       }
       if (!state.alive || state.won || state.t * 1000 >= ROOM_MS) {
@@ -830,8 +940,8 @@ export function AvocadoRun({
     }
     held.current = { left: false, right: false };
     runRef.current = { token: started.token, seed: started.seed, inputs: [], taken: 0, state: createRun(started.seed, room) };
-    juiceRef.current = { trail: [], bursts: [], squash: 0, grounded: true, coins: 0, scene: 0 };
-    setHud({ score: 0, coins: 0 });
+    juiceRef.current = { trail: [], bursts: [], squash: 0, grounded: true, coins: 0, hearts: 1, hits: 0, pit: false, scene: 0 };
+    setHud({ score: 0, coins: 0, hearts: 1 });
     setPaid(Number(started.paid) || 0);
     setPhase("count");
   }
@@ -851,41 +961,69 @@ export function AvocadoRun({
 
         {phase === "map" ? (
           <div className="run-map">
-            <p>Scegli una stanza. Ogni mondo ha una regola. Alla 5 e alla 10 il boss cambia ritmo dopo il secondo colpo.</p>
-            <button
-              className={`daily-room ${dailyDone ? "done" : ""}`}
-              type="button"
-              onClick={() => choose(DAILY_ROOM_ID)}
-            >
-              <b>Stanza del giorno</b>
-              <span>{dailyDone ? "Già fatta oggi" : "Corta, gratis, 4 Guac se la finisci"}</span>
-            </button>
+            <p>Il sentiero tiene le stanze già finite. Muovi Guacha con la croce e premi A per entrare.</p>
             {note ? <p className="err">{note}</p> : null}
-            <div className="room-grid">
+            <div className="path-map" aria-label="Mappa delle stanze">
+              <svg className="path-lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+                <polyline points={PATH.map((spot) => `${spot.x},${spot.y}`).join(" ")} />
+                <polyline points={`${PATH[9].x},${PATH[9].y} ${DAILY_SPOT.x},${DAILY_SPOT.y}`} />
+              </svg>
               {ROOMS.map((item) => {
+                const spot = PATH[item.id - 1];
                 const locked = item.id > openRooms + 1;
+                const done = item.id <= openRooms;
                 return (
                   <button
                     key={item.id}
-                    className={`room-cell ${cursor === item.id ? "cursor" : ""} ${locked ? "locked" : ""} ${item.boss ? "boss" : ""}`}
+                    className={`path-node ${cursor === item.id ? "cursor" : ""} ${locked ? "locked" : ""} ${done ? "done" : ""} ${item.boss ? "boss" : ""}`}
                     type="button"
+                    style={{ left: `${spot.x}%`, top: `${spot.y}%` }}
                     onClick={() => {
                       setCursor(item.id);
+                      beep(420, 0.04);
                       choose(item.id);
                     }}
                   >
                     <b>{item.id}</b>
-                    <span>{item.boss ? item.boss : item.name}</span>
                   </button>
                 );
               })}
+              <button
+                className={`path-node daily ${dailyDone ? "done" : ""} ${cursor === DAILY_ROOM_ID ? "cursor" : ""}`}
+                type="button"
+                style={{ left: `${DAILY_SPOT.x}%`, top: `${DAILY_SPOT.y}%` }}
+                onClick={() => {
+                  setCursor(DAILY_ROOM_ID);
+                  beep(420, 0.04);
+                  choose(DAILY_ROOM_ID);
+                }}
+              >
+                <b>★</b>
+              </button>
+              <img
+                className="path-walker"
+                src="/logo.png"
+                alt=""
+                style={{
+                  left: `${(cursor === DAILY_ROOM_ID ? DAILY_SPOT : PATH[Math.max(0, Math.min(9, cursor - 1))]).x}%`,
+                  top: `${(cursor === DAILY_ROOM_ID ? DAILY_SPOT : PATH[Math.max(0, Math.min(9, cursor - 1))]).y}%`,
+                }}
+              />
             </div>
-            <div className="map-pad" aria-label="Cursore">
-              <button type="button" onClick={() => setCursor((value) => Math.max(1, value - 1))}>Su</button>
-              <button type="button" onClick={() => setCursor((value) => Math.min(10, value + 1))}>Giù</button>
-              <button type="button" className="btn" onClick={() => choose(cursor)}>Scegli</button>
+            <div className="gb-controls" aria-label="Comandi Game Boy">
+              <div className="gb-dpad">
+                <button type="button" className="gb-up" onClick={() => { setCursor((value) => stepCursor(value, 1)); beep(360, 0.04); }}>▲</button>
+                <button type="button" className="gb-left" onClick={() => { setCursor((value) => stepCursor(value, -1)); beep(360, 0.04); }}>◀</button>
+                <span className="gb-mid" />
+                <button type="button" className="gb-right" onClick={() => { setCursor((value) => stepCursor(value, 1)); beep(360, 0.04); }}>▶</button>
+                <button type="button" className="gb-down" onClick={() => { setCursor((value) => stepCursor(value, -1)); beep(360, 0.04); }}>▼</button>
+              </div>
+              <div className="gb-ab">
+                <button type="button" className="gb-b" onClick={() => setNote("")}>B</button>
+                <button type="button" className="gb-a" onClick={() => { beep(520, 0.06); choose(cursor); }}>A</button>
+              </div>
             </div>
-            <p className="note">Stanza {cursor}. Record {best}. Entrata {entryCost(cursor)} Guac.</p>
+            <p className="note">{cursor === DAILY_ROOM_ID ? "Stanza del giorno" : roomInfo(cursor).name}. Record {best}. Entrata {cursor === DAILY_ROOM_ID ? 0 : entryCost(cursor)} Guac.</p>
           </div>
         ) : null}
 
@@ -896,7 +1034,7 @@ export function AvocadoRun({
             <h3>{info.name}</h3>
             <p>{info.story}</p>
             <p className="note">{info.rule}</p>
-            <p className="note">{room === DAILY_ROOM_ID ? "La stanza del giorno è gratis. Se cadi, non perdi Guac e puoi rifarla. La prima vittoria di oggi dà 4 Guac." : `Per entrare paghi ${entryCost(room)} Guac. ${guac <= 0 ? "Con 0 Guac entri lo stesso." : guac < entryCost(room) ? `Ora ne hai ${guac}, quindi paghi ${guac}.` : `Ora ne hai ${guac}.`} Frecce o tasti per muoverti. Su o il tasto Salta per saltare. Sopra un seme, il salto lo ferma. Se cadi, perdi 2 Guac, e 3 nella stanza 10. Al massimo 8 Guac al giorno per le cadute.`}</p>
+            <p className="note">{room === DAILY_ROOM_ID ? "La stanza del giorno è gratis. Se cadi, non perdi Guac e puoi rifarla. La prima vittoria di oggi dà 4 Guac." : `Per entrare paghi ${entryCost(room)} Guac. ${guac <= 0 ? "Con 0 Guac entri lo stesso." : guac < entryCost(room) ? `Ora ne hai ${guac}, quindi paghi ${guac}.` : `Ora ne hai ${guac}.`} Croce per muoverti, A verde per saltare, B rosso per lo scatto. Hai un cuore: il primo colpo ti riporta indietro. Il nocciolo d'oro alza il salto per qualche secondo. Sopra un seme, il salto lo ferma. Se cadi senza cuore, perdi 2 Guac, e 3 nella stanza 10. Al massimo 8 Guac al giorno per le cadute.`}</p>
             {note ? <p className="err">{note}</p> : null}
             <button className="btn" type="button" disabled={busy} onClick={() => { void begin(); }}>Entra</button>
             <button className="btn ghost" type="button" onClick={() => setPhase("map")}>Mappa</button>
@@ -923,6 +1061,7 @@ export function AvocadoRun({
             <div className="run-hud">
               <span><b>{hud.score}</b> punti</span>
               <span><b>{hud.coins}</b> Guac</span>
+              <span><b>{hud.hearts > 0 ? "♥" : "♡"}</b> cuore</span>
               <span><b>{room === DAILY_ROOM_ID ? "Oggi" : room}</b> stanza</span>
             </div>
             <p className="run-rule">{info.rule}</p>
@@ -934,10 +1073,18 @@ export function AvocadoRun({
               ) : null}
             </div>
             {phase !== "scene" ? (
-            <div className="play-pad">
-              <button type="button" onPointerDown={() => pushHold("left", true)} onPointerUp={() => pushHold("left", false)} onPointerLeave={() => pushHold("left", false)}>Sinistra</button>
-              <button type="button" onPointerDown={() => pushHold("jump", true)}>Salta</button>
-              <button type="button" onPointerDown={() => pushHold("right", true)} onPointerUp={() => pushHold("right", false)} onPointerLeave={() => pushHold("right", false)}>Destra</button>
+            <div className="gb-controls play" aria-label="Comandi Game Boy">
+              <div className="gb-dpad">
+                <button type="button" className="gb-up" onPointerDown={() => pushHold("jump", true)}>▲</button>
+                <button type="button" className="gb-left" onPointerDown={() => pushHold("left", true)} onPointerUp={() => pushHold("left", false)} onPointerLeave={() => pushHold("left", false)}>◀</button>
+                <span className="gb-mid" />
+                <button type="button" className="gb-right" onPointerDown={() => pushHold("right", true)} onPointerUp={() => pushHold("right", false)} onPointerLeave={() => pushHold("right", false)}>▶</button>
+                <button type="button" className="gb-down" onPointerDown={() => pushHold("dash", true)}>▼</button>
+              </div>
+              <div className="gb-ab">
+                <button type="button" className="gb-b" onPointerDown={() => pushHold("dash", true)}>B</button>
+                <button type="button" className="gb-a" onPointerDown={() => pushHold("jump", true)}>A</button>
+              </div>
             </div>
             ) : null}
           </>
@@ -953,8 +1100,14 @@ export function AvocadoRun({
       if (held.current[key] === down) return;
       held.current[key] = down;
     }
-    run.inputs.push({ t: Math.floor(run.state.t * 1000), key, down: key === "jump" ? true : down });
-    if (key === "jump") calmTap();
+    if (key === "jump" || key === "dash") {
+      if (!down) return;
+      run.inputs.push({ t: Math.floor(run.state.t * 1000), key, down: true });
+      beep(key === "jump" ? 520 : 280, 0.07);
+      calmTap();
+      return;
+    }
+    run.inputs.push({ t: Math.floor(run.state.t * 1000), key, down });
   }
 
   return createPortal(sheet, document.body);
