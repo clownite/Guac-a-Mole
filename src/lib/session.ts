@@ -244,25 +244,43 @@ function clientKey(request: Request) {
   return createHash("sha256").update(`ip:${ip}`).digest("hex");
 }
 
-async function allowAttempt(request: Request, kind: "new" | "recover" | "telegram", perKey: number) {
-  const key = clientKey(request);
+async function allowAttemptKey(key: string, kind: "new" | "recover" | "telegram" | "share", perKey: number) {
   return sqlTransaction(async (query) => {
     await query("select pg_advisory_xact_lock(hashtext($1), hashtext($2))", [kind, key]);
-    await query(
-      `delete from session_attempts
-       where kind = $1 and ip_hash = $2 and created_at < now() - interval '2 hours'`,
-      [kind, key],
-    );
-    const recent = await query<{ n: number }>(
-      `select count(*)::int as n
+    await query("delete from session_attempts where created_at < now() - interval '2 hours'");
+    const recent = await query<{ hits: number; fresh: boolean }>(
+      `select hits, created_at > now() - interval '1 hour' as fresh
        from session_attempts
-       where kind = $1 and ip_hash = $2 and created_at > now() - interval '1 hour'`,
+       where kind = $1 and ip_hash = $2`,
       [kind, key],
     );
-    if (Number(recent[0]?.n ?? 0) >= perKey) return false;
-    await query("insert into session_attempts (ip_hash, kind) values ($1, $2)", [key, kind]);
+    const current = recent[0];
+    if (current?.fresh && Number(current.hits) >= perKey) return false;
+    await query(
+      `insert into session_attempts (ip_hash, kind, hits)
+       values ($1, $2, 1)
+       on conflict (ip_hash, kind) do update
+       set hits = case
+             when session_attempts.created_at < now() - interval '1 hour' then 1
+             else session_attempts.hits + 1
+           end,
+           created_at = case
+             when session_attempts.created_at < now() - interval '1 hour' then now()
+             else session_attempts.created_at
+           end`,
+      [key, kind],
+    );
     return true;
   });
+}
+
+async function allowAttempt(request: Request, kind: "new" | "recover" | "telegram", perKey: number) {
+  return allowAttemptKey(clientKey(request), kind, perKey);
+}
+
+export async function allowShare(playerId: string) {
+  const key = createHash("sha256").update(`share:${playerId}`).digest("hex");
+  return allowAttemptKey(key, "share", 6);
 }
 
 async function allowNewPlayer(request: Request) {

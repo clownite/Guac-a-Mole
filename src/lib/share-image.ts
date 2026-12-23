@@ -30,9 +30,10 @@ export function jpegResponse(bytes: Buffer, headOnly: boolean) {
 
 export async function readShareImage(id: string, kind: "card" | "thumb") {
   if (!/^[A-Za-z0-9_-]{20,64}$/.test(id)) return null;
+  await sql("delete from card_shares where created_at < now() - ($1 * interval '1 hour')", [2]);
   const rows = await sql<{ image: unknown; thumb: unknown }>(
-    "select image, thumb from card_shares where id = $1 and created_at > now() - interval '1 day'",
-    [id],
+    "select image, thumb from card_shares where id = $1 and created_at > now() - ($2 * interval '1 hour')",
+    [id, 2],
   );
   const row = rows[0];
   if (!row) return null;

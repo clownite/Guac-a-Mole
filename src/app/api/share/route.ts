@@ -4,6 +4,7 @@ import { CARDS } from "@/lib/data";
 import { getPlayer } from "@/lib/game";
 import { json, requirePlayer } from "@/lib/http";
 import { sql } from "@/lib/db";
+import { allowShare } from "@/lib/session";
 import { telegramUserFrom } from "@/lib/telegram";
 
 const PUBLIC_ORIGIN = "https://guacha-league.apps.grok.bot";
@@ -88,13 +89,20 @@ export async function POST(request: Request) {
   const thumb = jpegFromBase64(thumbText);
   if (!image || !thumb) return json({ error: "Immagine della carta non valida" }, 400);
 
-  const recent = await sql<{ n: string | number }>(
-    "select count(*)::int as n from card_shares where player_id = $1 and created_at > now() - interval '1 hour'",
+  if (!(await allowShare(auth.player.id))) return json({ error: "Troppe condivisioni. Riprova tra poco." }, 429);
+
+  await sql("delete from card_shares where created_at < now() - ($1 * interval '1 hour')", [2]);
+  await sql(
+    `delete from card_shares
+     where player_id = $1
+       and id not in (
+         select id from card_shares
+         where player_id = $1
+         order by created_at desc
+         limit 1
+       )`,
     [auth.player.id],
   );
-  if (Number(recent[0]?.n ?? 0) >= 20) return json({ error: "Troppe condivisioni. Riprova tra poco." }, 429);
-
-  await sql("delete from card_shares where created_at < now() - interval '1 day'");
   const id = randomBytes(24).toString("base64url");
   await sql(
     "insert into card_shares (id, player_id, card_id, image, thumb) values ($1, $2, $3, $4, $5)",
