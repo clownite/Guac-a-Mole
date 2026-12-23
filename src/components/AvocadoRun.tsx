@@ -48,18 +48,182 @@ export type RunFinish = {
 };
 
 const PATH = [
-  { id: 1, x: 14, y: 78 },
-  { id: 2, x: 36, y: 78 },
-  { id: 3, x: 58, y: 78 },
-  { id: 4, x: 80, y: 78 },
-  { id: 5, x: 88, y: 52 },
-  { id: 6, x: 66, y: 52 },
-  { id: 7, x: 44, y: 52 },
-  { id: 8, x: 22, y: 52 },
-  { id: 9, x: 16, y: 26 },
-  { id: 10, x: 42, y: 26 },
+  { id: 1, x: 11.9, y: 87.9 },
+  { id: 2, x: 26.1, y: 80 },
+  { id: 3, x: 40, y: 86.1 },
+  { id: 4, x: 53.9, y: 73.9 },
+  { id: 5, x: 71.9, y: 66.1 },
+  { id: 6, x: 83.9, y: 52.1 },
+  { id: 7, x: 63.9, y: 43.9 },
+  { id: 8, x: 40, y: 37.9 },
+  { id: 9, x: 23.9, y: 26.1 },
+  { id: 10, x: 48.1, y: 16.1 },
 ];
-const DAILY_SPOT = { x: 78, y: 24 };
+const DAILY_SPOT = { x: 83.9, y: 23.9 };
+
+function WorldMap() {
+  return (
+    <svg className="world-map" viewBox="0 0 360 280" preserveAspectRatio="none" aria-hidden="true">
+      <defs>
+        <linearGradient id="world-sky" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#7ec8ff" />
+          <stop offset="0.42" stopColor="#f3c27a" />
+          <stop offset="1" stopColor="#1d6b45" />
+        </linearGradient>
+        <linearGradient id="world-night" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#1a2858" stopOpacity="0" />
+          <stop offset="1" stopColor="#12081f" stopOpacity="0.72" />
+        </linearGradient>
+      </defs>
+      <rect width="360" height="280" fill="url(#world-sky)" />
+      <circle cx="312" cy="42" r="22" fill="#fff4b0" />
+      <circle cx="312" cy="42" r="30" fill="#fff4b055" />
+      <g className="world-cloud" fill="#fff8">
+        <ellipse cx="58" cy="36" rx="28" ry="10" />
+        <ellipse cx="78" cy="32" rx="18" ry="9" />
+        <ellipse cx="168" cy="28" rx="24" ry="9" />
+        <ellipse cx="188" cy="24" rx="14" ry="8" />
+      </g>
+      <path d="M0 150 C46 118 92 142 138 118 C190 90 236 128 286 104 C318 88 340 108 360 96 L360 280 L0 280 Z" fill="#2f8a52" />
+      <path d="M0 186 C58 158 108 190 162 168 C220 144 268 182 318 158 C338 148 350 160 360 154 L360 280 L0 280 Z" fill="#1d6b45" />
+      <path d="M0 228 C64 208 118 242 176 220 C236 198 292 236 360 214 L360 280 L0 280 Z" fill="#145032" />
+      <path d="M0 262 C80 248 150 272 230 256 C290 246 330 262 360 252 L360 280 L0 280 Z" fill="#0f3d24" />
+      <ellipse cx="196" cy="176" rx="70" ry="15" fill="#1a6f88" />
+      <ellipse cx="196" cy="174" rx="54" ry="7" fill="#7ad7ff" opacity="0.55" />
+      <ellipse cx="168" cy="178" rx="8" ry="4" fill="#c4b48a" />
+      <ellipse cx="214" cy="180" rx="7" ry="3.5" fill="#c4b48a" />
+      <rect x="158" y="164" width="76" height="10" rx="2" fill="#e0b15a" />
+      <rect x="158" y="160" width="76" height="4" fill="#f0d7a0" />
+      <rect x="164" y="158" width="7" height="22" fill="#8a5a22" />
+      <rect x="221" y="158" width="7" height="22" fill="#8a5a22" />
+      <g fill="#0f3d24">
+        <circle cx="22" cy="232" r="16" />
+        <circle cx="42" cy="224" r="18" />
+        <circle cx="34" cy="242" r="14" />
+        <rect x="30" y="238" width="5" height="20" fill="#6a3e18" />
+        <circle cx="318" cy="236" r="15" />
+        <circle cx="338" cy="228" r="17" />
+        <rect x="326" y="236" width="5" height="18" fill="#6a3e18" />
+      </g>
+      <g fill="#f7ee00">
+        <circle cx="18" cy="228" r="3" />
+        <circle cx="40" cy="218" r="3" />
+        <circle cx="48" cy="232" r="3" />
+        <circle cx="314" cy="230" r="3" />
+        <circle cx="336" cy="222" r="3" />
+      </g>
+      <path d="M104 214 C116 178 154 174 168 214 Z" fill="#7a3cff" />
+      <path d="M116 214 C124 190 148 188 158 214 Z" fill="#d7b0ff" />
+      <rect x="130" y="200" width="12" height="16" fill="#2a1058" />
+      <path d="M246 196 L268 154 L290 196 Z" fill="#f0c27a" />
+      <rect x="260" y="172" width="16" height="24" fill="#5a2c10" />
+      <rect x="252" y="168" width="32" height="8" fill="#f7ee00" />
+      <path d="M118 128 L150 78 L182 128 Z" fill="#6a8f4a" />
+      <path d="M132 128 L150 96 L168 128 Z" fill="#d7ff9a" />
+      <rect x="78" y="58" width="22" height="28" fill="#c9a36a" />
+      <path d="M72 60 L89 42 L106 60 Z" fill="#00e7ed" />
+      <rect x="84" y="70" width="10" height="16" fill="#2a1058" />
+      <rect x="214" y="22" width="40" height="46" fill="#e8d7a2" />
+      <rect x="204" y="36" width="14" height="32" fill="#d7c48a" />
+      <rect x="250" y="36" width="14" height="32" fill="#d7c48a" />
+      <path d="M202 38 L218 16 L234 38 Z" fill="#f000c8" />
+      <path d="M228 24 L246 4 L264 24 Z" fill="#f000c8" />
+      <rect x="228" y="46" width="14" height="22" fill="#3a1460" />
+      <rect x="210" y="44" width="7" height="9" fill="#7ad7ff" />
+      <rect x="252" y="44" width="7" height="9" fill="#7ad7ff" />
+      <g fill="#f7ee00">
+        <circle cx="292" cy="78" r="2" />
+        <circle cx="318" cy="58" r="1.6" />
+        <circle cx="338" cy="92" r="2" />
+        <circle cx="268" cy="64" r="1.4" />
+        <circle cx="330" cy="118" r="1.5" />
+      </g>
+      <rect x="248" y="0" width="112" height="168" fill="url(#world-night)" />
+      <polyline
+        points="43,246 94,224 144,241 194,207 259,185 302,146 230,123 144,106 86,73 173,45"
+        fill="none"
+        stroke="#f0c27a"
+        strokeWidth="11"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <polyline
+        points="43,246 94,224 144,241 194,207 259,185 302,146 230,123 144,106 86,73 173,45"
+        fill="none"
+        stroke="#fff1c4"
+        strokeWidth="3"
+        strokeDasharray="7 8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <polyline points="173,45 302,67" fill="none" stroke="#7ad7ff" strokeWidth="6" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function GamePad({
+  play,
+  onLeft,
+  onRight,
+  onUp,
+  onDown,
+  onGreen,
+  onRed,
+  onSelect,
+  onStart,
+}: {
+  play: boolean;
+  onLeft: (down: boolean) => void;
+  onRight: (down: boolean) => void;
+  onUp: () => void;
+  onDown: () => void;
+  onGreen: () => void;
+  onRed: () => void;
+  onSelect: () => void;
+  onStart: () => void;
+}) {
+  const hold = (side: "left" | "right", down: boolean) => {
+    if (side === "left") onLeft(down);
+    else onRight(down);
+  };
+  return (
+    <div className={`gb-controls${play ? " play" : ""}`} aria-label="Comandi Game Boy">
+      <div className="gb-dpad">
+        <button type="button" className="gb-up" aria-label="Su" onPointerDown={onUp} />
+        <button
+          type="button"
+          className="gb-left"
+          aria-label="Sinistra"
+          onPointerDown={() => hold("left", true)}
+          onPointerUp={() => hold("left", false)}
+          onPointerLeave={() => hold("left", false)}
+          onPointerCancel={() => hold("left", false)}
+        />
+        <span className="gb-mid" />
+        <button
+          type="button"
+          className="gb-right"
+          aria-label="Destra"
+          onPointerDown={() => hold("right", true)}
+          onPointerUp={() => hold("right", false)}
+          onPointerLeave={() => hold("right", false)}
+          onPointerCancel={() => hold("right", false)}
+        />
+        <button type="button" className="gb-down" aria-label="Giù" onPointerDown={onDown} />
+      </div>
+      <div className="gb-side">
+        <div className="gb-ab">
+          <button type="button" className="gb-b" aria-label={play ? "Scatto" : "Chiudi il messaggio"} onPointerDown={onRed} />
+          <button type="button" className="gb-a" aria-label={play ? "Salta" : "Entra"} onPointerDown={onGreen} />
+        </div>
+        <div className="gb-sys">
+          <button type="button" className="gb-select" aria-label="Select" onPointerDown={onSelect} />
+          <button type="button" className="gb-start" aria-label="Start" onPointerDown={onStart} />
+        </div>
+      </div>
+    </div>
+  );
+}
 
 function stepCursor(value: number, dir: -1 | 1) {
   if (value === DAILY_ROOM_ID) return dir < 0 ? 10 : DAILY_ROOM_ID;
@@ -685,6 +849,9 @@ export function AvocadoRun({
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
   const [paid, setPaid] = useState<number | null>(null);
+  const [paused, setPaused] = useState(false);
+  const pausedRef = useRef(false);
+  pausedRef.current = paused;
   const runRef = useRef<{ token: string; seed: string; inputs: RunInput[]; taken: number; state: RunState } | null>(null);
   const held = useRef({ left: false, right: false });
   const juiceRef = useRef<Juice>({ trail: [], bursts: [], squash: 0, grounded: true, coins: 0, hearts: 1, hits: 0, pit: false, scene: 0 });
@@ -808,6 +975,17 @@ export function AvocadoRun({
     const onKey = (event: KeyboardEvent) => {
       const down = event.type === "keydown";
       if (event.repeat && down) return;
+      if (event.code === "Enter" || event.code === "ShiftRight") {
+        event.preventDefault();
+        if (down) {
+          held.current = { left: false, right: false };
+          setHold("left", false);
+          setHold("right", false);
+          setPaused((value) => !value);
+        }
+        return;
+      }
+      if (pausedRef.current) return;
       if (event.code === "ArrowLeft" || event.code === "KeyA") {
         event.preventDefault();
         setHold("left", down);
@@ -834,6 +1012,13 @@ export function AvocadoRun({
 
     const tick = (now: number) => {
       if (!alive) return;
+      if (pausedRef.current) {
+        last = now;
+        acc = 0;
+        paint();
+        frame = requestAnimationFrame(tick);
+        return;
+      }
       acc += Math.min(100, now - last);
       last = now;
       const state = run.state;
@@ -939,6 +1124,7 @@ export function AvocadoRun({
       return;
     }
     held.current = { left: false, right: false };
+    setPaused(false);
     runRef.current = { token: started.token, seed: started.seed, inputs: [], taken: 0, state: createRun(started.seed, room) };
     juiceRef.current = { trail: [], bursts: [], squash: 0, grounded: true, coins: 0, hearts: 1, hits: 0, pit: false, scene: 0 };
     setHud({ score: 0, coins: 0, hearts: 1 });
@@ -949,7 +1135,7 @@ export function AvocadoRun({
   const info = roomInfo(room);
   const sheet = (
     <div className="run-sheet" role="dialog" aria-label="Salto di Guacha">
-      <div className="run-panel">
+      <div className={`run-panel${phase === "map" || phase === "count" || phase === "play" || phase === "scene" ? " tight" : ""}`}>
         <div className="run-top">
           <div>
             <p className="kicker">Storia degli avocado</p>
@@ -961,13 +1147,10 @@ export function AvocadoRun({
 
         {phase === "map" ? (
           <div className="run-map">
-            <p>Il sentiero tiene le stanze già finite. Muovi Guacha con la croce e premi A per entrare.</p>
+            <p>Muovi Guacha sul sentiero e premi il tasto verde per entrare.</p>
             {note ? <p className="err">{note}</p> : null}
             <div className="path-map" aria-label="Mappa delle stanze">
-              <svg className="path-lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-                <polyline points={PATH.map((spot) => `${spot.x},${spot.y}`).join(" ")} />
-                <polyline points={`${PATH[9].x},${PATH[9].y} ${DAILY_SPOT.x},${DAILY_SPOT.y}`} />
-              </svg>
+              <WorldMap />
               {ROOMS.map((item) => {
                 const spot = PATH[item.id - 1];
                 const locked = item.id > openRooms + 1;
@@ -1010,20 +1193,18 @@ export function AvocadoRun({
                 }}
               />
             </div>
-            <div className="gb-controls" aria-label="Comandi Game Boy">
-              <div className="gb-dpad">
-                <button type="button" className="gb-up" onClick={() => { setCursor((value) => stepCursor(value, 1)); beep(360, 0.04); }}>▲</button>
-                <button type="button" className="gb-left" onClick={() => { setCursor((value) => stepCursor(value, -1)); beep(360, 0.04); }}>◀</button>
-                <span className="gb-mid" />
-                <button type="button" className="gb-right" onClick={() => { setCursor((value) => stepCursor(value, 1)); beep(360, 0.04); }}>▶</button>
-                <button type="button" className="gb-down" onClick={() => { setCursor((value) => stepCursor(value, -1)); beep(360, 0.04); }}>▼</button>
-              </div>
-              <div className="gb-ab">
-                <button type="button" className="gb-b" onClick={() => setNote("")}>B</button>
-                <button type="button" className="gb-a" onClick={() => { beep(520, 0.06); choose(cursor); }}>A</button>
-              </div>
-            </div>
             <p className="note">{cursor === DAILY_ROOM_ID ? "Stanza del giorno" : roomInfo(cursor).name}. Record {best}. Entrata {cursor === DAILY_ROOM_ID ? 0 : entryCost(cursor)} Guac.</p>
+            <GamePad
+              play={false}
+              onLeft={(down) => { if (down) { setCursor((value) => stepCursor(value, -1)); beep(360, 0.04); } }}
+              onRight={(down) => { if (down) { setCursor((value) => stepCursor(value, 1)); beep(360, 0.04); } }}
+              onUp={() => { setCursor((value) => stepCursor(value, 1)); beep(360, 0.04); }}
+              onDown={() => { setCursor((value) => stepCursor(value, -1)); beep(360, 0.04); }}
+              onGreen={() => { beep(520, 0.06); choose(cursor); }}
+              onRed={() => setNote("")}
+              onSelect={() => { setCursor(DAILY_ROOM_ID); beep(420, 0.05); }}
+              onStart={() => { beep(520, 0.06); choose(cursor); }}
+            />
           </div>
         ) : null}
 
@@ -1034,7 +1215,7 @@ export function AvocadoRun({
             <h3>{info.name}</h3>
             <p>{info.story}</p>
             <p className="note">{info.rule}</p>
-            <p className="note">{room === DAILY_ROOM_ID ? "La stanza del giorno è gratis. Se cadi, non perdi Guac e puoi rifarla. La prima vittoria di oggi dà 4 Guac." : `Per entrare paghi ${entryCost(room)} Guac. ${guac <= 0 ? "Con 0 Guac entri lo stesso." : guac < entryCost(room) ? `Ora ne hai ${guac}, quindi paghi ${guac}.` : `Ora ne hai ${guac}.`} Croce per muoverti, A verde per saltare, B rosso per lo scatto. Hai un cuore: il primo colpo ti riporta indietro. Il nocciolo d'oro alza il salto per qualche secondo. Sopra un seme, il salto lo ferma. Se cadi senza cuore, perdi 2 Guac, e 3 nella stanza 10. Al massimo 8 Guac al giorno per le cadute.`}</p>
+            <p className="note">{room === DAILY_ROOM_ID ? "La stanza del giorno è gratis. Se cadi, non perdi Guac e puoi rifarla. La prima vittoria di oggi dà 4 Guac." : `Per entrare paghi ${entryCost(room)} Guac. ${guac <= 0 ? "Con 0 Guac entri lo stesso." : guac < entryCost(room) ? `Ora ne hai ${guac}, quindi paghi ${guac}.` : `Ora ne hai ${guac}.`} Croce per muoverti, tasto verde per saltare, tasto rosso per lo scatto. Start mette in pausa. Hai un cuore: il primo colpo ti riporta indietro. Il nocciolo d'oro alza il salto per qualche secondo. Sopra un seme, il salto lo ferma. Se cadi senza cuore, perdi 2 Guac, e 3 nella stanza 10. Al massimo 8 Guac al giorno per le cadute.`}</p>
             {note ? <p className="err">{note}</p> : null}
             <button className="btn" type="button" disabled={busy} onClick={() => { void begin(); }}>Entra</button>
             <button className="btn ghost" type="button" onClick={() => setPhase("map")}>Mappa</button>
@@ -1057,7 +1238,7 @@ export function AvocadoRun({
         ) : null}
 
         {phase === "count" || phase === "play" || phase === "scene" ? (
-          <>
+          <div className="run-play">
             <div className="run-hud">
               <span><b>{hud.score}</b> punti</span>
               <span><b>{hud.coins}</b> Guac</span>
@@ -1068,26 +1249,37 @@ export function AvocadoRun({
             <div className="run-stage">
               <canvas ref={canvasRef} className="run-canvas" width={WORLD.width} height={WORLD.height} />
               {phase === "count" ? <div className="run-count">{count}</div> : null}
+              {paused && phase === "play" ? <div className="run-count">Pausa</div> : null}
               {phase === "count" && paid !== null ? (
                 <p className="run-paid">{paid > 0 ? `Hai pagato ${paid} Guac. Ti restano ${guac}.` : "Sei entrato senza pagare Guac."}</p>
               ) : null}
             </div>
             {phase !== "scene" ? (
-            <div className="gb-controls play" aria-label="Comandi Game Boy">
-              <div className="gb-dpad">
-                <button type="button" className="gb-up" onPointerDown={() => pushHold("jump", true)}>▲</button>
-                <button type="button" className="gb-left" onPointerDown={() => pushHold("left", true)} onPointerUp={() => pushHold("left", false)} onPointerLeave={() => pushHold("left", false)}>◀</button>
-                <span className="gb-mid" />
-                <button type="button" className="gb-right" onPointerDown={() => pushHold("right", true)} onPointerUp={() => pushHold("right", false)} onPointerLeave={() => pushHold("right", false)}>▶</button>
-                <button type="button" className="gb-down" onPointerDown={() => pushHold("dash", true)}>▼</button>
-              </div>
-              <div className="gb-ab">
-                <button type="button" className="gb-b" onPointerDown={() => pushHold("dash", true)}>B</button>
-                <button type="button" className="gb-a" onPointerDown={() => pushHold("jump", true)}>A</button>
-              </div>
-            </div>
+              <GamePad
+                play
+                onLeft={(down) => { if (!pausedRef.current) pushHold("left", down); }}
+                onRight={(down) => { if (!pausedRef.current) pushHold("right", down); }}
+                onUp={() => { if (!pausedRef.current) pushHold("jump", true); }}
+                onDown={() => { if (!pausedRef.current) pushHold("dash", true); }}
+                onGreen={() => { if (!pausedRef.current) pushHold("jump", true); }}
+                onRed={() => { if (!pausedRef.current) pushHold("dash", true); }}
+                onSelect={() => {
+                  if (phase !== "play") return;
+                  held.current = { left: false, right: false };
+                  pushHold("left", false);
+                  pushHold("right", false);
+                  setPaused((value) => !value);
+                }}
+                onStart={() => {
+                  if (phase !== "play") return;
+                  held.current = { left: false, right: false };
+                  pushHold("left", false);
+                  pushHold("right", false);
+                  setPaused((value) => !value);
+                }}
+              />
             ) : null}
-          </>
+          </div>
         ) : null}
       </div>
     </div>
@@ -1095,7 +1287,7 @@ export function AvocadoRun({
 
   function pushHold(key: RunInput["key"], down: boolean) {
     const run = runRef.current;
-    if (!run || phase !== "play") return;
+    if (!run || phase !== "play" || pausedRef.current) return;
     if (key === "left" || key === "right") {
       if (held.current[key] === down) return;
       held.current[key] = down;
