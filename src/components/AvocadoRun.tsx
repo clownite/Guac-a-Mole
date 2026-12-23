@@ -13,6 +13,7 @@ import {
   STEP_MS,
   WORLD,
   applyInput,
+  bossFruit,
   bossSize,
   createRun,
   entryCost,
@@ -920,26 +921,10 @@ function drawBackdrop(ctx: CanvasRenderingContext2D, room: number, camera: numbe
   }
 }
 
-function tintLogo(logo: HTMLImageElement, color: string) {
-  const canvas = document.createElement("canvas");
-  canvas.width = logo.naturalWidth;
-  canvas.height = logo.naturalHeight;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return canvas;
-  ctx.drawImage(logo, 0, 0);
-  ctx.globalCompositeOperation = "color";
-  ctx.fillStyle = color;
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.globalCompositeOperation = "destination-in";
-  ctx.drawImage(logo, 0, 0);
-  return canvas;
-}
-
 function drawRun(
   ctx: CanvasRenderingContext2D,
   state: RunState,
   logo: HTMLImageElement | null,
-  bossArt: HTMLCanvasElement | null,
   fruits: HTMLImageElement[] | null,
   time: number,
   juice?: Juice,
@@ -1103,30 +1088,35 @@ function drawRun(
   if (state.boss?.alive) {
     const size = bossSize(state.room);
     const x = state.boss.x - state.camera;
-    const glow = state.room >= 10 ? "#f000c8" : "#f7ee00";
+    const squashed = state.boss.hurt > 0;
+    const drawH = squashed ? size.h * 0.42 : size.h;
+    const drawW = squashed ? size.w * 1.28 : size.w;
+    const lift = squashed ? 0 : state.boss.lift;
+    const drawX = x + (size.w - drawW) / 2;
+    const fruit = fruits?.[bossFruit(state.room)];
     ctx.save();
-    const halo = ctx.createRadialGradient(x + size.w / 2, WORLD.ground - size.h * 0.55, 8, x + size.w / 2, WORLD.ground - size.h * 0.5, size.w * 0.85);
-    halo.addColorStop(0, state.room >= 10 ? "#ff8ad866" : "#ffe08a66");
+    const halo = ctx.createRadialGradient(x + size.w / 2, WORLD.ground - drawH * 0.55, 8, x + size.w / 2, WORLD.ground - drawH * 0.5, size.w * 0.85);
+    halo.addColorStop(0, state.room >= 10 ? "#c58cff66" : "#ffb34766");
     halo.addColorStop(1, "#00000000");
     ctx.fillStyle = halo;
     ctx.beginPath();
-    ctx.arc(x + size.w / 2, WORLD.ground - size.h * 0.5, size.w * 0.85, 0, Math.PI * 2);
+    ctx.arc(x + size.w / 2, WORLD.ground - drawH * 0.5, size.w * 0.85, 0, Math.PI * 2);
     ctx.fill();
-    ctx.shadowColor = glow;
-    ctx.shadowBlur = state.boss.hits >= 2 ? 36 : state.boss.hurt > 0 ? 32 : 22;
-    const bob = state.boss.hits >= 2 ? Math.sin(time * 10) * 4 : 0;
-    const lift = state.boss.lift;
-    if (bossArt) ctx.drawImage(bossArt, x, WORLD.ground - size.h - lift + bob, size.w, size.h);
-    else if (logo && logo.complete) ctx.drawImage(logo, x, WORLD.ground - size.h - lift + bob, size.w, size.h);
+    if (fruit && fruit.complete && fruit.naturalWidth > 0) ctx.drawImage(fruit, drawX, WORLD.ground - drawH - lift, drawW, drawH);
+    else if (logo && logo.complete) ctx.drawImage(logo, drawX, WORLD.ground - drawH - lift, drawW, drawH);
     ctx.restore();
     ctx.fillStyle = "#140824";
     ctx.font = "700 14px Fredoka, sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText(`${3 - state.boss.hits}`, x + size.w / 2, WORLD.ground - size.h * 0.42 - lift);
-    if (state.boss.hits >= 2) {
+    ctx.fillText(`${3 - state.boss.hits}`, x + size.w / 2, WORLD.ground - drawH * 0.42 - lift);
+    if (squashed) {
       ctx.fillStyle = "#f7ee00";
       ctx.font = "700 12px Fredoka, sans-serif";
-      ctx.fillText("Fase 2", x + size.w / 2, WORLD.ground - size.h - lift - 8);
+      ctx.fillText("Preso!", x + size.w / 2, WORLD.ground - drawH - 8);
+    } else if (state.boss.hits >= 1) {
+      ctx.fillStyle = "#f7ee00";
+      ctx.font = "700 12px Fredoka, sans-serif";
+      ctx.fillText(state.boss.hits >= 2 ? "Più svelto" : "Svelto", x + size.w / 2, WORLD.ground - size.h - lift - 8);
     }
     for (const shot of state.boss.shots) {
       if (!shot.alive) continue;
@@ -1253,7 +1243,6 @@ export function AvocadoRun({
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const logoRef = useRef<HTMLImageElement | null>(null);
-  const bossArtRef = useRef<HTMLCanvasElement | null>(null);
   const fruitArtRef = useRef<HTMLImageElement[] | null>(null);
   const finishRef = useRef(onFinish);
   finishRef.current = onFinish;
@@ -1290,21 +1279,6 @@ export function AvocadoRun({
     fruitArtRef.current = fruits;
     return () => stopLevelSong();
   }, []);
-
-  useEffect(() => {
-    const image = logoRef.current;
-    if (!image || (room !== 5 && room !== 10)) {
-      bossArtRef.current = null;
-      return;
-    }
-    const paintBoss = () => {
-      if (!image.naturalWidth) return;
-      bossArtRef.current = tintLogo(image, room >= 10 ? "#f000c8" : "#f7ee00");
-    };
-    if (image.complete && image.naturalWidth) paintBoss();
-    else image.addEventListener("load", paintBoss);
-    return () => image.removeEventListener("load", paintBoss);
-  }, [room]);
 
   useEffect(() => {
     if (phase !== "map") return;
@@ -1348,7 +1322,7 @@ export function AvocadoRun({
     canvas.width = Math.round(WORLD.width * ratio);
     canvas.height = Math.round(WORLD.height * ratio);
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-    const paint = () => drawRun(ctx, run.state, logoRef.current, bossArtRef.current, fruitArtRef.current, performance.now() / 1000, juiceRef.current);
+    const paint = () => drawRun(ctx, run.state, logoRef.current, fruitArtRef.current, performance.now() / 1000, juiceRef.current);
     paint();
     if (phase === "scene") {
       let frame = 0;
@@ -1655,7 +1629,7 @@ export function AvocadoRun({
             <h3>{info.name}</h3>
             <p>{info.story}</p>
             <p className="note">{info.rule}</p>
-            <p className="note">{room === DAILY_ROOM_ID ? "La stanza del giorno è gratis. Se cadi, non perdi Guac e puoi rifarla. La prima vittoria di oggi dà 4 Guac." : `Per entrare paghi ${entryCost(room)} Guac. ${guac <= 0 ? "Con 0 Guac entri lo stesso." : guac < entryCost(room) ? `Ora ne hai ${guac}, quindi paghi ${guac}.` : `Ora ne hai ${guac}.`} Croce per muoverti, giù per abbassarti, tasto verde per saltare. Tieni il tasto verde in aria, dopo la foglia, per planare e cadere piano. Start mette in pausa. Hai un cuore: il primo colpo ti riporta indietro. Sopra un frutto, il salto lo ferma. Alla fine c'è un palo: se lo tocchi in alto suona la campanella, poi Guacha scende e saluta. Se cadi senza cuore, perdi 2 Guac, e 3 nella stanza 10. Al massimo 8 Guac al giorno per le cadute.`}</p>
+            <p className="note">{room === DAILY_ROOM_ID ? "La stanza del giorno è gratis. Se cadi, non perdi Guac e puoi rifarla. La prima vittoria di oggi dà 4 Guac." : `Per entrare paghi ${entryCost(room)} Guac. ${guac <= 0 ? "Con 0 Guac entri lo stesso." : guac < entryCost(room) ? `Ora ne hai ${guac}, quindi paghi ${guac}.` : `Ora ne hai ${guac}.`} Croce per muoverti, giù per abbassarti, tasto verde per saltare. Tieni il tasto verde in aria, dopo la foglia, per planare e cadere piano. Start mette in pausa. Hai un cuore: il primo colpo ti riporta indietro. Sopra un frutto, il salto lo ferma. Il boss è un frutto grande: saltagli in testa, resta schiacciato 2 secondi, poi riparte più svelto. Al terzo colpo si ferma. Alla fine c'è un palo: se lo tocchi in alto suona la campanella, poi Guacha scende e saluta. Se cadi senza cuore, perdi 2 Guac, e 3 nella stanza 10. Al massimo 8 Guac al giorno per le cadute.`}</p>
             {note ? <p className="err">{note}</p> : null}
             <button className="btn" type="button" disabled={busy} onClick={() => { void begin(); }}>Entra</button>
             <button className="btn ghost" type="button" onClick={() => setPhase("map")}>Mappa</button>

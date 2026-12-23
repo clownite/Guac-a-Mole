@@ -28,12 +28,12 @@ export const ROOMS: RoomInfo[] = [
   { id: 2, name: "Sentiero dei noccioli", story: "Sul sentiero restano bucce e impronte piccole. Qualcuno è passato di corsa.", rule: "Sul sentiero i frutti camminano più svelti.", boss: null },
   { id: 3, name: "Serra viola", story: "Nella serra i frutti dormono. Si svegliano solo quando Guacha arriva vicino.", rule: "I frutti restano fermi finché Guacha non si avvicina.", boss: null },
   { id: 4, name: "Ponte dei Guac", story: "Sotto il ponte c'è il buio. Un salto corto non basta più.", rule: "Le assi del ponte tengono Guacha un attimo in più dopo il bordo.", boss: null },
-  { id: 5, name: "Guardiano del nocciolo", story: "Il guardiano tiene la porta. Si ferma, salta e lancia un seme. Si batte saltandogli in testa, tre volte.", rule: "Dopo il secondo colpo il guardiano cambia ritmo, salta più in alto e lancia più svelto.", boss: "Guardiano" },
+  { id: 5, name: "Guardiano del nocciolo", story: "Il guardiano è un'arancia grande. Tiene la porta, salta e lancia un seme. Si batte saltandogli in testa, tre volte.", rule: "Quando lo prendi resta schiacciato 2 secondi. Poi riparte più svelto, e dopo il secondo colpo ancora di più.", boss: "Arancia" },
   { id: 6, name: "Notte dei semi", story: "Dopo il guardiano il sentiero è buio. I Guac gialli fanno da guida.", rule: "Al buio i Guac si vedono e si prendono solo da vicino.", boss: null },
   { id: 7, name: "Fiume lento", story: "Sul fiume ci sono pietre. Restare fermi le fa affondare.", rule: "Le pietre sul fiume affondano se Guacha ci resta sopra.", boss: null },
   { id: 8, name: "Collina del toast", story: "In cima il vento porta altri frutti. Restare fermi non serve.", rule: "Sulla collina il vento spinge Guacha, avanti e indietro.", boss: null },
   { id: 9, name: "Porta del frutteto", story: "Dietro la porta c'è il re. Prima bisogna arrivarci interi.", rule: "Davanti alla porta i frutti arrivano a coppie.", boss: null },
-  { id: 10, name: "Re della buccia", story: "Il re ha chiuso il frutteto. Si ferma, salta e lancia un seme. Tre salti sulla testa, poi Guacha può tornare a casa.", rule: "Dopo il secondo colpo il re cambia ritmo, salta più in alto e lancia più svelto.", boss: "Re della buccia" },
+  { id: 10, name: "Re della buccia", story: "Il re è un grappolo d'uva grande. Ha chiuso il frutteto, salta e lancia un seme. Tre salti sulla testa, poi Guacha può tornare a casa.", rule: "Quando lo prendi resta schiacciato 2 secondi. Poi riparte più svelto, e dopo il secondo colpo ancora di più.", boss: "Uva" },
 ];
 
 export const DAILY_ROOM: RoomInfo = {
@@ -175,11 +175,17 @@ export function windAt(room: number, t: number) {
 }
 
 export function bossSpeed(hits: number) {
-  return hits >= 2 ? 98 : 54;
+  if (hits >= 2) return 112;
+  if (hits >= 1) return 82;
+  return 54;
 }
 
-export function bossHurt(hits: number) {
-  return hits >= 2 ? 0.26 : 0.45;
+export function bossHurt() {
+  return 2;
+}
+
+export function bossFruit(room: number) {
+  return room >= 10 ? 3 : 2;
 }
 
 function foe(x: number, min: number, max: number, awake: boolean, kind: number): Foe {
@@ -578,77 +584,89 @@ export function stepRun(state: RunState) {
 
   if (state.boss?.alive) {
     const boss = state.boss;
-    if (boss.hurt > 0) boss.hurt = Math.max(0, boss.hurt - dt);
-    boss.wait -= dt;
-    if (boss.wait <= 0) boss.wait = boss.hits >= 2 ? 0.7 : 1.15;
-    const paused = boss.wait < 0.28;
-    if (!paused) boss.x += boss.dir * bossSpeed(boss.hits) * dt;
-    const left = state.length - 500;
-    const right = state.length - 200;
-    if (boss.x < left || boss.x > right) boss.dir *= -1;
-    boss.hopIn -= dt;
-    if (boss.lift <= 0 && boss.hopIn <= 0) {
-      boss.vy = boss.hits >= 2 ? -420 : -300;
-      boss.hopIn = boss.hits >= 2 ? 0.85 : 1.35;
-    }
-    if (boss.lift > 0 || boss.vy < 0) {
-      boss.vy += WORLD.gravity * dt;
-      boss.lift = Math.max(0, boss.lift - boss.vy * dt);
-      if (boss.lift <= 0) {
-        boss.lift = 0;
-        boss.vy = 0;
+    if (boss.hurt > 0) {
+      boss.hurt = Math.max(0, boss.hurt - dt);
+      boss.lift = 0;
+      boss.vy = 0;
+      if (boss.hurt <= 0 && boss.hits >= 3) {
+        boss.alive = false;
+        state.score += 40;
       }
-    }
-    boss.throwIn -= dt;
-    if (boss.throwIn <= 0) {
-      const dir = state.x < boss.x ? -1 : 1;
-      boss.shots.push({
-        x: boss.x + bossSize(state.room).w * 0.5,
-        y: WORLD.ground - bossSize(state.room).h * 0.55 - boss.lift,
-        vx: dir * (boss.hits >= 2 ? 170 : 120),
-        vy: -240,
-        alive: true,
-      });
-      boss.throwIn = boss.hits >= 2 ? 1.05 : 1.7;
-    }
-    const size = bossSize(state.room);
-    const bw = size.w;
-    const bh = size.h;
-    const bossTop = WORLD.ground - bh - boss.lift;
-    const hit = overlaps(bodyX, bodyY, WORLD.playerW * 0.7, bodyH, boss.x, bossTop, bw, bh);
-    if (hit && boss.hurt <= 0) {
-      if (state.y <= bossTop + 28) {
-        boss.hits += 1;
-        boss.hurt = bossHurt(boss.hits);
-        state.vy = WORLD.jump * 0.62;
-        state.grounded = false;
-        state.score += 25;
-        if (boss.hits >= 3) {
-          boss.alive = false;
-          state.score += 40;
+    } else if (boss.hits >= 3) {
+      boss.alive = false;
+      state.score += 40;
+    } else {
+      boss.wait -= dt;
+      if (boss.wait <= 0) boss.wait = boss.hits >= 2 ? 0.55 : boss.hits >= 1 ? 0.8 : 1.15;
+      const paused = boss.wait < 0.28;
+      if (!paused) boss.x += boss.dir * bossSpeed(boss.hits) * dt;
+      const left = state.length - 500;
+      const right = state.length - 200;
+      if (boss.x < left || boss.x > right) boss.dir *= -1;
+      boss.hopIn -= dt;
+      if (boss.lift <= 0 && boss.hopIn <= 0) {
+        boss.vy = boss.hits >= 2 ? -460 : boss.hits >= 1 ? -380 : -300;
+        boss.hopIn = boss.hits >= 2 ? 0.7 : boss.hits >= 1 ? 1 : 1.35;
+      }
+      if (boss.lift > 0 || boss.vy < 0) {
+        boss.vy += WORLD.gravity * dt;
+        boss.lift = Math.max(0, boss.lift - boss.vy * dt);
+        if (boss.lift <= 0) {
+          boss.lift = 0;
+          boss.vy = 0;
         }
-      } else {
-        hurt(state);
-        return;
+      }
+      boss.throwIn -= dt;
+      if (boss.throwIn <= 0) {
+        const dir = state.x < boss.x ? -1 : 1;
+        boss.shots.push({
+          x: boss.x + bossSize(state.room).w * 0.5,
+          y: WORLD.ground - bossSize(state.room).h * 0.55 - boss.lift,
+          vx: dir * (boss.hits >= 2 ? 190 : boss.hits >= 1 ? 150 : 120),
+          vy: -240,
+          alive: true,
+        });
+        boss.throwIn = boss.hits >= 2 ? 0.9 : boss.hits >= 1 ? 1.25 : 1.7;
       }
     }
-    for (const shot of boss.shots) {
-      if (!shot.alive) continue;
-      shot.vy += WORLD.gravity * dt;
-      shot.x += shot.vx * dt;
-      shot.y += shot.vy * dt;
-      if (shot.y > WORLD.ground + 20 || shot.x < state.length - 520 || shot.x > state.length - 40) shot.alive = false;
-      const shotHit = overlaps(bodyX, bodyY, WORLD.playerW * 0.7, bodyH, shot.x - 8, shot.y - 8, 16, 16);
-      if (!shotHit) continue;
-      if (state.vy > 0 && state.y < shot.y + 10) {
-        shot.alive = false;
-        state.vy = WORLD.jump * 0.4;
-        state.grounded = false;
-        state.score += 12;
-      } else {
-        shot.alive = false;
-        hurt(state);
-        return;
+    if (boss.alive) {
+      const size = bossSize(state.room);
+      const bw = size.w;
+      const bh = boss.hurt > 0 ? size.h * 0.42 : size.h;
+      const bossTop = WORLD.ground - bh - boss.lift;
+      const hit = overlaps(bodyX, bodyY, WORLD.playerW * 0.7, bodyH, boss.x, bossTop, bw, bh);
+      if (hit && boss.hurt <= 0) {
+        if (state.y <= bossTop + 28) {
+          boss.hits += 1;
+          boss.hurt = bossHurt();
+          state.vy = WORLD.jump * 0.62;
+          state.grounded = false;
+          state.score += 25;
+        } else {
+          hurt(state);
+          return;
+        }
+      }
+      if (boss.hurt <= 0) {
+        for (const shot of boss.shots) {
+          if (!shot.alive) continue;
+          shot.vy += WORLD.gravity * dt;
+          shot.x += shot.vx * dt;
+          shot.y += shot.vy * dt;
+          if (shot.y > WORLD.ground + 20 || shot.x < state.length - 520 || shot.x > state.length - 40) shot.alive = false;
+          const shotHit = overlaps(bodyX, bodyY, WORLD.playerW * 0.7, bodyH, shot.x - 8, shot.y - 8, 16, 16);
+          if (!shotHit) continue;
+          if (state.vy > 0 && state.y < shot.y + 10) {
+            shot.alive = false;
+            state.vy = WORLD.jump * 0.4;
+            state.grounded = false;
+            state.score += 12;
+          } else {
+            shot.alive = false;
+            hurt(state);
+            return;
+          }
+        }
       }
     }
   }
