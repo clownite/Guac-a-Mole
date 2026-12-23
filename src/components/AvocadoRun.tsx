@@ -4,8 +4,10 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AvocadoLogo } from "./Avocado";
 import { calmTap } from "@/lib/haptic";
+import { pauseLevelSong, sfx, startLevelSong, stopLevelSong, unlockAudio } from "@/lib/chiptune";
 import {
   DAILY_ROOM_ID,
+  POLE_H,
   ROOMS,
   ROOM_MS,
   STEP_MS,
@@ -15,6 +17,7 @@ import {
   createRun,
   entryCost,
   pickupRadius,
+  poleX,
   roomInfo,
   stepRun,
   windAt,
@@ -35,6 +38,7 @@ type Juice = {
   hits: number;
   fly: boolean;
   scene: number;
+  bell: boolean;
 };
 
 export type RunFinish = {
@@ -193,25 +197,9 @@ function stepCursor(value: number, dir: -1 | 1) {
   return Math.max(1, Math.min(10, value + dir));
 }
 
-let audioCtx: AudioContext | null = null;
-
-function beep(freq: number, dur = 0.08, vol = 0.045) {
-  try {
-    audioCtx ??= new AudioContext();
-    if (audioCtx.state === "suspended") void audioCtx.resume();
-    const osc = audioCtx.createOscillator();
-    const gain = audioCtx.createGain();
-    osc.type = "square";
-    osc.frequency.value = freq;
-    gain.gain.setValueAtTime(vol, audioCtx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
-    osc.connect(gain);
-    gain.connect(audioCtx.destination);
-    osc.start();
-    osc.stop(audioCtx.currentTime + dur);
-  } catch {
-    /* Il telefono può bloccare l'audio finché non c'è un tocco. */
-  }
+function beep(_freq?: number, _dur?: number) {
+  unlockAudio();
+  sfx("ui");
 }
 
 const SCENES = [
@@ -369,6 +357,15 @@ type OrchardArt = {
 };
 
 const orchardArt: Partial<OrchardArt> = {};
+const roomArt: Record<number, { far: HTMLImageElement; ground: HTMLImageElement }> = {};
+let flagArt: HTMLImageElement | null = null;
+
+function loadImage(src: string) {
+  const image = new Image();
+  image.decoding = "async";
+  image.src = src;
+  return image;
+}
 
 function loadOrchardArt() {
   const files: [keyof OrchardArt, string][] = [
@@ -383,11 +380,16 @@ function loadOrchardArt() {
   ];
   for (const [key, src] of files) {
     if (orchardArt[key]) continue;
-    const image = new Image();
-    image.decoding = "async";
-    image.src = src;
-    orchardArt[key] = image;
+    orchardArt[key] = loadImage(src);
   }
+  for (let room = 1; room <= 10; room += 1) {
+    if (roomArt[room]) continue;
+    roomArt[room] = {
+      far: loadImage(room === 1 ? "/game/room1-far.jpg" : `/game/room${room}-far.jpg`),
+      ground: loadImage(room === 1 ? "/game/room1-soil.png" : `/game/room${room}-soil.jpg`),
+    };
+  }
+  flagArt ??= loadImage("/game/flagpole.png");
 }
 
 function artReady(image: HTMLImageElement | undefined): image is HTMLImageElement {
@@ -396,6 +398,11 @@ function artReady(image: HTMLImageElement | undefined): image is HTMLImageElemen
 
 function orchardReady() {
   return artReady(orchardArt.far) && artReady(orchardArt.ground) && artReady(orchardArt.tree) && artReady(orchardArt.fern) && artReady(orchardArt.grass);
+}
+
+function roomReady(room: number) {
+  const art = roomArt[room];
+  return Boolean(art && artReady(art.far) && artReady(art.ground));
 }
 
 function drawPlate(ctx: CanvasRenderingContext2D, image: HTMLImageElement, camera: number, parallax: number, y: number, height: number) {
@@ -504,9 +511,88 @@ function drawPaintedOrchard(ctx: CanvasRenderingContext2D, camera: number, time:
   ctx.fillRect(160, 0, 200, 180);
 }
 
-function drawBackdrop(ctx: CanvasRenderingContext2D, room: number, camera: number, time: number) {
+function drawPaintedRoom(ctx: CanvasRenderingContext2D, room: number, camera: number, time: number) {
   if (room === 1 && orchardReady()) {
     drawPaintedOrchard(ctx, camera, time);
+    return;
+  }
+  const art = roomArt[room] ?? roomArt[1];
+  if (!art || !artReady(art.far) || !artReady(art.ground)) return;
+  drawPlate(ctx, art.far, camera, 0.16, -10, WORLD.ground + 26);
+  const shade = ctx.createLinearGradient(0, 0, 0, WORLD.ground);
+  if (room === 6) {
+    shade.addColorStop(0, "#10204033");
+    shade.addColorStop(1, "#05081466");
+  } else if (room === 3) {
+    shade.addColorStop(0, "#e0b0ff22");
+    shade.addColorStop(1, "#2a104055");
+  } else if (room === 10) {
+    shade.addColorStop(0, "#ffd27a22");
+    shade.addColorStop(1, "#2a101855");
+  } else {
+    shade.addColorStop(0, "#fff4c418");
+    shade.addColorStop(1, "#1a140c44");
+  }
+  ctx.fillStyle = shade;
+  ctx.fillRect(0, 0, WORLD.width, WORLD.ground);
+  const floorH = WORLD.height - WORLD.ground + 10;
+  drawPlate(ctx, art.ground, camera, 1, WORLD.ground - 16, floorH + 16);
+
+  const motes = room === 6 ? 18 : room === 8 ? 10 : 12;
+  for (let i = 0; i < motes; i += 1) {
+    const drift = room === 8 ? time * (18 + (i % 4) * 6) : time * (6 + (i % 3));
+    const x = wrapX(i * 41 + drift - camera * 0.22, WORLD.width + 20) - 8;
+    const y = 36 + ((i * 31) % 210) + Math.sin(time * 1.2 + i) * 8;
+    ctx.fillStyle = room === 6 ? "#f7ee00aa" : room === 3 ? "#e0b0ff99" : room === 7 ? "#d8fff288" : "#fff6c888";
+    ctx.beginPath();
+    ctx.arc(x, y, room === 6 ? 1.8 : 1.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawFlagpole(ctx: CanvasRenderingContext2D, state: RunState, time: number) {
+  const x = poleX(state.length) - state.camera;
+  if (x < -40 || x > WORLD.width + 40) return;
+  if (artReady(flagArt ?? undefined)) {
+    const height = POLE_H + 28;
+    const width = height * (flagArt!.naturalWidth / flagArt!.naturalHeight);
+    ctx.drawImage(flagArt!, x - width * 0.42, WORLD.ground - height, width, height);
+  } else {
+    ctx.fillStyle = "#c4a06a";
+    ctx.fillRect(x - 4, WORLD.ground - POLE_H, 8, POLE_H);
+    ctx.fillStyle = "#f0c27a";
+    ctx.beginPath();
+    ctx.arc(x, WORLD.ground - POLE_H - 8, 9, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  const drop = state.flagDrop;
+  const flagY = WORLD.ground - POLE_H + 18 + drop * (POLE_H - 46);
+  ctx.save();
+  ctx.translate(x + 8, flagY);
+  ctx.rotate(Math.sin(time * 3) * 0.08);
+  ctx.fillStyle = "#3fbf62";
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.quadraticCurveTo(18, 4, 22, 12);
+  ctx.quadraticCurveTo(10, 16, 0, 14);
+  ctx.fill();
+  ctx.restore();
+  if (state.bell) {
+    ctx.save();
+    ctx.globalAlpha = 0.55 + Math.sin(time * 10) * 0.25;
+    ctx.strokeStyle = "#ffe08a";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(x, WORLD.ground - POLE_H - 6, 16 + Math.sin(time * 8) * 3, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+function drawBackdrop(ctx: CanvasRenderingContext2D, room: number, camera: number, time: number) {
+  const painted = room === DAILY_ROOM_ID ? 1 : room;
+  if ((painted === 1 && orchardReady()) || roomReady(painted)) {
+    drawPaintedRoom(ctx, painted, camera, time);
     return;
   }
   const scene = SCENES[Math.max(0, Math.min(SCENES.length - 1, room - 1))];
@@ -884,8 +970,19 @@ function drawRun(
     const x = gap.x - state.camera;
     if (x > WORLD.width || x + gap.w < 0) continue;
     const pit = ctx.createLinearGradient(0, WORLD.ground, 0, WORLD.height);
-    pit.addColorStop(0, "#1a1008");
-    pit.addColorStop(1, "#000000");
+    if (state.room === 4 || state.room === 7) {
+      pit.addColorStop(0, "#123848");
+      pit.addColorStop(1, "#041018");
+    } else if (state.room === 6) {
+      pit.addColorStop(0, "#0a1020");
+      pit.addColorStop(1, "#000000");
+    } else if (state.room === 10) {
+      pit.addColorStop(0, "#2a1018");
+      pit.addColorStop(1, "#080408");
+    } else {
+      pit.addColorStop(0, "#1a1008");
+      pit.addColorStop(1, "#000000");
+    }
     ctx.fillStyle = pit;
     ctx.fillRect(x, WORLD.ground, gap.w, WORLD.height - WORLD.ground);
     ctx.fillStyle = "#3a2414";
@@ -1046,14 +1143,12 @@ function drawRun(
     }
   }
 
-  if (!state.boss) {
-    const door = state.length - 70 - state.camera;
-    ctx.fillStyle = "#00e7ed";
-    ctx.fillRect(door, WORLD.ground - 64, 28, 64);
+  if (!state.boss?.alive) {
+    drawFlagpole(ctx, state, time);
   }
 
   if (juice) {
-    for (const ghost of state.crouch && state.grounded ? [] : juice.trail) {
+    for (const ghost of (state.crouch && state.grounded) || state.won || state.slide > 0 ? [] : juice.trail) {
       const gx = ghost.x - state.camera - WORLD.playerW / 2;
       const gy = ghost.y - WORLD.playerH;
       ctx.save();
@@ -1080,12 +1175,13 @@ function drawRun(
     }
   }
 
-  const crouched = state.crouch && state.grounded;
+  const crouched = state.crouch && state.grounded && state.slide <= 0;
   const bobPhase = state.t % 2.6;
   const standing = !state.left && !state.right;
   const bob = standing && !crouched && state.grounded && state.alive && !state.won && bobPhase < 0.46
     ? Math.sin((bobPhase / 0.46) * Math.PI) * 5
     : 0;
+  const wave = state.celebrate > 0 ? Math.sin(state.celebrate * 10) * 0.18 : 0;
   const drawW = crouched ? WORLD.playerW * 1.08 : WORLD.playerW;
   const drawH = crouched ? WORLD.playerH * 0.62 : WORLD.playerH;
   const squash = juice?.squash ?? 0;
@@ -1101,8 +1197,9 @@ function drawRun(
   ctx.restore();
   ctx.save();
   if (state.invuln > 0 && Math.floor(time * 14) % 2 === 0) ctx.globalAlpha = 0.35;
-  ctx.translate(x, y);
-  ctx.scale(state.face < 0 ? -scaleX : scaleX, scaleY);
+  ctx.translate(x + (state.slide > 0 ? 10 : 0), y);
+  ctx.rotate(wave);
+  ctx.scale(state.slide > 0 || state.face >= 0 ? scaleX : -scaleX, scaleY);
   if (logo && logo.complete && logo.naturalWidth > 0) ctx.drawImage(logo, -drawW / 2, -drawH, drawW, drawH);
   ctx.restore();
 
@@ -1117,7 +1214,7 @@ function drawRun(
     ctx.fillText("Volo", WORLD.width / 2, 24);
   }
 
-  if (juice && juice.scene > 0) {
+  if (juice && juice.scene > 0 && state.slide <= 0) {
     ctx.fillStyle = "#120628cc";
     ctx.fillRect(24, 36, WORLD.width - 48, 78);
     ctx.fillStyle = "#f7ee00";
@@ -1129,11 +1226,11 @@ function drawRun(
         ? "Il guardiano lascia passare Guacha."
         : state.room === DAILY_ROOM_ID
           ? "La stanza del giorno è finita."
-          : "Guacha saluta la stanza e va avanti.";
+          : "Guacha scende dal palo e saluta.";
     ctx.fillText(line, WORLD.width / 2, 68);
     ctx.fillStyle = "#ffffff";
     ctx.font = "600 13px Fredoka, sans-serif";
-    ctx.fillText("Un saltino, poi la mappa.", WORLD.width / 2, 92);
+    ctx.fillText(state.bell ? "Campanella! Poi la mappa." : "Un saluto, poi la mappa.", WORLD.width / 2, 92);
   }
 }
 
@@ -1175,9 +1272,10 @@ export function AvocadoRun({
   pausedRef.current = paused;
   const runRef = useRef<{ token: string; seed: string; inputs: RunInput[]; taken: number; state: RunState } | null>(null);
   const held = useRef({ left: false, right: false });
-  const juiceRef = useRef<Juice>({ trail: [], bursts: [], squash: 0, grounded: true, coins: 0, hearts: 1, hits: 0, fly: false, scene: 0 });
+  const juiceRef = useRef<Juice>({ trail: [], bursts: [], squash: 0, grounded: true, coins: 0, hearts: 1, hits: 0, fly: false, scene: 0, bell: false });
 
   useEffect(() => {
+    unlockAudio();
     loadOrchardArt();
     const image = new Image();
     image.src = "/logo.png";
@@ -1190,6 +1288,7 @@ export function AvocadoRun({
       return fruit;
     });
     fruitArtRef.current = fruits;
+    return () => stopLevelSong();
   }, []);
 
   useEffect(() => {
@@ -1255,13 +1354,23 @@ export function AvocadoRun({
       let frame = 0;
       let alive = true;
       const started = performance.now();
+      let lastScene = started;
+      let sceneAcc = 0;
       const tickScene = (now: number) => {
         if (!alive) return;
-        juiceRef.current.scene = Math.min(1, (now - started) / 2400);
-        while (run.state.won && run.state.celebrate > 0) stepRun(run.state);
+        juiceRef.current.scene = Math.min(1, (now - started) / 3800);
+        sceneAcc += Math.min(100, now - lastScene);
+        lastScene = now;
+        while (sceneAcc >= STEP_MS && run.state.won && (run.state.slide > 0 || run.state.celebrate > 0)) {
+          stepRun(run.state);
+          sceneAcc -= STEP_MS;
+        }
         paint();
-        if (now - started < 2400) frame = requestAnimationFrame(tickScene);
-        else setPhase("clear");
+        if (now - started < 3800) frame = requestAnimationFrame(tickScene);
+        else {
+          stopLevelSong();
+          setPhase("clear");
+        }
       };
       frame = requestAnimationFrame(tickScene);
       return () => {
@@ -1290,7 +1399,8 @@ export function AvocadoRun({
     const jump = (down: boolean) => {
       push("jump", down);
       if (!down) return;
-      beep(520, 0.07);
+      unlockAudio();
+      sfx("jump");
       calmTap();
     };
     const onKey = (event: KeyboardEvent) => {
@@ -1302,7 +1412,11 @@ export function AvocadoRun({
           held.current = { left: false, right: false };
           setHold("left", false);
           setHold("right", false);
-          setPaused((value) => !value);
+          setPaused((value) => {
+            pauseLevelSong(!value);
+            sfx("pause");
+            return !value;
+          });
         }
         return;
       }
@@ -1332,10 +1446,12 @@ export function AvocadoRun({
       if (pausedRef.current) {
         last = now;
         acc = 0;
+        pauseLevelSong(true);
         paint();
         frame = requestAnimationFrame(tick);
         return;
       }
+      pauseLevelSong(false);
       acc += Math.min(100, now - last);
       last = now;
       const state = run.state;
@@ -1359,24 +1475,26 @@ export function AvocadoRun({
       if (state.coins > juice.coins) {
         juice.bursts.push({ x: state.x, y: state.y - WORLD.playerH * 0.45, life: 1 });
         juice.coins = state.coins;
-        beep(760, 0.06);
+        sfx("coin");
       }
       if (state.hearts < juice.hearts) {
         juice.hearts = state.hearts;
-        beep(160, 0.12);
+        sfx("hit");
       }
       const hits = state.boss?.hits ?? 0;
       if (hits > juice.hits) {
         juice.hits = hits;
-        beep(180, 0.1);
+        sfx("stomp");
       }
       if (state.fly?.taken && !juice.fly) {
         juice.fly = true;
-        beep(880, 0.05);
-        window.setTimeout(() => beep(660, 0.07), 70);
+        sfx("fly");
+      }
+      if (state.bell && !juice.bell) {
+        juice.bell = true;
+        sfx("bell");
       }
       juice.bursts = juice.bursts.map((burst) => ({ ...burst, life: burst.life - 0.06 })).filter((burst) => burst.life > 0);
-      while (state.won && state.celebrate > 0) stepRun(state);
       paint();
       if (shown.score !== state.score || shown.coins !== state.coins || shown.hearts !== state.hearts) {
         shown = { score: state.score, coins: state.coins, hearts: state.hearts };
@@ -1384,7 +1502,9 @@ export function AvocadoRun({
       }
       if (!state.alive || state.won || state.t * 1000 >= ROOM_MS) {
         alive = false;
-        juice.scene = state.won ? 0.01 : 0;
+        juice.scene = state.won ? Math.max(juice.scene, state.slide > 0 ? 0 : 0.01) : 0;
+        if (state.won) sfx("win");
+        else stopLevelSong();
         setPhase(state.won ? "scene" : "over");
         setBusy(true);
         finishRef.current(run.token, run.inputs).then((done) => {
@@ -1406,6 +1526,7 @@ export function AvocadoRun({
       cancelAnimationFrame(frame);
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("keyup", onKey);
+      if (phase === "play" && !run.state.won) stopLevelSong();
     };
   }, [phase]);
 
@@ -1443,9 +1564,11 @@ export function AvocadoRun({
     held.current = { left: false, right: false };
     setPaused(false);
     runRef.current = { token: started.token, seed: started.seed, inputs: [], taken: 0, state: createRun(started.seed, room) };
-    juiceRef.current = { trail: [], bursts: [], squash: 0, grounded: true, coins: 0, hearts: 1, hits: 0, fly: false, scene: 0 };
+    juiceRef.current = { trail: [], bursts: [], squash: 0, grounded: true, coins: 0, hearts: 1, hits: 0, fly: false, scene: 0, bell: false };
     setHud({ score: 0, coins: 0, hearts: 1 });
     setPaid(Number(started.paid) || 0);
+    unlockAudio();
+    startLevelSong(room);
     setPhase("count");
   }
 
@@ -1459,7 +1582,7 @@ export function AvocadoRun({
             <h2>Salto di Guacha</h2>
             <b className="run-wallet">{guac} Guac</b>
           </div>
-          <button className="run-close" type="button" onClick={onClose}>Chiudi</button>
+          <button className="run-close" type="button" onClick={() => { stopLevelSong(); onClose(); }}>Chiudi</button>
         </div>
 
         {phase === "map" ? (
@@ -1532,7 +1655,7 @@ export function AvocadoRun({
             <h3>{info.name}</h3>
             <p>{info.story}</p>
             <p className="note">{info.rule}</p>
-            <p className="note">{room === DAILY_ROOM_ID ? "La stanza del giorno è gratis. Se cadi, non perdi Guac e puoi rifarla. La prima vittoria di oggi dà 4 Guac." : `Per entrare paghi ${entryCost(room)} Guac. ${guac <= 0 ? "Con 0 Guac entri lo stesso." : guac < entryCost(room) ? `Ora ne hai ${guac}, quindi paghi ${guac}.` : `Ora ne hai ${guac}.`} Croce per muoverti, giù per abbassarti, tasto verde per saltare. Tieni il tasto verde in aria, dopo la foglia, per planare e cadere piano. Start mette in pausa. Hai un cuore: il primo colpo ti riporta indietro. Sopra un frutto, il salto lo ferma. Se cadi senza cuore, perdi 2 Guac, e 3 nella stanza 10. Al massimo 8 Guac al giorno per le cadute.`}</p>
+            <p className="note">{room === DAILY_ROOM_ID ? "La stanza del giorno è gratis. Se cadi, non perdi Guac e puoi rifarla. La prima vittoria di oggi dà 4 Guac." : `Per entrare paghi ${entryCost(room)} Guac. ${guac <= 0 ? "Con 0 Guac entri lo stesso." : guac < entryCost(room) ? `Ora ne hai ${guac}, quindi paghi ${guac}.` : `Ora ne hai ${guac}.`} Croce per muoverti, giù per abbassarti, tasto verde per saltare. Tieni il tasto verde in aria, dopo la foglia, per planare e cadere piano. Start mette in pausa. Hai un cuore: il primo colpo ti riporta indietro. Sopra un frutto, il salto lo ferma. Alla fine c'è un palo: se lo tocchi in alto suona la campanella, poi Guacha scende e saluta. Se cadi senza cuore, perdi 2 Guac, e 3 nella stanza 10. Al massimo 8 Guac al giorno per le cadute.`}</p>
             {note ? <p className="err">{note}</p> : null}
             <button className="btn" type="button" disabled={busy} onClick={() => { void begin(); }}>Entra</button>
             <button className="btn ghost" type="button" onClick={() => setPhase("map")}>Mappa</button>
@@ -1585,14 +1708,22 @@ export function AvocadoRun({
                   held.current = { left: false, right: false };
                   pushHold("left", false);
                   pushHold("right", false);
-                  setPaused((value) => !value);
+                  setPaused((value) => {
+                    pauseLevelSong(!value);
+                    sfx("pause");
+                    return !value;
+                  });
                 }}
                 onStart={() => {
                   if (phase !== "play") return;
                   held.current = { left: false, right: false };
                   pushHold("left", false);
                   pushHold("right", false);
-                  setPaused((value) => !value);
+                  setPaused((value) => {
+                    pauseLevelSong(!value);
+                    sfx("pause");
+                    return !value;
+                  });
                 }}
               />
             ) : null}
@@ -1612,7 +1743,8 @@ export function AvocadoRun({
     if (key === "jump") {
       run.inputs.push({ t: Math.floor(run.state.t * 1000), key, down });
       if (down) {
-        beep(520, 0.07);
+        unlockAudio();
+        sfx("jump");
         calmTap();
       }
       return;

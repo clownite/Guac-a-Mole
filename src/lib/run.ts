@@ -54,6 +54,11 @@ export type RunInput = { t: number; key: "left" | "right" | "jump" | "down" | "d
 export const FOE_W = 42;
 export const FOE_H = 50;
 export const FRUIT_COUNT = 6;
+export const POLE_H = 188;
+
+export function poleX(length: number) {
+  return length - 108;
+}
 
 export type RunState = {
   room: number;
@@ -84,6 +89,11 @@ export type RunState = {
   safeX: number;
   jumpHeld: boolean;
   crouch: boolean;
+  slide: number;
+  slideMax: number;
+  grabY: number;
+  bell: boolean;
+  flagDrop: number;
   boss: {
     x: number;
     dir: number;
@@ -149,8 +159,12 @@ export function coyoteFor(room: number) {
 }
 
 export function foeSpeed(room: number) {
-  if (room === 2) return 68;
-  if (room === 9) return 54;
+  if (room === 2) return 74;
+  if (room === 4) return 38;
+  if (room === 6) return 36;
+  if (room === 8) return 60;
+  if (room === 9) return 56;
+  if (room === 10) return 50;
   return 46;
 }
 
@@ -179,6 +193,182 @@ function stonesFor(gaps: Gap[]) {
   });
 }
 
+type CoursePlan = {
+  length: number;
+  gaps: [number, number][];
+  foes: { x: number; span: number; kind: number; asleep?: boolean }[];
+  coins: [number, number][];
+  fly: number;
+};
+
+const PLANS: Record<number, CoursePlan> = {
+  1: {
+    length: 2280,
+    gaps: [[560, 86], [1040, 94], [1540, 90], [1960, 98]],
+    foes: [
+      { x: 150, span: 42, kind: 0 },
+      { x: 310, span: 36, kind: 1 },
+      { x: 760, span: 48, kind: 2 },
+      { x: 1260, span: 40, kind: 4 },
+      { x: 1760, span: 44, kind: 5 },
+    ],
+    coins: [[240, 36], [820, 36], [1320, 108], [1780, 36]],
+    fly: 340,
+  },
+  2: {
+    length: 2460,
+    gaps: [[430, 78], [760, 84], [1120, 80], [1490, 88], [1880, 82], [2200, 90]],
+    foes: [
+      { x: 180, span: 50, kind: 4 },
+      { x: 620, span: 34, kind: 5 },
+      { x: 980, span: 40, kind: 0 },
+      { x: 1340, span: 36, kind: 4 },
+      { x: 1710, span: 42, kind: 5 },
+      { x: 2060, span: 38, kind: 1 },
+    ],
+    coins: [[280, 36], [900, 108], [1600, 36], [2100, 108]],
+    fly: 520,
+  },
+  3: {
+    length: 2140,
+    gaps: [[700, 92], [1380, 96]],
+    foes: [
+      { x: 220, span: 28, kind: 3, asleep: true },
+      { x: 480, span: 30, kind: 2, asleep: true },
+      { x: 980, span: 34, kind: 1, asleep: true },
+      { x: 1180, span: 30, kind: 3, asleep: true },
+      { x: 1680, span: 36, kind: 2, asleep: true },
+    ],
+    coins: [[320, 36], [860, 108], [1240, 36], [1760, 108]],
+    fly: 560,
+  },
+  4: {
+    length: 2380,
+    gaps: [[500, 112], [980, 118], [1500, 114], [1980, 108]],
+    foes: [
+      { x: 240, span: 46, kind: 5 },
+      { x: 760, span: 40, kind: 4 },
+      { x: 1280, span: 44, kind: 0 },
+      { x: 1780, span: 38, kind: 5 },
+    ],
+    coins: [[300, 108], [860, 108], [1360, 36], [1860, 108]],
+    fly: 420,
+  },
+  5: {
+    length: 2400,
+    gaps: [[520, 90], [980, 96]],
+    foes: [
+      { x: 200, span: 40, kind: 2 },
+      { x: 760, span: 36, kind: 0 },
+      { x: 1180, span: 42, kind: 2 },
+    ],
+    coins: [[280, 36], [700, 108], [1120, 36]],
+    fly: 860,
+  },
+  6: {
+    length: 2420,
+    gaps: [[610, 88], [1180, 100], [1760, 92]],
+    foes: [
+      { x: 260, span: 32, kind: 3 },
+      { x: 860, span: 28, kind: 5 },
+      { x: 1460, span: 34, kind: 3 },
+      { x: 1980, span: 30, kind: 1 },
+    ],
+    coins: [[340, 36], [900, 108], [1500, 36], [2040, 108]],
+    fly: 480,
+  },
+  7: {
+    length: 2500,
+    gaps: [[480, 100], [860, 108], [1260, 96], [1660, 110], [2080, 102]],
+    foes: [
+      { x: 220, span: 38, kind: 1 },
+      { x: 700, span: 30, kind: 4 },
+      { x: 1100, span: 34, kind: 1 },
+      { x: 1500, span: 32, kind: 2 },
+      { x: 1920, span: 36, kind: 4 },
+    ],
+    coins: [[300, 36], [780, 108], [1400, 36], [1880, 108]],
+    fly: 390,
+  },
+  8: {
+    length: 2560,
+    gaps: [[540, 94], [980, 108], [1460, 90], [1920, 112], [2300, 86]],
+    foes: [
+      { x: 190, span: 52, kind: 0 },
+      { x: 780, span: 46, kind: 2 },
+      { x: 1240, span: 40, kind: 5 },
+      { x: 1720, span: 48, kind: 0 },
+      { x: 2140, span: 36, kind: 2 },
+    ],
+    coins: [[320, 108], [860, 36], [1320, 108], [1800, 36], [2200, 108]],
+    fly: 640,
+  },
+  9: {
+    length: 2600,
+    gaps: [[500, 86], [920, 92], [1360, 88], [1800, 96], [2220, 90]],
+    foes: [
+      { x: 170, span: 30, kind: 3 },
+      { x: 230, span: 28, kind: 5 },
+      { x: 700, span: 26, kind: 1 },
+      { x: 760, span: 26, kind: 4 },
+      { x: 1140, span: 28, kind: 0 },
+      { x: 1200, span: 28, kind: 2 },
+      { x: 1600, span: 30, kind: 3 },
+      { x: 1660, span: 28, kind: 5 },
+      { x: 2040, span: 26, kind: 1 },
+      { x: 2100, span: 26, kind: 4 },
+    ],
+    coins: [[280, 36], [800, 108], [1240, 36], [1680, 108], [2140, 36]],
+    fly: 430,
+  },
+  10: {
+    length: 2460,
+    gaps: [[540, 94], [1020, 100]],
+    foes: [
+      { x: 210, span: 40, kind: 3 },
+      { x: 780, span: 36, kind: 5 },
+      { x: 1220, span: 42, kind: 4 },
+    ],
+    coins: [[300, 36], [740, 108], [1160, 36]],
+    fly: 900,
+  },
+};
+
+function jitter(rand: () => number, span: number) {
+  return (rand() - 0.5) * span;
+}
+
+function courseFromPlan(seed: string, room: number, plan: CoursePlan, boss: boolean) {
+  const rand = rngFrom(`${seed}:${room}`);
+  const gaps = plan.gaps.map(([x, w]) => ({
+    x: Math.round(x + jitter(rand, 18)),
+    w: Math.round(Math.min(118, Math.max(74, w + jitter(rand, 8)))),
+  }));
+  const foes = plan.foes.map((item) => {
+    const x = Math.round(item.x + jitter(rand, 12));
+    return foe(x, x - item.span, x + item.span, !item.asleep, item.kind);
+  });
+  const pickups = plan.coins.map(([x, lift]) => ({
+    x: Math.round(x + jitter(rand, 10)),
+    y: WORLD.ground - lift,
+    taken: false,
+  }));
+  for (const gap of gaps) {
+    pickups.push({ x: gap.x + gap.w * 0.5, y: WORLD.ground - 108, taken: false });
+  }
+  return {
+    length: plan.length,
+    gaps,
+    pickups,
+    foes,
+    stones: room === 7 ? stonesFor(gaps) : [],
+    fly: { x: plan.fly, y: WORLD.ground - 86, taken: false },
+    boss: boss
+      ? { x: plan.length - 300, dir: -1, hits: 0, alive: true, hurt: 0, lift: 0, vy: 0, wait: 0.8, hopIn: 1.1, throwIn: 1.4, shots: [] }
+      : null,
+  };
+}
+
 function buildDaily(seed: string) {
   const rand = rngFrom(`${seed}:${DAILY_ROOM_ID}`);
   const length = 1180;
@@ -189,60 +379,15 @@ function buildDaily(seed: string) {
     { x: 520 + gapW * 0.5, y: WORLD.ground - 108, taken: false },
     { x: 900, y: WORLD.ground - 36, taken: false },
   ];
-  const foes: Foe[] = [foe(150, 128, 176, true, 0), foe(340, 320, 372, false, 1), foe(760, 736, 790, true, 2)];
+  const foes: Foe[] = [foe(150, 128, 176, true, 0), foe(340, 320, 372, false, 3), foe(760, 736, 790, true, 5)];
   return { length, gaps, pickups, foes, stones: stonesFor(gaps), fly: { x: 430, y: WORLD.ground - 78, taken: false }, boss: null };
 }
 
 export function buildRoom(seed: string, room: number) {
   const info = roomInfo(room);
   if (info.id === DAILY_ROOM_ID) return buildDaily(seed);
-  const rand = rngFrom(`${seed}:${info.id}`);
-  const boss = Boolean(info.boss);
-  const length = boss ? 2400 : 2300 + info.id * 70;
-  const gaps: Gap[] = [];
-  const pickups: Pickup[] = [];
-  const foes: Foe[] = [];
-  const asleep = info.id === 3;
-  let kind = info.id;
-  foes.push(foe(118, 96, 146, !asleep, kind));
-  kind += 1;
-  foes.push(foe(196, 188, 228, !asleep, kind));
-  kind += 1;
-  let x = 470;
-  const end = boss ? length - 1040 : length - 220;
-  while (x < end) {
-    const gapW = Math.min(118, 78 + info.id * 3 + rand() * 14);
-    gaps.push({ x, w: gapW });
-    pickups.push({ x: x + gapW * 0.5, y: WORLD.ground - 108, taken: false });
-    const land = 450 + rand() * 20;
-    const foeX = x + gapW + 250;
-    if (foeX + 48 < x + gapW + land - 36) {
-      foes.push(foe(foeX, foeX - 8, foeX + 36, !asleep, kind));
-      kind += 1;
-      if (info.id === 9 && foeX + 92 < x + gapW + land - 36) {
-        foes.push(foe(foeX + 52, foeX + 44, foeX + 88, true, kind));
-        kind += 1;
-      }
-    }
-    const guardX = x + gapW + 168;
-    if (guardX + 48 < x + gapW + land - 20) {
-      foes.push(foe(guardX, guardX - 16, guardX + 28, !asleep, kind));
-      kind += 1;
-    }
-    if (rand() > 0.35) pickups.push({ x: x - 36, y: WORLD.ground - 36, taken: false });
-    x += gapW + Math.max(150, land);
-  }
-  return {
-    length,
-    gaps,
-    pickups,
-    foes,
-    stones: info.id === 7 ? stonesFor(gaps) : [],
-    fly: { x: boss ? length - 620 : 300, y: WORLD.ground - 86, taken: false },
-    boss: boss
-      ? { x: length - 280, dir: -1, hits: 0, alive: true, hurt: 0, lift: 0, vy: 0, wait: 0.8, hopIn: 1.1, throwIn: 1.4, shots: [] }
-      : null,
-  };
+  const plan = PLANS[info.id] ?? PLANS[1];
+  return courseFromPlan(seed, info.id, plan, Boolean(info.boss));
 }
 
 export function createRun(seed: string, room: number): RunState {
@@ -276,6 +421,11 @@ export function createRun(seed: string, room: number): RunState {
     safeX: 36,
     jumpHeld: false,
     crouch: false,
+    slide: 0,
+    slideMax: 0,
+    grabY: WORLD.ground,
+    bell: false,
+    flagDrop: 0,
     boss: course.boss,
   };
 }
@@ -334,9 +484,27 @@ export function stepRun(state: RunState) {
   if (!state.alive) return;
   const dt = STEP_MS / 1000;
   state.t += dt;
+  if (state.slide > 0) {
+    state.slide = Math.max(0, state.slide - dt);
+    const span = Math.max(0.001, state.slideMax);
+    const done = 1 - state.slide / span;
+    state.x = poleX(state.length);
+    state.y = state.grabY + (WORLD.ground - state.grabY) * Math.min(1, done);
+    state.vy = 0;
+    state.grounded = state.slide <= 0;
+    state.flagDrop = Math.min(1, done);
+    if (state.slide <= 0) {
+      state.y = WORLD.ground;
+      state.celebrate = 1.7;
+      state.flagDrop = 1;
+    }
+    state.camera = Math.max(0, Math.min(state.length - WORLD.width, state.x - 110));
+    return;
+  }
   if (state.celebrate > 0) {
     state.celebrate = Math.max(0, state.celebrate - dt);
-    state.y = WORLD.ground - Math.abs(Math.sin(state.celebrate * 10)) * 18;
+    state.y = WORLD.ground - Math.abs(Math.sin(state.celebrate * 9)) * 14;
+    state.flagDrop = 1;
     return;
   }
   if (state.won) return;
@@ -415,8 +583,8 @@ export function stepRun(state: RunState) {
     if (boss.wait <= 0) boss.wait = boss.hits >= 2 ? 0.7 : 1.15;
     const paused = boss.wait < 0.28;
     if (!paused) boss.x += boss.dir * bossSpeed(boss.hits) * dt;
-    const left = state.length - 460;
-    const right = state.length - 120;
+    const left = state.length - 500;
+    const right = state.length - 200;
     if (boss.x < left || boss.x > right) boss.dir *= -1;
     boss.hopIn -= dt;
     if (boss.lift <= 0 && boss.hopIn <= 0) {
@@ -457,8 +625,6 @@ export function stepRun(state: RunState) {
         state.score += 25;
         if (boss.hits >= 3) {
           boss.alive = false;
-          state.won = true;
-          state.celebrate = 1.6;
           state.score += 40;
         }
       } else {
@@ -510,10 +676,21 @@ export function stepRun(state: RunState) {
 
   if (state.grounded && solidUnder(state, state.x)) state.safeX = state.x;
 
-  if (!state.boss && state.x >= state.length - 70) {
+  const pole = poleX(state.length);
+  const bossBlocking = Boolean(state.boss?.alive);
+  if (!bossBlocking && Math.abs(state.x - pole) < 18 && state.y <= WORLD.ground + 2 && state.y >= WORLD.ground - POLE_H - 10) {
+    const height = WORLD.ground - state.y;
+    state.grabY = Math.min(WORLD.ground, state.y);
+    state.slideMax = 0.72 + Math.min(0.7, height / 220);
+    state.slide = state.slideMax;
     state.won = true;
-    state.celebrate = 1.4;
-    state.score += 20;
+    state.vx = 0;
+    state.vy = 0;
+    state.x = pole;
+    state.bell = height > POLE_H * 0.62;
+    state.score += 20 + Math.floor(height / 8) + (state.bell ? 40 : 0);
+    state.camera = Math.max(0, Math.min(state.length - WORLD.width, state.x - 110));
+    return;
   }
 
   state.camera = Math.max(0, Math.min(state.length - WORLD.width, state.x - 110));
@@ -549,7 +726,7 @@ export function simulateRoom(seed: string, room: number, inputs: RunInput[], lim
     }
     stepRun(state);
   }
-  while (state.won && state.celebrate > 0 && state.t * 1000 < cap + 2000) stepRun(state);
+  while (state.won && (state.slide > 0 || state.celebrate > 0) && state.t * 1000 < cap + 5000) stepRun(state);
   return {
     score: state.score,
     survivedMs: Math.round(state.t * 1000),
