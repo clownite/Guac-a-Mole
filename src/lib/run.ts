@@ -25,33 +25,35 @@ export type RoomInfo = {
 
 export const ROOMS: RoomInfo[] = [
   { id: 1, name: "Orto di Guacha", story: "Guacha nasce tra le foglie. I Guac d'oro sono spariti dall'orto.", rule: "Nell'orto i Guac si avvicinano da soli quando Guacha passa vicino.", boss: null },
-  { id: 2, name: "Sentiero dei noccioli", story: "Sul sentiero restano bucce e impronte piccole. Qualcuno è passato di corsa.", rule: "Sul sentiero i semi camminano più svelti.", boss: null },
-  { id: 3, name: "Serra viola", story: "Nella serra i semi dormono. Si svegliano solo quando Guacha arriva vicino.", rule: "I semi restano fermi finché Guacha non si avvicina.", boss: null },
+  { id: 2, name: "Sentiero dei noccioli", story: "Sul sentiero restano bucce e impronte piccole. Qualcuno è passato di corsa.", rule: "Sul sentiero i frutti camminano più svelti.", boss: null },
+  { id: 3, name: "Serra viola", story: "Nella serra i frutti dormono. Si svegliano solo quando Guacha arriva vicino.", rule: "I frutti restano fermi finché Guacha non si avvicina.", boss: null },
   { id: 4, name: "Ponte dei Guac", story: "Sotto il ponte c'è il buio. Un salto corto non basta più.", rule: "Le assi del ponte tengono Guacha un attimo in più dopo il bordo.", boss: null },
   { id: 5, name: "Guardiano del nocciolo", story: "Il guardiano tiene la porta. Si ferma, salta e lancia un seme. Si batte saltandogli in testa, tre volte.", rule: "Dopo il secondo colpo il guardiano cambia ritmo, salta più in alto e lancia più svelto.", boss: "Guardiano" },
   { id: 6, name: "Notte dei semi", story: "Dopo il guardiano il sentiero è buio. I Guac gialli fanno da guida.", rule: "Al buio i Guac si vedono e si prendono solo da vicino.", boss: null },
   { id: 7, name: "Fiume lento", story: "Sul fiume ci sono pietre. Restare fermi le fa affondare.", rule: "Le pietre sul fiume affondano se Guacha ci resta sopra.", boss: null },
-  { id: 8, name: "Collina del toast", story: "In cima il vento porta altri semi. Restare fermi non serve.", rule: "Sulla collina il vento spinge Guacha, avanti e indietro.", boss: null },
-  { id: 9, name: "Porta del frutteto", story: "Dietro la porta c'è il re. Prima bisogna arrivarci interi.", rule: "Davanti alla porta i semi arrivano a coppie.", boss: null },
+  { id: 8, name: "Collina del toast", story: "In cima il vento porta altri frutti. Restare fermi non serve.", rule: "Sulla collina il vento spinge Guacha, avanti e indietro.", boss: null },
+  { id: 9, name: "Porta del frutteto", story: "Dietro la porta c'è il re. Prima bisogna arrivarci interi.", rule: "Davanti alla porta i frutti arrivano a coppie.", boss: null },
   { id: 10, name: "Re della buccia", story: "Il re ha chiuso il frutteto. Si ferma, salta e lancia un seme. Tre salti sulla testa, poi Guacha può tornare a casa.", rule: "Dopo il secondo colpo il re cambia ritmo, salta più in alto e lancia più svelto.", boss: "Re della buccia" },
 ];
 
 export const DAILY_ROOM: RoomInfo = {
   id: DAILY_ROOM_ID,
   name: "Stanza del giorno",
-  story: "Ogni giorno Guacha apre una stanza corta. Dentro ci sono un seme che dorme, una pietra sul fiume e un po' di vento.",
+  story: "Ogni giorno Guacha apre una stanza corta. Dentro ci sono un frutto che dorme, una pietra sul fiume e un po' di vento.",
   rule: "È gratis, si può rifare finché non la finisci, e la prima vittoria del giorno dà 4 Guac.",
   boss: null,
 };
 
 export type Gap = { x: number; w: number };
-export type Spike = { x: number; w: number };
 export type Pickup = { x: number; y: number; taken: boolean };
-export type Pit = { x: number; y: number; taken: boolean };
+export type Fly = { x: number; y: number; taken: boolean };
 export type Shot = { x: number; y: number; vx: number; vy: number; alive: boolean };
-export type Foe = { x: number; dir: number; min: number; max: number; alive: boolean; awake: boolean; w: number; h: number };
+export type Foe = { x: number; dir: number; min: number; max: number; alive: boolean; awake: boolean; w: number; h: number; kind: number };
 export type Stone = { x: number; w: number; stood: number; sink: number };
-export type RunInput = { t: number; key: "left" | "right" | "jump" | "dash"; down: boolean };
+export type RunInput = { t: number; key: "left" | "right" | "jump" | "down" | "dash"; down: boolean };
+export const FOE_W = 42;
+export const FOE_H = 50;
+export const FRUIT_COUNT = 6;
 
 export type RunState = {
   room: number;
@@ -73,16 +75,15 @@ export type RunState = {
   right: boolean;
   length: number;
   gaps: Gap[];
-  spikes: Spike[];
   pickups: Pickup[];
   foes: Foe[];
   stones: Stone[];
-  pit: Pit | null;
+  fly: Fly | null;
   hearts: number;
   invuln: number;
   safeX: number;
-  boost: number;
-  dash: number;
+  jumpHeld: boolean;
+  crouch: boolean;
   boss: {
     x: number;
     dir: number;
@@ -167,8 +168,8 @@ export function bossHurt(hits: number) {
   return hits >= 2 ? 0.26 : 0.45;
 }
 
-function foe(x: number, min: number, max: number, awake: boolean): Foe {
-  return { x, dir: 1, min, max, alive: true, awake, w: 36, h: 30 };
+function foe(x: number, min: number, max: number, awake: boolean, kind: number): Foe {
+  return { x, dir: 1, min, max, alive: true, awake, w: FOE_W, h: FOE_H, kind: kind % FRUIT_COUNT };
 }
 
 function stonesFor(gaps: Gap[]) {
@@ -183,14 +184,13 @@ function buildDaily(seed: string) {
   const length = 1180;
   const gapW = 86 + rand() * 10;
   const gaps: Gap[] = [{ x: 520, w: gapW }];
-  const spikes: Spike[] = [{ x: 150, w: 28 }, { x: 760, w: 28 }];
   const pickups: Pickup[] = [
     { x: 240, y: WORLD.ground - 36, taken: false },
     { x: 520 + gapW * 0.5, y: WORLD.ground - 108, taken: false },
     { x: 900, y: WORLD.ground - 36, taken: false },
   ];
-  const foes: Foe[] = [foe(340, 320, 372, false)];
-  return { length, gaps, spikes, pickups, foes, stones: stonesFor(gaps), pit: { x: 430, y: WORLD.ground - 78, taken: false }, boss: null };
+  const foes: Foe[] = [foe(150, 128, 176, true, 0), foe(340, 320, 372, false, 1), foe(760, 736, 790, true, 2)];
+  return { length, gaps, pickups, foes, stones: stonesFor(gaps), fly: { x: 430, y: WORLD.ground - 78, taken: false }, boss: null };
 }
 
 export function buildRoom(seed: string, room: number) {
@@ -200,12 +200,14 @@ export function buildRoom(seed: string, room: number) {
   const boss = Boolean(info.boss);
   const length = boss ? 2400 : 2300 + info.id * 70;
   const gaps: Gap[] = [];
-  const spikes: Spike[] = [];
   const pickups: Pickup[] = [];
   const foes: Foe[] = [];
   const asleep = info.id === 3;
-  spikes.push({ x: 118, w: 28 });
-  foes.push(foe(196, 188, 228, !asleep));
+  let kind = info.id;
+  foes.push(foe(118, 96, 146, !asleep, kind));
+  kind += 1;
+  foes.push(foe(196, 188, 228, !asleep, kind));
+  kind += 1;
   let x = 470;
   const end = boss ? length - 1040 : length - 220;
   while (x < end) {
@@ -215,23 +217,28 @@ export function buildRoom(seed: string, room: number) {
     const land = 450 + rand() * 20;
     const foeX = x + gapW + 250;
     if (foeX + 48 < x + gapW + land - 36) {
-      foes.push(foe(foeX, foeX - 8, foeX + 36, !asleep));
+      foes.push(foe(foeX, foeX - 8, foeX + 36, !asleep, kind));
+      kind += 1;
       if (info.id === 9 && foeX + 92 < x + gapW + land - 36) {
-        foes.push(foe(foeX + 52, foeX + 44, foeX + 88, true));
+        foes.push(foe(foeX + 52, foeX + 44, foeX + 88, true, kind));
+        kind += 1;
       }
     }
-    spikes.push({ x: x + gapW + 168, w: 28 });
+    const guardX = x + gapW + 168;
+    if (guardX + 48 < x + gapW + land - 20) {
+      foes.push(foe(guardX, guardX - 16, guardX + 28, !asleep, kind));
+      kind += 1;
+    }
     if (rand() > 0.35) pickups.push({ x: x - 36, y: WORLD.ground - 36, taken: false });
     x += gapW + Math.max(150, land);
   }
   return {
     length,
     gaps,
-    spikes,
     pickups,
     foes,
     stones: info.id === 7 ? stonesFor(gaps) : [],
-    pit: { x: boss ? length - 620 : 360, y: WORLD.ground - 86, taken: false },
+    fly: { x: boss ? length - 620 : 300, y: WORLD.ground - 86, taken: false },
     boss: boss
       ? { x: length - 280, dir: -1, hits: 0, alive: true, hurt: 0, lift: 0, vy: 0, wait: 0.8, hopIn: 1.1, throwIn: 1.4, shots: [] }
       : null,
@@ -260,16 +267,15 @@ export function createRun(seed: string, room: number): RunState {
     right: false,
     length: course.length,
     gaps: course.gaps,
-    spikes: course.spikes,
     pickups: course.pickups,
     foes: course.foes,
     stones: course.stones,
-    pit: course.pit,
+    fly: course.fly,
     hearts: 1,
     invuln: 0,
     safeX: 36,
-    boost: 0,
-    dash: 0,
+    jumpHeld: false,
+    crouch: false,
     boss: course.boss,
   };
 }
@@ -315,12 +321,13 @@ function overlaps(ax: number, ay: number, aw: number, ah: number, bx: number, by
 export function applyInput(state: RunState, input: RunInput) {
   if (input.key === "left") state.left = input.down;
   if (input.key === "right") state.right = input.down;
-  if (input.key === "jump" && input.down && (state.grounded || state.coyote > 0) && state.alive && !state.won) {
-    state.vy = state.boost > 0 ? WORLD.jump * 1.28 : WORLD.jump;
+  if (input.key === "down") state.crouch = input.down;
+  if (input.key === "jump") state.jumpHeld = input.down;
+  if (input.key === "jump" && input.down && (state.grounded || state.coyote > 0) && state.alive && !state.won && !state.crouch) {
+    state.vy = WORLD.jump;
     state.grounded = false;
     state.coyote = 0;
   }
-  if (input.key === "dash" && input.down && state.alive && !state.won) state.dash = 0.24;
 }
 
 export function stepRun(state: RunState) {
@@ -335,11 +342,9 @@ export function stepRun(state: RunState) {
   if (state.won) return;
 
   if (state.invuln > 0) state.invuln = Math.max(0, state.invuln - dt);
-  if (state.boost > 0) state.boost = Math.max(0, state.boost - dt);
-  if (state.dash > 0) state.dash = Math.max(0, state.dash - dt);
-  const move = (state.right ? 1 : 0) - (state.left ? 1 : 0);
-  const pace = state.dash > 0 ? WORLD.speed * 1.85 : WORLD.speed;
-  state.vx = (move !== 0 ? move : state.dash > 0 ? state.face : 0) * pace;
+  const crouched = state.crouch && state.grounded;
+  const move = crouched ? 0 : (state.right ? 1 : 0) - (state.left ? 1 : 0);
+  state.vx = move * WORLD.speed;
   if (move !== 0) state.face = move;
   state.x = Math.max(16, Math.min(state.length - 16, state.x + state.vx * dt));
   const wind = windAt(state.room, state.t);
@@ -355,6 +360,7 @@ export function stepRun(state: RunState) {
   }
   if (!state.grounded) {
     state.vy += WORLD.gravity * dt;
+    if (state.fly?.taken && state.jumpHeld && state.vy > 86) state.vy = 86;
     state.y += state.vy * dt;
     if (state.coyote > 0) state.coyote = Math.max(0, state.coyote - dt);
     if (state.vy >= 0 && state.y >= WORLD.ground && solidUnder(state, state.x)) {
@@ -376,15 +382,9 @@ export function stepRun(state: RunState) {
     return;
   }
 
+  const bodyH = crouched ? WORLD.playerH * 0.58 : WORLD.playerH;
   const bodyX = state.x - WORLD.playerW * 0.35;
-  const bodyY = state.y - WORLD.playerH;
-
-  for (const spike of state.spikes) {
-    if (overlaps(bodyX, bodyY, WORLD.playerW * 0.7, WORLD.playerH, spike.x, WORLD.ground - 16, spike.w, 16) && state.y > WORLD.ground - 18) {
-      hurt(state);
-      return;
-    }
-  }
+  const bodyY = state.y - bodyH;
 
   for (const foe of state.foes) {
     if (!foe.alive) continue;
@@ -394,9 +394,9 @@ export function stepRun(state: RunState) {
     }
     foe.x += foe.dir * foeSpeed(state.room) * dt;
     if (foe.x < foe.min || foe.x > foe.max) foe.dir *= -1;
-    const hit = overlaps(bodyX, bodyY, WORLD.playerW * 0.7, WORLD.playerH, foe.x, WORLD.ground - foe.h, foe.w, foe.h);
+    const hit = overlaps(bodyX, bodyY, WORLD.playerW * 0.7, bodyH, foe.x, WORLD.ground - foe.h, foe.w, foe.h);
     if (!hit) continue;
-    if (state.y <= WORLD.ground - foe.h + 26) {
+    if (state.y <= WORLD.ground - foe.h + 24) {
       foe.alive = false;
       state.vy = WORLD.jump * 0.42;
       state.grounded = false;
@@ -447,7 +447,7 @@ export function stepRun(state: RunState) {
     const bw = size.w;
     const bh = size.h;
     const bossTop = WORLD.ground - bh - boss.lift;
-    const hit = overlaps(bodyX, bodyY, WORLD.playerW * 0.7, WORLD.playerH, boss.x, bossTop, bw, bh);
+    const hit = overlaps(bodyX, bodyY, WORLD.playerW * 0.7, bodyH, boss.x, bossTop, bw, bh);
     if (hit && boss.hurt <= 0) {
       if (state.y <= bossTop + 28) {
         boss.hits += 1;
@@ -472,7 +472,7 @@ export function stepRun(state: RunState) {
       shot.x += shot.vx * dt;
       shot.y += shot.vy * dt;
       if (shot.y > WORLD.ground + 20 || shot.x < state.length - 520 || shot.x > state.length - 40) shot.alive = false;
-      const shotHit = overlaps(bodyX, bodyY, WORLD.playerW * 0.7, WORLD.playerH, shot.x - 8, shot.y - 8, 16, 16);
+      const shotHit = overlaps(bodyX, bodyY, WORLD.playerW * 0.7, bodyH, shot.x - 8, shot.y - 8, 16, 16);
       if (!shotHit) continue;
       if (state.vy > 0 && state.y < shot.y + 10) {
         shot.alive = false;
@@ -499,12 +499,11 @@ export function stepRun(state: RunState) {
     }
   }
 
-  if (state.pit && !state.pit.taken) {
-    const dx = state.pit.x - state.x;
-    const dy = state.pit.y - (state.y - WORLD.playerH * 0.45);
+  if (state.fly && !state.fly.taken) {
+    const dx = state.fly.x - state.x;
+    const dy = state.fly.y - (state.y - WORLD.playerH * 0.45);
     if (dx * dx + dy * dy < 34 * 34) {
-      state.pit.taken = true;
-      state.boost = 4.2;
+      state.fly.taken = true;
       state.score += 20;
     }
   }
@@ -530,7 +529,7 @@ export function cleanInputs(raw: unknown): RunInput[] | null {
     const t = Math.floor(Number(row.t));
     const key = row.key;
     if (!Number.isFinite(t) || t < 0 || t > ROOM_MS + 800) return null;
-    if (key !== "left" && key !== "right" && key !== "jump" && key !== "dash") return null;
+    if (key !== "left" && key !== "right" && key !== "jump" && key !== "down" && key !== "dash") return null;
     if (typeof row.down !== "boolean") return null;
     if (inputs.length > 0 && t < inputs[inputs.length - 1].t) return null;
     inputs.push({ t, key, down: row.down });

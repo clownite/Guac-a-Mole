@@ -20,6 +20,7 @@ import {
   windAt,
   type RunInput,
   type RunState,
+  FRUIT_COUNT,
 } from "@/lib/run";
 
 type Phase = "map" | "story" | "count" | "play" | "scene" | "clear" | "over";
@@ -32,7 +33,7 @@ type Juice = {
   coins: number;
   hearts: number;
   hits: number;
-  pit: boolean;
+  fly: boolean;
   scene: number;
 };
 
@@ -114,9 +115,9 @@ function GamePad({
   play: boolean;
   onLeft: (down: boolean) => void;
   onRight: (down: boolean) => void;
-  onUp: () => void;
-  onDown: () => void;
-  onGreen: () => void;
+  onUp: (down: boolean) => void;
+  onDown: (down: boolean) => void;
+  onGreen: (down: boolean) => void;
   onRed: () => void;
   onSelect: () => void;
   onStart: () => void;
@@ -128,7 +129,15 @@ function GamePad({
   return (
     <div className={`gb-controls${play ? " play" : ""}`} aria-label="Comandi Game Boy">
       <div className="gb-dpad">
-        <button type="button" className="gb-up" aria-label="Su" onPointerDown={onUp} />
+        <button
+          type="button"
+          className="gb-up"
+          aria-label="Su"
+          onPointerDown={() => onUp(true)}
+          onPointerUp={() => onUp(false)}
+          onPointerLeave={() => onUp(false)}
+          onPointerCancel={() => onUp(false)}
+        />
         <button
           type="button"
           className="gb-left"
@@ -148,15 +157,31 @@ function GamePad({
           onPointerLeave={() => hold("right", false)}
           onPointerCancel={() => hold("right", false)}
         />
-        <button type="button" className="gb-down" aria-label="Giù" onPointerDown={onDown} />
+        <button
+          type="button"
+          className="gb-down"
+          aria-label="Giù"
+          onPointerDown={() => onDown(true)}
+          onPointerUp={() => onDown(false)}
+          onPointerLeave={() => onDown(false)}
+          onPointerCancel={() => onDown(false)}
+        />
       </div>
       <div className="gb-sys">
         <button type="button" className="gb-select" aria-label="Select" onPointerDown={onSelect} />
         <button type="button" className="gb-start" aria-label="Start" onPointerDown={onStart} />
       </div>
       <div className="gb-ab">
-        <button type="button" className="gb-b" aria-label={play ? "Scatto" : "Chiudi il messaggio"} onPointerDown={onRed} />
-        <button type="button" className="gb-a" aria-label={play ? "Salta" : "Entra"} onPointerDown={onGreen} />
+        <button type="button" className="gb-b" aria-label={play ? "Tasto rosso" : "Chiudi il messaggio"} onPointerDown={onRed} />
+        <button
+          type="button"
+          className="gb-a"
+          aria-label={play ? "Salta" : "Entra"}
+          onPointerDown={() => onGreen(true)}
+          onPointerUp={() => onGreen(false)}
+          onPointerLeave={() => onGreen(false)}
+          onPointerCancel={() => onGreen(false)}
+        />
       </div>
     </div>
   );
@@ -312,11 +337,10 @@ function drawGrass(ctx: CanvasRenderingContext2D, camera: number, time: number, 
   ctx.lineCap = "round";
   for (let i = 0; i < count; i += 1) {
     const x = wrapX(i * 15 - camera * parallax, WORLD.width + 24) - 10;
-    const sway = Math.sin(time * 1.7 + i * 0.7) * 3.2;
     const tall = 9 + (i % 6) * 2.4;
     ctx.beginPath();
     ctx.moveTo(x, WORLD.ground + 2);
-    ctx.quadraticCurveTo(x + sway, WORLD.ground - tall * 0.55, x + sway * 1.5, WORLD.ground - tall);
+    ctx.quadraticCurveTo(x, WORLD.ground - tall * 0.55, x, WORLD.ground - tall);
     ctx.stroke();
   }
 }
@@ -417,44 +441,50 @@ function drawPaintedOrchard(ctx: CanvasRenderingContext2D, camera: number, time:
   if (artReady(orchardArt.bush)) {
     ctx.save();
     ctx.globalAlpha = 0.82;
-    for (let i = 0; i < 2; i += 1) {
-      const x = wrapX(i * 210 + 40 - camera * 0.3, WORLD.width + 180) - 50;
-      drawSprite(ctx, orchardArt.bush, x, WORLD.ground - 28, 54, Math.sin(time * 0.7 + i) * 0.025);
+    for (let i = 0; i < 14; i += 1) {
+      const x = i * 210 + 40 - camera;
+      if (x < -80 || x > WORLD.width + 80) continue;
+      drawSprite(ctx, orchardArt.bush, x, WORLD.ground - 28, 54, 0);
     }
     ctx.restore();
   }
   if (artReady(orchardArt.tree)) {
-    for (let i = 0; i < 2; i += 1) {
-      const x = wrapX(i * 230 + 70 - camera * 0.42, WORLD.width + 200) - 40;
-      drawSprite(ctx, orchardArt.tree, x, WORLD.ground + 4, 96 + (i % 2) * 8, Math.sin(time * 0.8 + i) * 0.02);
+    for (let i = 0; i < 14; i += 1) {
+      const x = i * 230 + 70 - camera;
+      if (x < -80 || x > WORLD.width + 80) continue;
+      drawSprite(ctx, orchardArt.tree, x, WORLD.ground + 4, 96 + (i % 2) * 8, 0);
     }
   }
   const floorH = WORLD.height - WORLD.ground + 10;
-  drawPlate(ctx, ground, camera, 0.92, WORLD.ground - 16, floorH + 16);
+  drawPlate(ctx, ground, camera, 1, WORLD.ground - 16, floorH + 16);
 
   if (artReady(orchardArt.fern)) {
-    for (let i = 0; i < 3; i += 1) {
-      const x = wrapX(i * 140 + 24 - camera * 0.58, WORLD.width + 100) - 24;
-      drawSprite(ctx, orchardArt.fern, x, WORLD.ground + 8, 40, Math.sin(time * 1.1 + i) * 0.05);
+    for (let i = 0; i < 24; i += 1) {
+      const x = i * 140 + 24 - camera;
+      if (x < -50 || x > WORLD.width + 50) continue;
+      drawSprite(ctx, orchardArt.fern, x, WORLD.ground + 8, 40, 0);
     }
   }
 
   if (artReady(orchardArt.grass)) {
-    for (let i = 0; i < 5; i += 1) {
-      const x = wrapX(i * 78 - camera * 0.95, WORLD.width + 70) - 16;
-      drawSprite(ctx, orchardArt.grass, x, WORLD.ground + 10, 22 + (i % 3) * 3, Math.sin(time * 1.5 + i) * 0.08);
+    for (let i = 0; i < 42; i += 1) {
+      const x = i * 78 - camera;
+      if (x < -40 || x > WORLD.width + 40) continue;
+      drawSprite(ctx, orchardArt.grass, x, WORLD.ground + 10, 22 + (i % 3) * 3, 0);
     }
   }
   if (artReady(orchardArt.daisies)) {
-    for (let i = 0; i < 3; i += 1) {
-      const x = wrapX(i * 130 + 48 - camera * 0.9, WORLD.width + 80) - 12;
-      drawSprite(ctx, orchardArt.daisies, x, WORLD.ground + 8, 22, Math.sin(time * 1.3 + i) * 0.04);
+    for (let i = 0; i < 26; i += 1) {
+      const x = i * 130 + 48 - camera;
+      if (x < -40 || x > WORLD.width + 40) continue;
+      drawSprite(ctx, orchardArt.daisies, x, WORLD.ground + 8, 22, 0);
     }
   }
   if (artReady(orchardArt.goldflowers)) {
-    for (let i = 0; i < 2; i += 1) {
-      const x = wrapX(i * 180 + 90 - camera * 0.9, WORLD.width + 80) - 12;
-      drawSprite(ctx, orchardArt.goldflowers, x, WORLD.ground + 8, 20, Math.sin(time * 1.2 + i) * 0.04);
+    for (let i = 0; i < 18; i += 1) {
+      const x = i * 180 + 90 - camera;
+      if (x < -40 || x > WORLD.width + 40) continue;
+      drawSprite(ctx, orchardArt.goldflowers, x, WORLD.ground + 8, 20, 0);
     }
   }
 
@@ -743,8 +773,8 @@ function drawBackdrop(ctx: CanvasRenderingContext2D, room: number, camera: numbe
   ctx.fillRect(0, WORLD.ground - 90, WORLD.width, 82);
 
   for (let i = 0; i < 5; i += 1) {
-    const x = wrapX(i * 92 - camera * 0.42, WORLD.width + 110) - 30;
-    drawTree(ctx, x, WORLD.ground - 2, 0.78 + (i % 3) * 0.12, Math.sin(time * 0.8 + i) * 0.08, "#4a3018", plant, plantLight);
+    const x = wrapX(i * 92 - camera, WORLD.width + 110) - 30;
+    drawTree(ctx, x, WORLD.ground - 2, 0.78 + (i % 3) * 0.12, 0, "#4a3018", plant, plantLight);
   }
 
   const soil = ctx.createLinearGradient(0, WORLD.ground, 0, WORLD.height);
@@ -755,26 +785,26 @@ function drawBackdrop(ctx: CanvasRenderingContext2D, room: number, camera: numbe
   ctx.fillRect(0, WORLD.ground, WORLD.width, WORLD.height - WORLD.ground);
   ctx.fillStyle = "#00000033";
   for (let i = 0; i < 16; i += 1) {
-    const x = wrapX(i * 28 - camera * 0.9, WORLD.width + 20) - 6;
+    const x = wrapX(i * 28 - camera, WORLD.width + 20) - 6;
     ctx.beginPath();
     ctx.ellipse(x, WORLD.ground + 16 + (i % 3) * 10, 5, 2.2, 0, 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.fillStyle = plant;
   ctx.fillRect(0, WORLD.ground, WORLD.width, 5);
-  drawGrass(ctx, camera, time, plantLight, 28, 0.95);
-  drawGrass(ctx, camera + 8, time + 1, plant, 18, 1.05);
+  drawGrass(ctx, camera, time, plantLight, 28, 1);
+  drawGrass(ctx, camera + 8, time + 1, plant, 18, 1);
   for (let i = 0; i < 5; i += 1) {
-    const x = wrapX(i * 78 + 24 - camera * 0.62, WORLD.width + 80) - 16;
-    drawFern(ctx, x, WORLD.ground + 2, 0.9 + (i % 3) * 0.12, Math.sin(time * 1.2 + i) * 4, plant, plantLight);
+    const x = wrapX(i * 78 + 24 - camera, WORLD.width + 80) - 16;
+    drawFern(ctx, x, WORLD.ground + 2, 0.9 + (i % 3) * 0.12, 0, plant, plantLight);
   }
   for (let i = 0; i < 6; i += 1) {
-    const x = wrapX(i * 64 + 12 - camera * 0.7, WORLD.width + 50) - 8;
-    drawFlower(ctx, x, WORLD.ground + 1, time, i % 2 ? "#f7ee00" : "#fff4c4", "#ffe08a");
+    const x = wrapX(i * 64 + 12 - camera, WORLD.width + 50) - 8;
+    drawFlower(ctx, x, WORLD.ground + 1, 0, i % 2 ? "#f7ee00" : "#fff4c4", "#ffe08a");
   }
   ctx.fillStyle = "#c4a07055";
   for (let i = 0; i < 12; i += 1) {
-    const x = wrapX(i * 34 - camera * 0.92, WORLD.width + 16) - 4;
+    const x = wrapX(i * 34 - camera, WORLD.width + 16) - 4;
     ctx.beginPath();
     ctx.ellipse(x, WORLD.ground + 22 + (i % 4) * 12, 3.4, 1.6, 0.2, 0, Math.PI * 2);
     ctx.fill();
@@ -782,7 +812,7 @@ function drawBackdrop(ctx: CanvasRenderingContext2D, room: number, camera: numbe
   ctx.strokeStyle = "#3a241488";
   ctx.lineWidth = 1.2;
   for (let i = 0; i < 7; i += 1) {
-    const x = wrapX(i * 52 - camera * 0.88, WORLD.width + 20) - 6;
+    const x = wrapX(i * 52 - camera, WORLD.width + 20) - 6;
     ctx.beginPath();
     ctx.moveTo(x, WORLD.ground + 6);
     ctx.quadraticCurveTo(x + 8, WORLD.ground + 24, x - 2, WORLD.ground + 46);
@@ -790,14 +820,14 @@ function drawBackdrop(ctx: CanvasRenderingContext2D, room: number, camera: numbe
   }
   ctx.fillStyle = "#1a3d2466";
   for (let i = 0; i < 10; i += 1) {
-    const x = wrapX(i * 40 - camera * 0.8, WORLD.width + 18) - 4;
+    const x = wrapX(i * 40 - camera, WORLD.width + 18) - 4;
     ctx.beginPath();
     ctx.ellipse(x, WORLD.ground + 58 + (i % 3) * 8, 7, 2.4, 0, 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.fillStyle = "#8a6a4055";
   for (let i = 0; i < 9; i += 1) {
-    const x = wrapX(i * 46 + 10 - camera * 0.86, WORLD.width + 16) - 4;
+    const x = wrapX(i * 46 + 10 - camera, WORLD.width + 16) - 4;
     ctx.beginPath();
     ctx.ellipse(x, WORLD.height - 14 - (i % 2) * 8, 4.2, 1.8, -0.2, 0, Math.PI * 2);
     ctx.fill();
@@ -819,44 +849,12 @@ function tintLogo(logo: HTMLImageElement, color: string) {
   return canvas;
 }
 
-function darkLogo(logo: HTMLImageElement) {
-  const canvas = document.createElement("canvas");
-  canvas.width = logo.naturalWidth;
-  canvas.height = logo.naturalHeight;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return canvas;
-  ctx.drawImage(logo, 0, 0);
-  ctx.globalCompositeOperation = "multiply";
-  ctx.fillStyle = "#6d8f62";
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.globalCompositeOperation = "source-atop";
-  ctx.fillStyle = "#10201666";
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.globalCompositeOperation = "destination-in";
-  ctx.drawImage(logo, 0, 0);
-  return canvas;
-}
-
-function outlineLogo(logo: HTMLImageElement) {
-  const canvas = document.createElement("canvas");
-  canvas.width = logo.naturalWidth;
-  canvas.height = logo.naturalHeight;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return canvas;
-  ctx.drawImage(logo, 0, 0);
-  ctx.globalCompositeOperation = "source-in";
-  ctx.fillStyle = "#d7ff9a";
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  return canvas;
-}
-
 function drawRun(
   ctx: CanvasRenderingContext2D,
   state: RunState,
   logo: HTMLImageElement | null,
   bossArt: HTMLCanvasElement | null,
-  foeArt: HTMLCanvasElement | null,
-  foeEdge: HTMLCanvasElement | null,
+  fruits: HTMLImageElement[] | null,
   time: number,
   juice?: Juice,
 ) {
@@ -930,27 +928,6 @@ function drawRun(
     ctx.fillRect(x + 6, y, stone.w - 12, 3);
   }
 
-  for (const spike of state.spikes) {
-    const x = spike.x - state.camera;
-    if (x < -30 || x > WORLD.width + 30) continue;
-    ctx.fillStyle = "#3d6b28";
-    ctx.beginPath();
-    ctx.ellipse(x + spike.w / 2, WORLD.ground - 2, spike.w * 0.55, 6, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = "#f000c8";
-    ctx.beginPath();
-    ctx.moveTo(x, WORLD.ground);
-    ctx.lineTo(x + spike.w / 2, WORLD.ground - 20);
-    ctx.lineTo(x + spike.w, WORLD.ground);
-    ctx.fill();
-    ctx.fillStyle = "#ffd0f4";
-    ctx.beginPath();
-    ctx.moveTo(x + spike.w * 0.38, WORLD.ground - 8);
-    ctx.lineTo(x + spike.w / 2, WORLD.ground - 20);
-    ctx.lineTo(x + spike.w * 0.58, WORLD.ground - 8);
-    ctx.fill();
-  }
-
   for (const pickup of state.pickups) {
     if (pickup.taken) continue;
     const x = pickup.x - state.camera;
@@ -966,36 +943,54 @@ function drawRun(
     ctx.fill();
   }
 
-  if (state.pit && !state.pit.taken) {
-    const x = state.pit.x - state.camera;
-    if (x > -24 && x < WORLD.width + 24) {
-      ctx.fillStyle = "#f7ee00";
+  if (state.fly && !state.fly.taken) {
+    const x = state.fly.x - state.camera;
+    if (x > -28 && x < WORLD.width + 28) {
+      const sway = Math.sin(time * 3.2) * 0.18;
+      ctx.save();
+      ctx.translate(x, state.fly.y + Math.sin(time * 2.4) * 3);
+      ctx.rotate(sway);
+      ctx.fillStyle = "#3fbf62";
       ctx.beginPath();
-      ctx.ellipse(x, state.pit.y, 11, 15, 0, 0, Math.PI * 2);
+      ctx.moveTo(0, -16);
+      ctx.quadraticCurveTo(16, -8, 12, 8);
+      ctx.quadraticCurveTo(4, 16, 0, 18);
+      ctx.quadraticCurveTo(-4, 16, -12, 8);
+      ctx.quadraticCurveTo(-16, -8, 0, -16);
       ctx.fill();
-      ctx.fillStyle = "#8a5a12";
+      ctx.strokeStyle = "#1d6b34";
+      ctx.lineWidth = 1.6;
       ctx.beginPath();
-      ctx.ellipse(x, state.pit.y + 2, 5, 8, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = "#fff6b0";
-      ctx.fillRect(x - 3, state.pit.y - 10, 4, 4);
+      ctx.moveTo(0, -12);
+      ctx.lineTo(0, 14);
+      ctx.moveTo(0, -2);
+      ctx.lineTo(7, 4);
+      ctx.moveTo(0, 2);
+      ctx.lineTo(-7, 8);
+      ctx.stroke();
+      ctx.strokeStyle = "#8a5a22";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, 16);
+      ctx.quadraticCurveTo(2, 22, 0, 26);
+      ctx.stroke();
+      ctx.restore();
     }
   }
 
   for (const foe of state.foes) {
     if (!foe.alive) continue;
     const x = foe.x - state.camera;
-    if (x < -40 || x > WORLD.width + 40) continue;
-    const drawH = foe.awake ? 42 : 28;
-    const drawW = foe.awake ? 34 : 26;
+    if (x < -50 || x > WORLD.width + 50) continue;
+    const drawH = 52;
+    const drawW = 52;
     const drawX = x + foe.w / 2 - drawW / 2;
     const drawY = WORLD.ground - drawH;
+    const art = fruits?.[foe.kind % FRUIT_COUNT];
     ctx.save();
+    if (!foe.awake) ctx.globalAlpha = 0.72;
     const paintFoe = (dx: number, dy: number) => {
-      if (foeEdge) {
-        ctx.drawImage(foeEdge, dx - 1, dy - 1, drawW + 2, drawH + 2);
-      }
-      if (foeArt) ctx.drawImage(foeArt, dx, dy, drawW, drawH);
+      if (art && art.complete && art.naturalWidth > 0) ctx.drawImage(art, dx, dy, drawW, drawH);
       else if (logo && logo.complete) ctx.drawImage(logo, dx, dy, drawW, drawH);
     };
     if (foe.dir < 0) {
@@ -1058,7 +1053,7 @@ function drawRun(
   }
 
   if (juice) {
-    for (const ghost of juice.trail) {
+    for (const ghost of state.crouch && state.grounded ? [] : juice.trail) {
       const gx = ghost.x - state.camera - WORLD.playerW / 2;
       const gy = ghost.y - WORLD.playerH;
       ctx.save();
@@ -1085,13 +1080,19 @@ function drawRun(
     }
   }
 
-  const drawW = WORLD.playerW;
-  const drawH = WORLD.playerH;
+  const crouched = state.crouch && state.grounded;
+  const bobPhase = state.t % 2.6;
+  const standing = !state.left && !state.right;
+  const bob = standing && !crouched && state.grounded && state.alive && !state.won && bobPhase < 0.46
+    ? Math.sin((bobPhase / 0.46) * Math.PI) * 5
+    : 0;
+  const drawW = crouched ? WORLD.playerW * 1.08 : WORLD.playerW;
+  const drawH = crouched ? WORLD.playerH * 0.62 : WORLD.playerH;
   const squash = juice?.squash ?? 0;
   const scaleX = 1 + squash * 0.16;
   const scaleY = 1 - squash * 0.18;
   const x = state.x - state.camera;
-  const y = state.y;
+  const y = state.y - bob;
   ctx.save();
   ctx.fillStyle = "#00000055";
   ctx.beginPath();
@@ -1109,11 +1110,11 @@ function drawRun(
   ctx.font = "700 16px Fredoka, sans-serif";
   ctx.textAlign = "left";
   ctx.fillText(state.hearts > 0 ? "♥" : "♡", 12, 24);
-  if (state.boost > 0) {
-    ctx.fillStyle = "#f7ee00";
+  if (state.fly?.taken) {
+    ctx.fillStyle = "#7dff9a";
     ctx.font = "700 13px Fredoka, sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText("Salto alto", WORLD.width / 2, 24);
+    ctx.fillText("Volo", WORLD.width / 2, 24);
   }
 
   if (juice && juice.scene > 0) {
@@ -1156,8 +1157,7 @@ export function AvocadoRun({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const logoRef = useRef<HTMLImageElement | null>(null);
   const bossArtRef = useRef<HTMLCanvasElement | null>(null);
-  const foeArtRef = useRef<HTMLCanvasElement | null>(null);
-  const foeEdgeRef = useRef<HTMLCanvasElement | null>(null);
+  const fruitArtRef = useRef<HTMLImageElement[] | null>(null);
   const finishRef = useRef(onFinish);
   finishRef.current = onFinish;
   const [phase, setPhase] = useState<Phase>("map");
@@ -1175,7 +1175,7 @@ export function AvocadoRun({
   pausedRef.current = paused;
   const runRef = useRef<{ token: string; seed: string; inputs: RunInput[]; taken: number; state: RunState } | null>(null);
   const held = useRef({ left: false, right: false });
-  const juiceRef = useRef<Juice>({ trail: [], bursts: [], squash: 0, grounded: true, coins: 0, hearts: 1, hits: 0, pit: false, scene: 0 });
+  const juiceRef = useRef<Juice>({ trail: [], bursts: [], squash: 0, grounded: true, coins: 0, hearts: 1, hits: 0, fly: false, scene: 0 });
 
   useEffect(() => {
     loadOrchardArt();
@@ -1183,14 +1183,13 @@ export function AvocadoRun({
     image.src = "/logo.png";
     image.decoding = "async";
     logoRef.current = image;
-    const paintFoe = () => {
-      if (!image.naturalWidth) return;
-      foeArtRef.current = darkLogo(image);
-      foeEdgeRef.current = outlineLogo(image);
-    };
-    if (image.complete && image.naturalWidth) paintFoe();
-    else image.addEventListener("load", paintFoe);
-    return () => image.removeEventListener("load", paintFoe);
+    const fruits = ["lemon", "strawberry", "orange", "grape", "banana", "cherry"].map((name) => {
+      const fruit = new Image();
+      fruit.decoding = "async";
+      fruit.src = `/game/foe-${name}.png`;
+      return fruit;
+    });
+    fruitArtRef.current = fruits;
   }, []);
 
   useEffect(() => {
@@ -1250,7 +1249,7 @@ export function AvocadoRun({
     canvas.width = Math.round(WORLD.width * ratio);
     canvas.height = Math.round(WORLD.height * ratio);
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-    const paint = () => drawRun(ctx, run.state, logoRef.current, bossArtRef.current, foeArtRef.current, foeEdgeRef.current, performance.now() / 1000, juiceRef.current);
+    const paint = () => drawRun(ctx, run.state, logoRef.current, bossArtRef.current, fruitArtRef.current, performance.now() / 1000, juiceRef.current);
     paint();
     if (phase === "scene") {
       let frame = 0;
@@ -1289,8 +1288,8 @@ export function AvocadoRun({
       push(key, down);
     };
     const jump = (down: boolean) => {
+      push("jump", down);
       if (!down) return;
-      push("jump", true);
       beep(520, 0.07);
       calmTap();
     };
@@ -1318,15 +1317,11 @@ export function AvocadoRun({
       }
       if (event.code === "Space" || event.code === "ArrowUp" || event.code === "KeyW" || event.code === "KeyZ") {
         event.preventDefault();
-        if (down) jump(true);
+        jump(down);
       }
-      if (event.code === "KeyX" || event.code === "ShiftLeft" || event.code === "KeyB") {
+      if (event.code === "ArrowDown" || event.code === "KeyS") {
         event.preventDefault();
-        if (down) {
-          push("dash", true);
-          beep(280, 0.07);
-          calmTap();
-        }
+        push("down", down);
       }
     };
     window.addEventListener("keydown", onKey);
@@ -1375,8 +1370,8 @@ export function AvocadoRun({
         juice.hits = hits;
         beep(180, 0.1);
       }
-      if (state.pit?.taken && !juice.pit) {
-        juice.pit = true;
+      if (state.fly?.taken && !juice.fly) {
+        juice.fly = true;
         beep(880, 0.05);
         window.setTimeout(() => beep(660, 0.07), 70);
       }
@@ -1448,7 +1443,7 @@ export function AvocadoRun({
     held.current = { left: false, right: false };
     setPaused(false);
     runRef.current = { token: started.token, seed: started.seed, inputs: [], taken: 0, state: createRun(started.seed, room) };
-    juiceRef.current = { trail: [], bursts: [], squash: 0, grounded: true, coins: 0, hearts: 1, hits: 0, pit: false, scene: 0 };
+    juiceRef.current = { trail: [], bursts: [], squash: 0, grounded: true, coins: 0, hearts: 1, hits: 0, fly: false, scene: 0 };
     setHud({ score: 0, coins: 0, hearts: 1 });
     setPaid(Number(started.paid) || 0);
     setPhase("count");
@@ -1520,9 +1515,9 @@ export function AvocadoRun({
               play={false}
               onLeft={(down) => { if (down) { setCursor((value) => stepCursor(value, -1)); beep(360, 0.04); } }}
               onRight={(down) => { if (down) { setCursor((value) => stepCursor(value, 1)); beep(360, 0.04); } }}
-              onUp={() => { setCursor((value) => stepCursor(value, 1)); beep(360, 0.04); }}
-              onDown={() => { setCursor((value) => stepCursor(value, -1)); beep(360, 0.04); }}
-              onGreen={() => { beep(520, 0.06); choose(cursor); }}
+              onUp={(down) => { if (down) { setCursor((value) => stepCursor(value, 1)); beep(360, 0.04); } }}
+              onDown={(down) => { if (down) { setCursor((value) => stepCursor(value, -1)); beep(360, 0.04); } }}
+              onGreen={(down) => { if (down) { beep(520, 0.06); choose(cursor); } }}
               onRed={() => setNote("")}
               onSelect={() => { setCursor(DAILY_ROOM_ID); beep(420, 0.05); }}
               onStart={() => { beep(520, 0.06); choose(cursor); }}
@@ -1537,7 +1532,7 @@ export function AvocadoRun({
             <h3>{info.name}</h3>
             <p>{info.story}</p>
             <p className="note">{info.rule}</p>
-            <p className="note">{room === DAILY_ROOM_ID ? "La stanza del giorno è gratis. Se cadi, non perdi Guac e puoi rifarla. La prima vittoria di oggi dà 4 Guac." : `Per entrare paghi ${entryCost(room)} Guac. ${guac <= 0 ? "Con 0 Guac entri lo stesso." : guac < entryCost(room) ? `Ora ne hai ${guac}, quindi paghi ${guac}.` : `Ora ne hai ${guac}.`} Croce per muoverti, tasto verde per saltare, tasto rosso per lo scatto. Start mette in pausa. Hai un cuore: il primo colpo ti riporta indietro. Il nocciolo d'oro alza il salto per qualche secondo. Sopra un seme, il salto lo ferma. Se cadi senza cuore, perdi 2 Guac, e 3 nella stanza 10. Al massimo 8 Guac al giorno per le cadute.`}</p>
+            <p className="note">{room === DAILY_ROOM_ID ? "La stanza del giorno è gratis. Se cadi, non perdi Guac e puoi rifarla. La prima vittoria di oggi dà 4 Guac." : `Per entrare paghi ${entryCost(room)} Guac. ${guac <= 0 ? "Con 0 Guac entri lo stesso." : guac < entryCost(room) ? `Ora ne hai ${guac}, quindi paghi ${guac}.` : `Ora ne hai ${guac}.`} Croce per muoverti, giù per abbassarti, tasto verde per saltare. Tieni il tasto verde in aria, dopo la foglia, per planare e cadere piano. Start mette in pausa. Hai un cuore: il primo colpo ti riporta indietro. Sopra un frutto, il salto lo ferma. Se cadi senza cuore, perdi 2 Guac, e 3 nella stanza 10. Al massimo 8 Guac al giorno per le cadute.`}</p>
             {note ? <p className="err">{note}</p> : null}
             <button className="btn" type="button" disabled={busy} onClick={() => { void begin(); }}>Entra</button>
             <button className="btn ghost" type="button" onClick={() => setPhase("map")}>Mappa</button>
@@ -1581,10 +1576,10 @@ export function AvocadoRun({
                 play
                 onLeft={(down) => { if (!pausedRef.current) pushHold("left", down); }}
                 onRight={(down) => { if (!pausedRef.current) pushHold("right", down); }}
-                onUp={() => { if (!pausedRef.current) pushHold("jump", true); }}
-                onDown={() => { if (!pausedRef.current) pushHold("dash", true); }}
-                onGreen={() => { if (!pausedRef.current) pushHold("jump", true); }}
-                onRed={() => { if (!pausedRef.current) pushHold("dash", true); }}
+                onUp={(down) => { if (!pausedRef.current) pushHold("jump", down); }}
+                onDown={(down) => { if (!pausedRef.current) pushHold("down", down); }}
+                onGreen={(down) => { if (!pausedRef.current) pushHold("jump", down); }}
+                onRed={() => undefined}
                 onSelect={() => {
                   if (phase !== "play") return;
                   held.current = { left: false, right: false };
@@ -1614,11 +1609,12 @@ export function AvocadoRun({
       if (held.current[key] === down) return;
       held.current[key] = down;
     }
-    if (key === "jump" || key === "dash") {
-      if (!down) return;
-      run.inputs.push({ t: Math.floor(run.state.t * 1000), key, down: true });
-      beep(key === "jump" ? 520 : 280, 0.07);
-      calmTap();
+    if (key === "jump") {
+      run.inputs.push({ t: Math.floor(run.state.t * 1000), key, down });
+      if (down) {
+        beep(520, 0.07);
+        calmTap();
+      }
       return;
     }
     run.inputs.push({ t: Math.floor(run.state.t * 1000), key, down });
