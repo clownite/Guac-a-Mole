@@ -163,10 +163,24 @@ export async function relinkTelegram(request: Request): Promise<OpenSessionResul
     return { playerId: existing.id, setCookie: await rememberSession(request, existing.id) };
   }
 
-  await sql(
-    "update players set telegram_id = $2, telegram_disconnected = false where id = $1",
+  const rows = await sql<{ telegram_id: string | null; telegram_disconnected: boolean }>(
+    "select telegram_id, telegram_disconnected from players where id = $1",
+    [current.id],
+  );
+  const currentLink = rows[0];
+  if (currentLink?.telegram_id && currentLink.telegram_id !== telegram.id && !currentLink.telegram_disconnected) {
+    return { error: "Questo profilo è già collegato a un altro Telegram", status: 409 };
+  }
+
+  const updated = await sql<{ id: string }>(
+    `update players
+     set telegram_id = $2, telegram_disconnected = false
+     where id = $1
+       and (telegram_id is null or telegram_disconnected = true or telegram_id = $2)
+     returning id`,
     [current.id, telegram.id],
   );
+  if (!updated[0]) return { error: "Questo profilo è già collegato a un altro Telegram", status: 409 };
   return { playerId: current.id, setCookie: await rememberSession(request, current.id) };
 }
 

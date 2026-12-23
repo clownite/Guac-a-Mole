@@ -8,6 +8,40 @@ import { telegramUserFrom } from "@/lib/telegram";
 
 const PUBLIC_ORIGIN = "https://guacha-league.apps.grok.bot";
 const MAX_IMAGE_CHARS = 1_800_000;
+const MAX_BODY_BYTES = 2_000_000;
+
+async function readShareBody(request: Request) {
+  const declared = request.headers.get("content-length");
+  if (declared !== null) {
+    const length = Number(declared);
+    if (!Number.isFinite(length) || length > MAX_BODY_BYTES) return null;
+  }
+  const reader = request.body?.getReader();
+  if (!reader) return null;
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > MAX_BODY_BYTES) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  try {
+    return JSON.parse(new TextDecoder().decode(bytes)) as { cardId?: unknown; image?: unknown; thumb?: unknown };
+  } catch {
+    return null;
+  }
+}
 
 function jpegFromBase64(value: string) {
   if (!/^[A-Za-z0-9+/]+={0,2}$/.test(value) || value.length > MAX_IMAGE_CHARS) return null;
@@ -22,20 +56,15 @@ export async function POST(request: Request) {
   const auth = await requirePlayer(request, true);
   if (auth.error) return auth.error;
 
-  const length = Number(request.headers.get("content-length") ?? "0");
-  if (Number.isFinite(length) && length > 2_000_000) return json({ error: "Immagine della carta non valida" }, 400);
+  const body = await readShareBody(request);
+  if (!body) return json({ error: "Immagine della carta non valida" }, 400);
 
   let cardId = "";
   let imageText = "";
   let thumbText = "";
-  try {
-    const body = (await request.json()) as { cardId?: unknown; image?: unknown; thumb?: unknown };
-    if (typeof body.cardId === "string") cardId = body.cardId.slice(0, 40);
-    if (typeof body.image === "string") imageText = body.image;
-    if (typeof body.thumb === "string") thumbText = body.thumb;
-  } catch {
-    return json({ error: "Richiesta non valida" }, 400);
-  }
+  if (typeof body.cardId === "string") cardId = body.cardId.slice(0, 40);
+  if (typeof body.image === "string") imageText = body.image;
+  if (typeof body.thumb === "string") thumbText = body.thumb;
 
   const card = CARDS.find((item) => item.id === cardId);
   const player = await getPlayer(auth.player.id);
@@ -105,9 +134,9 @@ export async function POST(request: Request) {
       allow_channel_chats: true,
     }),
   });
-  const body = (await response.json().catch(() => null)) as { ok?: boolean; result?: { id?: unknown } } | null;
-  const messageId = typeof body?.result?.id === "string" ? body.result.id : "";
-  if (!response.ok || !body?.ok || !messageId) {
+  const prepared = (await response.json().catch(() => null)) as { ok?: boolean; result?: { id?: unknown } } | null;
+  const messageId = typeof prepared?.result?.id === "string" ? prepared.result.id : "";
+  if (!response.ok || !prepared?.ok || !messageId) {
     await sql("delete from card_shares where id = $1", [id]);
     return json({ error: "Telegram non ha preparato la carta. Riprova." }, 502);
   }
