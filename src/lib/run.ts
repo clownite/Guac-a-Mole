@@ -50,6 +50,7 @@ export type Fly = { x: number; y: number; taken: boolean };
 export type Shot = { x: number; y: number; vx: number; vy: number; alive: boolean };
 export type Foe = { x: number; dir: number; min: number; max: number; alive: boolean; awake: boolean; w: number; h: number; kind: number };
 export type Stone = { x: number; w: number; stood: number; sink: number };
+export type Block = { x: number; y: number; w: number; h: number; broken: boolean; brokenAt: number; prize: boolean };
 export type RunInput = { t: number; key: "left" | "right" | "jump" | "down" | "dash"; down: boolean };
 export const FOE_W = 42;
 export const FOE_H = 50;
@@ -61,6 +62,7 @@ export function poleX(length: number) {
 }
 
 export type RunState = {
+  seed: string;
   room: number;
   t: number;
   x: number;
@@ -84,6 +86,8 @@ export type RunState = {
   foes: Foe[];
   stones: Stone[];
   fly: Fly | null;
+  blocks: Block[];
+  fall: number;
   hearts: number;
   invuln: number;
   safeX: number;
@@ -369,6 +373,7 @@ function courseFromPlan(seed: string, room: number, plan: CoursePlan, boss: bool
     foes,
     stones: room === 7 ? stonesFor(gaps) : [],
     fly: { x: plan.fly, y: WORLD.ground - 86, taken: false },
+    blocks: blocksFor(room, plan.length, gaps),
     boss: boss
       ? { x: plan.length - 300, dir: -1, hits: 0, alive: true, hurt: 0, lift: 0, vy: 0, wait: 0.8, hopIn: 1.1, throwIn: 1.4, shots: [] }
       : null,
@@ -386,7 +391,22 @@ function buildDaily(seed: string) {
     { x: 900, y: WORLD.ground - 36, taken: false },
   ];
   const foes: Foe[] = [foe(150, 128, 176, true, 0), foe(340, 320, 372, false, 3), foe(760, 736, 790, true, 5)];
-  return { length, gaps, pickups, foes, stones: stonesFor(gaps), fly: { x: 430, y: WORLD.ground - 78, taken: false }, boss: null };
+  return { length, gaps, pickups, foes, stones: stonesFor(gaps), fly: { x: 430, y: WORLD.ground - 78, taken: false }, blocks: blocksFor(DAILY_ROOM_ID, length, gaps), boss: null };
+}
+
+function blocksFor(room: number, length: number, gaps: Gap[]): Block[] {
+  const spots = room === DAILY_ROOM_ID ? [300, 820] : [250, 700, 1080, 1480, 1860];
+  return spots
+    .filter((x) => x < length - 240 && !gaps.some((gap) => x + 28 > gap.x - 24 && x < gap.x + gap.w + 24))
+    .map((x, index) => ({
+      x,
+      y: WORLD.ground - 146 - (index % 2) * 16,
+      w: 28,
+      h: 28,
+      broken: false,
+      brokenAt: 0,
+      prize: index % 2 === 0,
+    }));
 }
 
 export function buildRoom(seed: string, room: number) {
@@ -399,6 +419,7 @@ export function buildRoom(seed: string, room: number) {
 export function createRun(seed: string, room: number): RunState {
   const course = buildRoom(seed, room);
   return {
+    seed,
     room: roomInfo(room).id,
     t: 0,
     x: 36,
@@ -422,6 +443,8 @@ export function createRun(seed: string, room: number): RunState {
     foes: course.foes,
     stones: course.stones,
     fly: course.fly,
+    blocks: course.blocks,
+    fall: 0,
     hearts: 1,
     invuln: 0,
     safeX: 36,
@@ -445,12 +468,16 @@ function recover(state: RunState) {
   state.coyote = 0;
 }
 
+function restartRoom(state: RunState) {
+  const fresh = createRun(state.seed, state.room);
+  const t = state.t;
+  Object.assign(state, fresh);
+  state.t = t;
+}
+
 function hurt(state: RunState) {
-  const fell = state.y > WORLD.ground + 48;
-  if (state.invuln > 0) {
-    if (fell) recover(state);
-    return;
-  }
+  if (state.invuln > 0) return;
+  if (state.fly) state.fly.taken = false;
   if (state.hearts > 0) {
     state.hearts -= 1;
     state.invuln = 1.5;
@@ -515,6 +542,16 @@ export function stepRun(state: RunState) {
   }
   if (state.won) return;
 
+  if (state.fall > 0) {
+    state.fall = Math.max(0, state.fall - dt);
+    state.vy = 36;
+    state.y = Math.min(WORLD.height - 10, state.y + state.vy * dt);
+    state.grounded = false;
+    state.camera = Math.max(0, Math.min(state.length - WORLD.width, state.x - 110));
+    if (state.fall <= 0) restartRoom(state);
+    return;
+  }
+
   if (state.invuln > 0) state.invuln = Math.max(0, state.invuln - dt);
   const crouched = state.crouch && state.grounded;
   const move = crouched ? 0 : (state.right ? 1 : 0) - (state.left ? 1 : 0);
@@ -552,13 +589,31 @@ export function stepRun(state: RunState) {
   }
 
   if (state.y > WORLD.ground + 48) {
-    hurt(state);
+    state.fall = 2;
+    state.vy = 220;
+    state.grounded = false;
     return;
   }
 
   const bodyH = crouched ? WORLD.playerH * 0.58 : WORLD.playerH;
   const bodyX = state.x - WORLD.playerW * 0.35;
   const bodyY = state.y - bodyH;
+
+  for (const block of state.blocks) {
+    if (block.broken) continue;
+    if (!overlaps(bodyX, bodyY, WORLD.playerW * 0.7, bodyH, block.x, block.y, block.w, block.h)) continue;
+    if (state.vy >= 0 || bodyY > block.y + block.h - 6) continue;
+    block.broken = true;
+    block.brokenAt = state.t;
+    state.vy = 90;
+    state.y = block.y + block.h + bodyH;
+    state.grounded = false;
+    state.score += 8;
+    if (block.prize) {
+      state.coins += 1;
+      state.score += 10;
+    }
+  }
 
   for (const foe of state.foes) {
     if (!foe.alive) continue;

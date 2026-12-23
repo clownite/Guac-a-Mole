@@ -40,6 +40,8 @@ type Juice = {
   fly: boolean;
   scene: number;
   bell: boolean;
+  breaks: number;
+  fall: number;
 };
 
 export type RunFinish = {
@@ -921,6 +923,32 @@ function drawBackdrop(ctx: CanvasRenderingContext2D, room: number, camera: numbe
   }
 }
 
+function drawWings(ctx: CanvasRenderingContext2D, x: number, y: number, time: number, face: number) {
+  const flap = Math.sin(time * 9) > 0 ? 0 : 1;
+  const wing = [
+    [0, 1], [1, 0], [2, 0], [3, 0], [4, 1], [5, 1],
+    [0, 2], [1, 1], [2, 1], [3, 1], [4, 2], [5, 2], [6, 2],
+    [1, 2], [2, 2], [3, 2], [4, 3], [5, 3], [6, 3],
+    [2, 3], [3, 3], [4, 4], [5, 4],
+    [3, 4], [4, 5],
+  ];
+  const pixel = 4;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(face < 0 ? -1 : 1, 1);
+  for (const side of [-1, 1]) {
+    ctx.fillStyle = "#1a3a28";
+    for (const [px, py] of wing) {
+      ctx.fillRect(side * (12 + px * pixel) - 1, (py + flap) * pixel - 10, pixel + 2, pixel + 2);
+    }
+    ctx.fillStyle = "#ffffff";
+    for (const [px, py] of wing) {
+      ctx.fillRect(side * (12 + px * pixel), (py + flap) * pixel - 9, pixel, pixel);
+    }
+  }
+  ctx.restore();
+}
+
 function drawRun(
   ctx: CanvasRenderingContext2D,
   state: RunState,
@@ -1023,6 +1051,41 @@ function drawRun(
     ctx.fillStyle = seed;
     ctx.arc(x, pickup.y, hidden ? 6 : 10, 0, Math.PI * 2);
     ctx.fill();
+  }
+
+  for (const block of state.blocks) {
+    const x = block.x - state.camera;
+    if (x < -40 || x > WORLD.width + 40) continue;
+    if (!block.broken) {
+      ctx.fillStyle = "#c9843a";
+      ctx.fillRect(x, block.y, block.w, block.h);
+      ctx.fillStyle = "#f0c27a";
+      ctx.fillRect(x + 2, block.y + 2, block.w - 4, 6);
+      ctx.fillStyle = "#8a4e1c";
+      ctx.fillRect(x, block.y + block.h - 4, block.w, 4);
+      ctx.fillStyle = "#fff4d2";
+      ctx.font = "700 16px Fredoka, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("?", x + block.w / 2, block.y + 20);
+      continue;
+    }
+    const age = state.t - block.brokenAt;
+    if (age > 0.7) continue;
+    const bits = [
+      [-1, -1],
+      [1, -1],
+      [-1, 1],
+      [1, 1],
+    ];
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, 1 - age / 0.7);
+    for (const [dx, dy] of bits) {
+      const px = x + block.w / 2 + dx * (10 + age * 46);
+      const py = block.y + block.h / 2 + dy * (8 + age * 28) + age * age * 90;
+      ctx.fillStyle = dy < 0 ? "#f0c27a" : "#c9843a";
+      ctx.fillRect(px, py, 11, 11);
+    }
+    ctx.restore();
   }
 
   if (state.fly && !state.fly.taken) {
@@ -1185,10 +1248,11 @@ function drawRun(
   ctx.ellipse(x, Math.min(WORLD.ground + 4, y + 3), 16, 5, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
+  if (state.fly?.taken && state.fall <= 0) drawWings(ctx, x, y - drawH * 0.62, time, state.face);
   ctx.save();
   if (state.invuln > 0 && Math.floor(time * 14) % 2 === 0) ctx.globalAlpha = 0.35;
   ctx.translate(x + (state.slide > 0 ? 10 : 0), y);
-  ctx.rotate(wave);
+  ctx.rotate(state.fall > 0 ? Math.min(0.8, (2 - state.fall) * 0.5) : wave);
   ctx.scale(state.slide > 0 || state.face >= 0 ? scaleX : -scaleX, scaleY);
   if (logo && logo.complete && logo.naturalWidth > 0) ctx.drawImage(logo, -drawW / 2, -drawH, drawW, drawH);
   ctx.restore();
@@ -1197,12 +1261,6 @@ function drawRun(
   ctx.font = "700 16px Fredoka, sans-serif";
   ctx.textAlign = "left";
   ctx.fillText(state.hearts > 0 ? "♥" : "♡", 12, 24);
-  if (state.fly?.taken) {
-    ctx.fillStyle = "#7dff9a";
-    ctx.font = "700 13px Fredoka, sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText("Volo", WORLD.width / 2, 24);
-  }
 
   if (juice && juice.scene > 0 && state.slide <= 0) {
     ctx.fillStyle = "#120628cc";
@@ -1261,7 +1319,7 @@ export function AvocadoRun({
   pausedRef.current = paused;
   const runRef = useRef<{ token: string; seed: string; inputs: RunInput[]; taken: number; state: RunState } | null>(null);
   const held = useRef({ left: false, right: false });
-  const juiceRef = useRef<Juice>({ trail: [], bursts: [], squash: 0, grounded: true, coins: 0, hearts: 1, hits: 0, fly: false, scene: 0, bell: false });
+  const juiceRef = useRef<Juice>({ trail: [], bursts: [], squash: 0, grounded: true, coins: 0, hearts: 1, hits: 0, fly: false, scene: 0, bell: false, breaks: 0, fall: 0 });
 
   useEffect(() => {
     unlockAudio();
@@ -1450,11 +1508,24 @@ export function AvocadoRun({
         juice.bursts.push({ x: state.x, y: state.y - WORLD.playerH * 0.45, life: 1 });
         juice.coins = state.coins;
         sfx("coin");
+      } else if (state.coins < juice.coins) {
+        juice.coins = state.coins;
       }
       if (state.hearts < juice.hearts) {
         juice.hearts = state.hearts;
         sfx("hit");
+      } else if (state.hearts > juice.hearts) {
+        juice.hearts = state.hearts;
       }
+      const broken = state.blocks.filter((block) => block.broken).length;
+      if (broken > juice.breaks) {
+        juice.breaks = broken;
+        sfx("break");
+      } else if (broken < juice.breaks) {
+        juice.breaks = broken;
+      }
+      if (state.fall > 0 && juice.fall <= 0) sfx("hit");
+      juice.fall = state.fall;
       const hits = state.boss?.hits ?? 0;
       if (hits > juice.hits) {
         juice.hits = hits;
@@ -1463,6 +1534,8 @@ export function AvocadoRun({
       if (state.fly?.taken && !juice.fly) {
         juice.fly = true;
         sfx("fly");
+      } else if (!state.fly?.taken) {
+        juice.fly = false;
       }
       if (state.bell && !juice.bell) {
         juice.bell = true;
@@ -1538,7 +1611,7 @@ export function AvocadoRun({
     held.current = { left: false, right: false };
     setPaused(false);
     runRef.current = { token: started.token, seed: started.seed, inputs: [], taken: 0, state: createRun(started.seed, room) };
-    juiceRef.current = { trail: [], bursts: [], squash: 0, grounded: true, coins: 0, hearts: 1, hits: 0, fly: false, scene: 0, bell: false };
+    juiceRef.current = { trail: [], bursts: [], squash: 0, grounded: true, coins: 0, hearts: 1, hits: 0, fly: false, scene: 0, bell: false, breaks: 0, fall: 0 };
     setHud({ score: 0, coins: 0, hearts: 1 });
     setPaid(Number(started.paid) || 0);
     unlockAudio();
@@ -1629,7 +1702,7 @@ export function AvocadoRun({
             <h3>{info.name}</h3>
             <p>{info.story}</p>
             <p className="note">{info.rule}</p>
-            <p className="note">{room === DAILY_ROOM_ID ? "La stanza del giorno è gratis. Se cadi, non perdi Guac e puoi rifarla. La prima vittoria di oggi dà 4 Guac." : `Per entrare paghi ${entryCost(room)} Guac. ${guac <= 0 ? "Con 0 Guac entri lo stesso." : guac < entryCost(room) ? `Ora ne hai ${guac}, quindi paghi ${guac}.` : `Ora ne hai ${guac}.`} Croce per muoverti, giù per abbassarti, tasto verde per saltare. Tieni il tasto verde in aria, dopo la foglia, per planare e cadere piano. Start mette in pausa. Hai un cuore: il primo colpo ti riporta indietro. Sopra un frutto, il salto lo ferma. Il boss è un frutto grande: saltagli in testa, resta schiacciato 2 secondi, poi riparte più svelto. Al terzo colpo si ferma. Alla fine c'è un palo: se lo tocchi in alto suona la campanella, poi Guacha scende e saluta. Se cadi senza cuore, perdi 2 Guac, e 3 nella stanza 10. Al massimo 8 Guac al giorno per le cadute.`}</p>
+            <p className="note">{room === DAILY_ROOM_ID ? "La stanza del giorno è gratis. Se cadi, non perdi Guac e puoi rifarla. La prima vittoria di oggi dà 4 Guac." : `Per entrare paghi ${entryCost(room)} Guac. ${guac <= 0 ? "Con 0 Guac entri lo stesso." : guac < entryCost(room) ? `Ora ne hai ${guac}, quindi paghi ${guac}.` : `Ora ne hai ${guac}.`} Croce per muoverti, giù per abbassarti, tasto verde per saltare. Tieni il tasto verde in aria, dopo la foglia, per planare e cadere piano. Start mette in pausa. Hai un cuore: il primo colpo ti riporta indietro. Sopra un frutto, il salto lo ferma. Se un frutto ti prende, perdi il volo. Nel buco Guacha cade per 2 secondi e la stanza riparte dall'inizio. I cubi si rompono se li colpisci con la testa da sotto. Il boss è un frutto grande: saltagli in testa, resta schiacciato 2 secondi, poi riparte più svelto. Al terzo colpo si ferma. Alla fine c'è un palo: se lo tocchi in alto suona la campanella, poi Guacha scende e saluta. Se un frutto ti prende senza cuore, perdi 2 Guac, e 3 nella stanza 10. Al massimo 8 Guac al giorno per questi colpi.`}</p>
             {note ? <p className="err">{note}</p> : null}
             <button className="btn" type="button" disabled={busy} onClick={() => { void begin(); }}>Entra</button>
             <button className="btn ghost" type="button" onClick={() => setPhase("map")}>Mappa</button>
