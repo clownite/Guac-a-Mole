@@ -1157,28 +1157,35 @@ function drawRun(
     const lift = squashed ? 0 : state.boss.lift;
     const drawX = x + (size.w - drawW) / 2;
     const fruit = fruits?.[bossFruit(state.room)];
+    const glow = state.room >= 10 ? "#c58cff" : "#ff9a2e";
+    const pulse = squashed ? 1 + Math.sin(time * 12) * 0.12 : 1;
+    const glowR = size.w * (squashed ? 1.25 : 0.85) * pulse;
     ctx.save();
-    const halo = ctx.createRadialGradient(x + size.w / 2, WORLD.ground - drawH * 0.55, 8, x + size.w / 2, WORLD.ground - drawH * 0.5, size.w * 0.85);
-    halo.addColorStop(0, state.room >= 10 ? "#c58cff66" : "#ffb34766");
+    const halo = ctx.createRadialGradient(x + size.w / 2, WORLD.ground - drawH * 0.55, 8, x + size.w / 2, WORLD.ground - drawH * 0.5, glowR);
+    halo.addColorStop(0, squashed ? `${glow}ee` : `${glow}66`);
+    halo.addColorStop(0.55, squashed ? `${glow}88` : `${glow}22`);
     halo.addColorStop(1, "#00000000");
     ctx.fillStyle = halo;
     ctx.beginPath();
-    ctx.arc(x + size.w / 2, WORLD.ground - drawH * 0.5, size.w * 0.85, 0, Math.PI * 2);
+    ctx.arc(x + size.w / 2, WORLD.ground - drawH * 0.5, glowR, 0, Math.PI * 2);
     ctx.fill();
+    if (squashed) {
+      ctx.shadowColor = glow;
+      ctx.shadowBlur = 28;
+    }
     if (fruit && fruit.complete && fruit.naturalWidth > 0) ctx.drawImage(fruit, drawX, WORLD.ground - drawH - lift, drawW, drawH);
     else if (logo && logo.complete) ctx.drawImage(logo, drawX, WORLD.ground - drawH - lift, drawW, drawH);
     ctx.restore();
-    ctx.fillStyle = "#140824";
-    ctx.font = "700 14px Fredoka, sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText(`${3 - state.boss.hits}`, x + size.w / 2, WORLD.ground - drawH * 0.42 - lift);
-    if (squashed) {
+    if (!squashed) {
+      ctx.fillStyle = "#140824";
+      ctx.font = "700 14px Fredoka, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(`${3 - state.boss.hits}`, x + size.w / 2, WORLD.ground - drawH * 0.42 - lift);
+    }
+    if (!squashed && state.boss.hits >= 1) {
       ctx.fillStyle = "#f7ee00";
       ctx.font = "700 12px Fredoka, sans-serif";
-      ctx.fillText("Preso!", x + size.w / 2, WORLD.ground - drawH - 8);
-    } else if (state.boss.hits >= 1) {
-      ctx.fillStyle = "#f7ee00";
-      ctx.font = "700 12px Fredoka, sans-serif";
+      ctx.textAlign = "center";
       ctx.fillText(state.boss.hits >= 2 ? "Più svelto" : "Svelto", x + size.w / 2, WORLD.ground - size.h - lift - 8);
     }
     for (const shot of state.boss.shots) {
