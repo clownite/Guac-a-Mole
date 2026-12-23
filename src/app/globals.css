@@ -1151,12 +1151,12 @@ h2 {
 
 .gb-controls {
   display: grid;
-  grid-template-columns: auto 1fr;
+  grid-template-columns: auto 1fr auto;
   align-items: end;
-  gap: 8px 10px;
+  gap: 8px 8px;
   flex: 0 0 auto;
   margin-top: 6px;
-  padding: 8px 8px 12px;
+  padding: 8px 10px 12px;
   border: 3px solid #8a8a78;
   border-radius: 10px;
   background: #c5c5b0;
@@ -1188,13 +1188,6 @@ h2 {
 .gb-right { grid-column: 3; grid-row: 2; border-radius: 0 4px 4px 0; }
 .gb-down { grid-column: 2; grid-row: 3; border-radius: 0 0 4px 4px; }
 
-.gb-side {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 8px;
-}
-
 .gb-ab {
   display: flex;
   align-items: flex-end;
@@ -1216,21 +1209,35 @@ h2 {
 .gb-sys {
   display: flex;
   justify-content: center;
-  gap: 16px;
-  width: 100%;
-  padding-right: 4px;
+  align-items: flex-end;
+  gap: 14px;
+  min-width: 0;
+  padding: 0 4px 8px;
 }
 
 .gb-select,
 .gb-start {
-  width: 42px;
-  height: 11px;
+  position: relative;
+  width: 52px;
+  height: 28px;
   border: 0;
+  padding: 0;
+  background: transparent;
+  transform: rotate(-22deg);
+  touch-action: none;
+}
+
+.gb-select::before,
+.gb-start::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  top: 8px;
+  height: 13px;
   border-radius: 8px;
   background: #6d6d78;
   box-shadow: 0 2px 0 #0005;
-  transform: rotate(-24deg);
-  touch-action: none;
 }
 
 .gb-controls.play { margin-top: 6px; }

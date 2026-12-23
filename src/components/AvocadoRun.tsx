@@ -256,15 +256,13 @@ function GamePad({
         />
         <button type="button" className="gb-down" aria-label="Giù" onPointerDown={onDown} />
       </div>
-      <div className="gb-side">
-        <div className="gb-ab">
-          <button type="button" className="gb-b" aria-label={play ? "Scatto" : "Chiudi il messaggio"} onPointerDown={onRed} />
-          <button type="button" className="gb-a" aria-label={play ? "Salta" : "Entra"} onPointerDown={onGreen} />
-        </div>
-        <div className="gb-sys">
-          <button type="button" className="gb-select" aria-label="Select" onPointerDown={onSelect} />
-          <button type="button" className="gb-start" aria-label="Start" onPointerDown={onStart} />
-        </div>
+      <div className="gb-sys">
+        <button type="button" className="gb-select" aria-label="Select" onPointerDown={onSelect} />
+        <button type="button" className="gb-start" aria-label="Start" onPointerDown={onStart} />
+      </div>
+      <div className="gb-ab">
+        <button type="button" className="gb-b" aria-label={play ? "Scatto" : "Chiudi il messaggio"} onPointerDown={onRed} />
+        <button type="button" className="gb-a" aria-label={play ? "Salta" : "Entra"} onPointerDown={onGreen} />
       </div>
     </div>
   );
