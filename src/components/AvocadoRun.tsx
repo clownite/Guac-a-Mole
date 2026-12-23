@@ -63,127 +63,18 @@ const DAILY_SPOT = { x: 83.9, y: 23.9 };
 
 function WorldMap() {
   return (
-    <svg className="world-map" viewBox="0 0 360 280" preserveAspectRatio="none" aria-hidden="true">
-      <defs>
-        <linearGradient id="world-sky" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#7ec8ff" />
-          <stop offset="0.42" stopColor="#f3c27a" />
-          <stop offset="1" stopColor="#1d6b45" />
-        </linearGradient>
-        <linearGradient id="world-night" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#1a2858" stopOpacity="0" />
-          <stop offset="1" stopColor="#12081f" stopOpacity="0.72" />
-        </linearGradient>
-      </defs>
-      <rect width="360" height="280" fill="url(#world-sky)" />
-      <circle cx="312" cy="42" r="34" fill="#fff4b033" />
-      <circle cx="312" cy="42" r="22" fill="#fff4b0" />
-      <circle cx="312" cy="42" r="30" fill="#fff4b055" />
-      <g className="world-cloud" fill="#fff8">
-        <ellipse cx="58" cy="36" rx="28" ry="10" />
-        <ellipse cx="78" cy="32" rx="18" ry="9" />
-        <ellipse cx="168" cy="28" rx="24" ry="9" />
-        <ellipse cx="188" cy="24" rx="14" ry="8" />
-      </g>
-      <path d="M0 150 C46 118 92 142 138 118 C190 90 236 128 286 104 C318 88 340 108 360 96 L360 280 L0 280 Z" fill="#3f9a5c" />
-      <path d="M0 158 C50 132 96 150 140 130 C188 108 232 140 282 118 C316 104 340 120 360 110" fill="none" stroke="#7dcea088" strokeWidth="3" />
-      <path d="M0 186 C58 158 108 190 162 168 C220 144 268 182 318 158 C338 148 350 160 360 154 L360 280 L0 280 Z" fill="#1d6b45" />
-      <path d="M0 228 C64 208 118 242 176 220 C236 198 292 236 360 214 L360 280 L0 280 Z" fill="#145032" />
-      <path d="M0 262 C80 248 150 272 230 256 C290 246 330 262 360 252 L360 280 L0 280 Z" fill="#0f3d24" />
-      <ellipse cx="196" cy="176" rx="70" ry="15" fill="#1a6f88" />
-      <ellipse cx="196" cy="174" rx="54" ry="7" fill="#7ad7ff" opacity="0.55" />
-      <ellipse cx="176" cy="172" rx="10" ry="3" fill="#d9f4ff" opacity="0.7" />
-      <ellipse cx="168" cy="178" rx="8" ry="4" fill="#c4b48a" />
-      <ellipse cx="214" cy="180" rx="7" ry="3.5" fill="#c4b48a" />
-      <path d="M148 186 q4 -16 8 0 M156 188 q3 -14 7 0 M230 186 q4 -18 8 0 M238 188 q3 -12 6 0" fill="none" stroke="#1a7a68" strokeWidth="1.6" />
-      <rect x="158" y="164" width="76" height="10" rx="2" fill="#e0b15a" />
-      <rect x="158" y="160" width="76" height="4" fill="#f0d7a0" />
-      <rect x="164" y="158" width="7" height="22" fill="#8a5a22" />
-      <rect x="221" y="158" width="7" height="22" fill="#8a5a22" />
-      <g fill="#0f3d24">
-        <ellipse cx="16" cy="226" rx="14" ry="8" transform="rotate(-30 16 226)" />
-        <ellipse cx="30" cy="216" rx="16" ry="9" transform="rotate(20 30 216)" />
-        <ellipse cx="46" cy="220" rx="14" ry="8" transform="rotate(-18 46 220)" />
-        <ellipse cx="32" cy="236" rx="16" ry="9" />
-        <rect x="29" y="236" width="6" height="24" fill="#6a3e18" />
-        <ellipse cx="308" cy="230" rx="14" ry="8" transform="rotate(-24 308 230)" />
-        <ellipse cx="326" cy="220" rx="16" ry="9" transform="rotate(16 326 220)" />
-        <ellipse cx="342" cy="230" rx="13" ry="8" />
-        <rect x="324" y="232" width="6" height="22" fill="#6a3e18" />
-        <ellipse cx="62" cy="246" rx="12" ry="7" fill="#1d6b45" />
-        <ellipse cx="78" cy="238" rx="11" ry="6" fill="#2f8a52" />
-        <ellipse cx="70" cy="250" rx="10" ry="6" fill="#145032" />
-        <ellipse cx="286" cy="248" rx="12" ry="7" fill="#1d6b45" />
-        <ellipse cx="298" cy="240" rx="10" ry="6" fill="#2f8a52" />
-        <ellipse cx="188" cy="248" rx="11" ry="6" fill="#145032" />
-        <ellipse cx="200" cy="242" rx="9" ry="5" fill="#1d6b45" />
-      </g>
-      <g fill="#7dcea0">
-        <ellipse cx="24" cy="226" rx="5" ry="3" transform="rotate(-40 24 226)" />
-        <ellipse cx="40" cy="218" rx="5" ry="3" transform="rotate(24 40 218)" />
-        <ellipse cx="322" cy="222" rx="5" ry="3" transform="rotate(-20 322 222)" />
-      </g>
-      <g fill="#f7ee00">
-        <circle cx="18" cy="228" r="3" />
-        <circle cx="40" cy="218" r="3" />
-        <circle cx="48" cy="232" r="3" />
-        <circle cx="314" cy="230" r="3" />
-        <circle cx="336" cy="222" r="3" />
-      </g>
-      <g fill="#fff4c4">
-        <circle cx="70" cy="246" r="2.4" />
-        <circle cx="286" cy="248" r="2.4" />
-        <circle cx="112" cy="258" r="2.2" />
-        <circle cx="248" cy="256" r="2.2" />
-        <circle cx="186" cy="256" r="2.2" />
-        <circle cx="154" cy="250" r="2" />
-      </g>
-      <g stroke="#7dcea0" strokeWidth="1.6" fill="none">
-        <path d="M8 268 q4 -12 8 0 M20 270 q3 -14 7 0 M50 272 q4 -13 8 0 M90 268 q3 -12 7 0 M130 272 q4 -14 8 0 M168 270 q3 -12 7 0 M214 272 q4 -13 8 0 M300 270 q3 -13 7 0 M340 268 q4 -12 8 0" />
-      </g>
-      <g fill="#2f8a52">
-        <ellipse cx="96" cy="198" rx="10" ry="5" transform="rotate(-18 96 198)" />
-        <ellipse cx="108" cy="192" rx="9" ry="5" transform="rotate(16 108 192)" />
-        <ellipse cx="248" cy="214" rx="10" ry="5" transform="rotate(-14 248 214)" />
-        <ellipse cx="58" cy="168" rx="9" ry="5" fill="#1d6b45" />
-        <ellipse cx="70" cy="162" rx="8" ry="4" />
-      </g>
-      <path d="M104 214 C116 178 154 174 168 214 Z" fill="#7a3cff" />
-      <path d="M116 214 C124 190 148 188 158 214 Z" fill="#d7b0ff" />
-      <rect x="130" y="200" width="12" height="16" fill="#2a1058" />
-      <ellipse cx="118" cy="206" rx="6" ry="3" fill="#c58cff" transform="rotate(-30 118 206)" />
-      <ellipse cx="154" cy="204" rx="6" ry="3" fill="#8a46c8" transform="rotate(28 154 204)" />
-      <path d="M112 214 q-2 -18 4 -28 M160 214 q3 -16 -2 -26" fill="none" stroke="#6d3aa8" strokeWidth="1.5" />
-      <path d="M246 196 L268 154 L290 196 Z" fill="#f0c27a" />
-      <rect x="260" y="172" width="16" height="24" fill="#5a2c10" />
-      <rect x="252" y="168" width="32" height="8" fill="#f7ee00" />
-      <path d="M118 128 L150 78 L182 128 Z" fill="#6a8f4a" />
-      <path d="M132 128 L150 96 L168 128 Z" fill="#d7ff9a" />
-      <ellipse cx="128" cy="124" rx="8" ry="4" fill="#2f8a52" transform="rotate(-20 128 124)" />
-      <ellipse cx="172" cy="122" rx="8" ry="4" fill="#1d6b45" transform="rotate(18 172 122)" />
-      <path d="M124 128 q2 -14 6 -20 M176 128 q-2 -12 -5 -18" fill="none" stroke="#7dcea0" strokeWidth="1.4" />
-      <rect x="78" y="58" width="22" height="28" fill="#c9a36a" />
-      <path d="M72 60 L89 42 L106 60 Z" fill="#00e7ed" />
-      <rect x="84" y="70" width="10" height="16" fill="#2a1058" />
-      <rect x="214" y="22" width="40" height="46" fill="#e8d7a2" />
-      <rect x="204" y="36" width="14" height="32" fill="#d7c48a" />
-      <rect x="250" y="36" width="14" height="32" fill="#d7c48a" />
-      <path d="M202 38 L218 16 L234 38 Z" fill="#f000c8" />
-      <path d="M228 24 L246 4 L264 24 Z" fill="#f000c8" />
-      <rect x="228" y="46" width="14" height="22" fill="#3a1460" />
-      <rect x="210" y="44" width="7" height="9" fill="#7ad7ff" />
-      <rect x="252" y="44" width="7" height="9" fill="#7ad7ff" />
-      <ellipse cx="208" cy="64" rx="7" ry="3" fill="#ff8ad8" transform="rotate(-24 208 64)" />
-      <ellipse cx="262" cy="62" rx="7" ry="3" fill="#8a2458" transform="rotate(22 262 62)" />
-      <path d="M206 68 q2 -16 6 -22 M264 68 q-2 -14 -5 -20" fill="none" stroke="#ff8ad8" strokeWidth="1.4" />
-      <g fill="#f7ee00">
-        <circle cx="292" cy="78" r="2" />
-        <circle cx="318" cy="58" r="1.6" />
-        <circle cx="338" cy="92" r="2" />
-        <circle cx="268" cy="64" r="1.4" />
-        <circle cx="330" cy="118" r="1.5" />
-      </g>
-      <rect x="248" y="0" width="112" height="168" fill="url(#world-night)" />
+    <>
+      <img className="world-map world-paint" src="/game/world-map.jpg" alt="" />
+      <svg className="world-map" viewBox="0 0 360 280" preserveAspectRatio="none" aria-hidden="true">
+      <polyline
+        points="43,246 94,224 144,241 194,207 259,185 302,146 230,123 144,106 86,73 173,45"
+        fill="none"
+        stroke="#5a3a14"
+        strokeWidth="14"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        opacity="0.45"
+      />
       <polyline
         points="43,246 94,224 144,241 194,207 259,185 302,146 230,123 144,106 86,73 173,45"
         fill="none"
@@ -201,8 +92,11 @@ function WorldMap() {
         strokeLinecap="round"
         strokeLinejoin="round"
       />
-      <polyline points="173,45 302,67" fill="none" stroke="#7ad7ff" strokeWidth="6" strokeLinecap="round" />
-    </svg>
+      <polyline points="173,45 302,67" fill="none" stroke="#5a3a14" strokeWidth="10" strokeLinecap="round" opacity="0.4" />
+      <polyline points="173,45 302,67" fill="none" stroke="#f0c27a" strokeWidth="7" strokeLinecap="round" />
+      <polyline points="173,45 302,67" fill="none" stroke="#7ad7ff" strokeWidth="2.5" strokeDasharray="6 7" strokeLinecap="round" />
+      </svg>
+    </>
   );
 }
 
@@ -439,7 +333,152 @@ function drawHills(ctx: CanvasRenderingContext2D, camera: number, time: number, 
   ctx.fill();
 }
 
+type OrchardArt = {
+  far: HTMLImageElement;
+  ground: HTMLImageElement;
+  tree: HTMLImageElement;
+  fern: HTMLImageElement;
+  bush: HTMLImageElement;
+  daisies: HTMLImageElement;
+  goldflowers: HTMLImageElement;
+  grass: HTMLImageElement;
+};
+
+const orchardArt: Partial<OrchardArt> = {};
+
+function loadOrchardArt() {
+  const files: [keyof OrchardArt, string][] = [
+    ["far", "/game/room1-far.jpg"],
+    ["ground", "/game/room1-soil.png"],
+    ["tree", "/game/tree.png"],
+    ["fern", "/game/fern.png"],
+    ["bush", "/game/bush.png"],
+    ["daisies", "/game/daisies.png"],
+    ["goldflowers", "/game/goldflowers.png"],
+    ["grass", "/game/grass.png"],
+  ];
+  for (const [key, src] of files) {
+    if (orchardArt[key]) continue;
+    const image = new Image();
+    image.decoding = "async";
+    image.src = src;
+    orchardArt[key] = image;
+  }
+}
+
+function artReady(image: HTMLImageElement | undefined): image is HTMLImageElement {
+  return Boolean(image && image.complete && image.naturalWidth > 0);
+}
+
+function orchardReady() {
+  return artReady(orchardArt.far) && artReady(orchardArt.ground) && artReady(orchardArt.tree) && artReady(orchardArt.fern) && artReady(orchardArt.grass);
+}
+
+function drawPlate(ctx: CanvasRenderingContext2D, image: HTMLImageElement, camera: number, parallax: number, y: number, height: number) {
+  const width = height * (image.naturalWidth / image.naturalHeight);
+  let x = -((camera * parallax) % width);
+  if (x > 0) x -= width;
+  let flip = Math.floor((camera * parallax) / width) % 2 !== 0;
+  while (x < WORLD.width) {
+    ctx.save();
+    if (flip) {
+      ctx.translate(x + width, y);
+      ctx.scale(-1, 1);
+      ctx.drawImage(image, 0, 0, width, height);
+    } else {
+      ctx.drawImage(image, x, y, width, height);
+    }
+    ctx.restore();
+    x += width - 1;
+    flip = !flip;
+  }
+}
+
+function drawSprite(ctx: CanvasRenderingContext2D, image: HTMLImageElement, x: number, ground: number, height: number, sway: number) {
+  const width = height * (image.naturalWidth / image.naturalHeight);
+  ctx.save();
+  ctx.translate(x, ground);
+  ctx.rotate(sway);
+  ctx.drawImage(image, -width / 2, -height, width, height);
+  ctx.restore();
+}
+
+function drawPaintedOrchard(ctx: CanvasRenderingContext2D, camera: number, time: number) {
+  const far = orchardArt.far!;
+  const ground = orchardArt.ground!;
+  drawPlate(ctx, far, camera, 0.18, -12, WORLD.ground + 28);
+  const shade = ctx.createLinearGradient(0, 0, 0, WORLD.ground);
+  shade.addColorStop(0, "#fff4c422");
+  shade.addColorStop(0.55, "#00000000");
+  shade.addColorStop(1, "#14301855");
+  ctx.fillStyle = shade;
+  ctx.fillRect(0, 0, WORLD.width, WORLD.ground);
+
+  if (artReady(orchardArt.bush)) {
+    ctx.save();
+    ctx.globalAlpha = 0.82;
+    for (let i = 0; i < 2; i += 1) {
+      const x = wrapX(i * 210 + 40 - camera * 0.3, WORLD.width + 180) - 50;
+      drawSprite(ctx, orchardArt.bush, x, WORLD.ground - 28, 54, Math.sin(time * 0.7 + i) * 0.025);
+    }
+    ctx.restore();
+  }
+  if (artReady(orchardArt.tree)) {
+    for (let i = 0; i < 2; i += 1) {
+      const x = wrapX(i * 230 + 70 - camera * 0.42, WORLD.width + 200) - 40;
+      drawSprite(ctx, orchardArt.tree, x, WORLD.ground + 4, 96 + (i % 2) * 8, Math.sin(time * 0.8 + i) * 0.02);
+    }
+  }
+  const floorH = WORLD.height - WORLD.ground + 10;
+  drawPlate(ctx, ground, camera, 0.92, WORLD.ground - 16, floorH + 16);
+
+  if (artReady(orchardArt.fern)) {
+    for (let i = 0; i < 3; i += 1) {
+      const x = wrapX(i * 140 + 24 - camera * 0.58, WORLD.width + 100) - 24;
+      drawSprite(ctx, orchardArt.fern, x, WORLD.ground + 8, 40, Math.sin(time * 1.1 + i) * 0.05);
+    }
+  }
+
+  if (artReady(orchardArt.grass)) {
+    for (let i = 0; i < 5; i += 1) {
+      const x = wrapX(i * 78 - camera * 0.95, WORLD.width + 70) - 16;
+      drawSprite(ctx, orchardArt.grass, x, WORLD.ground + 10, 22 + (i % 3) * 3, Math.sin(time * 1.5 + i) * 0.08);
+    }
+  }
+  if (artReady(orchardArt.daisies)) {
+    for (let i = 0; i < 3; i += 1) {
+      const x = wrapX(i * 130 + 48 - camera * 0.9, WORLD.width + 80) - 12;
+      drawSprite(ctx, orchardArt.daisies, x, WORLD.ground + 8, 22, Math.sin(time * 1.3 + i) * 0.04);
+    }
+  }
+  if (artReady(orchardArt.goldflowers)) {
+    for (let i = 0; i < 2; i += 1) {
+      const x = wrapX(i * 180 + 90 - camera * 0.9, WORLD.width + 80) - 12;
+      drawSprite(ctx, orchardArt.goldflowers, x, WORLD.ground + 8, 20, Math.sin(time * 1.2 + i) * 0.04);
+    }
+  }
+
+  for (let i = 0; i < 16; i += 1) {
+    const x = wrapX(i * 37 + time * (8 + (i % 4)) - camera * 0.25, WORLD.width + 20) - 8;
+    const y = 40 + ((i * 29) % 220) + Math.sin(time * 1.4 + i) * 10;
+    ctx.fillStyle = i % 3 === 0 ? "#fff6c8cc" : "#ffffff88";
+    ctx.beginPath();
+    ctx.arc(x, y, i % 4 === 0 ? 1.8 : 1.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const sun = ctx.createRadialGradient(292, 54, 8, 292, 54, 120);
+  sun.addColorStop(0, "#fff1b055");
+  sun.addColorStop(1, "#fff1b000");
+  ctx.fillStyle = sun;
+  ctx.fillRect(160, 0, 200, 180);
+}
+
 function drawBackdrop(ctx: CanvasRenderingContext2D, room: number, camera: number, time: number) {
+  if (room === 1 && orchardReady()) {
+    drawPaintedOrchard(ctx, camera, time);
+    return;
+  }
   const scene = SCENES[Math.max(0, Math.min(SCENES.length - 1, room - 1))];
   const sky = ctx.createLinearGradient(0, 0, 0, WORLD.height);
   sky.addColorStop(0, scene.sky[0]);
@@ -1139,6 +1178,7 @@ export function AvocadoRun({
   const juiceRef = useRef<Juice>({ trail: [], bursts: [], squash: 0, grounded: true, coins: 0, hearts: 1, hits: 0, pit: false, scene: 0 });
 
   useEffect(() => {
+    loadOrchardArt();
     const image = new Image();
     image.src = "/logo.png";
     image.decoding = "async";

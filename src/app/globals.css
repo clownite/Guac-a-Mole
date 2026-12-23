@@ -1098,6 +1098,11 @@ h2 {
   pointer-events: none;
 }
 
+.world-paint {
+  object-fit: fill;
+  filter: saturate(1.08) contrast(1.04);
+}
+
 .world-cloud {
   animation: world-drift 9s linear infinite;
 }
