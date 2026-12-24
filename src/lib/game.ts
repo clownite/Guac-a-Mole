@@ -268,7 +268,19 @@ async function ensureCaptures(row: PlayerRow): Promise<PlayerRow> {
   return { ...row, card_captures: captures };
 }
 
+export async function touchWeek(id: string) {
+  const week = romeWeek();
+  await sql(
+    `update players
+     set week_earned = case when week_key = $2 then week_earned else 0 end,
+         week_key = $2
+     where id = $1 and week_key is distinct from $2`,
+    [id, week],
+  );
+}
+
 export async function getPlayer(id: string): Promise<PublicPlayer | null> {
+  await touchWeek(id);
   await settlePrediction(id);
   await ensurePlayerCode(id);
   await grantSetRewards(id);
@@ -1039,9 +1051,20 @@ export async function leaderboard() {
     `select id, name, cosmetics, equipped_frame, equipped_ink, week_earned, (telegram_photo is not null) as has_photo, telegram_photo_at as photo_at from players
      where week_key = $1
      order by week_earned desc, name asc
-     limit 20`,
+     limit 40`,
     [week],
   );
+}
+
+export async function leaderboardPlayer(id: string) {
+  const week = romeWeek();
+  const rows = await sql<{ id: string; name: string; cosmetics: string[] | string; equipped_frame: string | null; equipped_ink: string | null; week_earned: number; has_photo: boolean; photo_at: Date | string | null }>(
+    `select id, name, cosmetics, equipped_frame, equipped_ink, week_earned, (telegram_photo is not null) as has_photo, telegram_photo_at as photo_at from players
+     where id = $1 and week_key = $2
+     limit 1`,
+    [id, week],
+  );
+  return rows[0] ?? null;
 }
 
 export async function cardLeaderboard() {

@@ -1,4 +1,4 @@
-import { cardLeaderboard, frameOf, inkOf, leaderboard } from "@/lib/game";
+import { cardLeaderboard, frameOf, inkOf, leaderboard, leaderboardPlayer, touchWeek } from "@/lib/game";
 import { json } from "@/lib/http";
 import { maintenanceBlocks } from "@/lib/maintenance";
 import { currentPlayer } from "@/lib/session";
@@ -16,6 +16,7 @@ export async function GET(request: Request) {
   const blocked = await maintenanceBlocks(request);
   if (blocked) return json({ error: blocked.message, maintenance: true, message: blocked.message }, 503);
   const me = await currentPlayer(request);
+  if (me) await touchWeek(me.id);
   const [live, collection] = await Promise.all([leaderboard(), cardLeaderboard()]);
   if (me) {
     const telegram = telegramUserFrom(request);
@@ -23,6 +24,10 @@ export async function GET(request: Request) {
     await refreshBoardPhotos([...live, ...collection].map((row) => row.id)).catch(() => undefined);
   }
   const [freshLive, freshCollection] = await Promise.all([leaderboard(), cardLeaderboard()]);
+  if (me && !freshLive.some((row) => row.id === me.id)) {
+    const self = await leaderboardPlayer(me.id);
+    if (self) freshLive.push(self);
+  }
   return json({
     live: freshLive.map((row) => ({
       id: row.id,

@@ -89,18 +89,27 @@ export function CollectibleCard({
               <span className="card-art" aria-hidden="true" />
               <span className="glare" aria-hidden="true" />
               <span className="glare late" aria-hidden="true" />
-              <small>{capture ? `#${capture.serial} · ${RARITY[card.rarity]}` : RARITY[card.rarity]}</small>
-              <span className="collectible-avo-wrap">
-                {portrait ? <img className="collectible-avo" src={portrait} alt="" /> : <TintedAvocado color={card.glow} />}
+              <span className="card-frame">
+                <span className="card-head">
+                  <b>{card.title}</b>
+                  <small>{RARITY[card.rarity]}</small>
+                </span>
+                <span className="card-window">
+                  <span className="collectible-avo-wrap">
+                    {portrait ? <img className="collectible-avo" src={portrait} alt="" /> : <TintedAvocado color={card.glow} />}
+                  </span>
+                </span>
+                <span className="card-type">{look.material}</span>
+                <span className="card-lore">{card.lore}</span>
+                <span className="card-stats">
+                  <span><i>ATK</i> {card.atk}</span>
+                  <span><i>DEF</i> {card.def}</span>
+                </span>
+                <span className="card-foot">
+                  <em>{capture ? `#${capture.serial}${captured ? ` · ${captured}` : ""}` : look.stamp}</em>
+                  <span className="card-stamp">{look.stamp}</span>
+                </span>
               </span>
-              <b>{card.title}</b>
-              <span className="card-lore">{card.lore}</span>
-              <span className="card-stats">
-                <span>ATK {card.atk}</span>
-                <span>DEF {card.def}</span>
-              </span>
-              <em>{captured || look.material}</em>
-              <span className="card-stamp">{look.stamp}</span>
             </span>
           </span>
         ) : null}

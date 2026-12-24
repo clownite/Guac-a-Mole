@@ -66,6 +66,8 @@ export type RunFinish = {
 
 const PATH = ROOM_PATH;
 
+type PadDir = "left" | "right" | "up" | "down";
+
 function GamePad({
   play,
   onLeft,
@@ -87,65 +89,121 @@ function GamePad({
   onSelect: () => void;
   onStart: () => void;
 }) {
-  const hold = (side: "left" | "right", down: boolean) => {
-    if (side === "left") onLeft(down);
-    else onRight(down);
+  const pad = useRef<HTMLDivElement>(null);
+  const stick = useRef<{ id: number; dir: PadDir | null } | null>(null);
+  const jump = useRef<number | null>(null);
+  const fire = (dir: PadDir, down: boolean) => {
+    if (dir === "left") onLeft(down);
+    else if (dir === "right") onRight(down);
+    else if (dir === "up") onUp(down);
+    else onDown(down);
+  };
+  const dirAt = (clientX: number, clientY: number): PadDir | null => {
+    const box = pad.current?.getBoundingClientRect();
+    if (!box || box.width < 1 || box.height < 1) return null;
+    const dx = (clientX - box.left) / box.width - 0.5;
+    const dy = (clientY - box.top) / box.height - 0.5;
+    if (Math.abs(dx) < 0.16 && Math.abs(dy) < 0.16) return null;
+    if (Math.abs(dx) >= Math.abs(dy)) return dx < 0 ? "left" : "right";
+    return dy < 0 ? "up" : "down";
+  };
+  const mark = (dir: PadDir | null) => {
+    const node = pad.current;
+    if (!node) return;
+    for (const name of ["left", "right", "up", "down"] as const) {
+      node.querySelector(`.gb-${name}`)?.toggleAttribute("data-held", name === dir);
+    }
+  };
+  const releaseStick = () => {
+    const held = stick.current;
+    stick.current = null;
+    if (held?.dir) fire(held.dir, false);
+    mark(null);
+  };
+  const moveStick = (clientX: number, clientY: number) => {
+    const held = stick.current;
+    if (!held) return;
+    const next = dirAt(clientX, clientY);
+    if (next === held.dir) return;
+    if (held.dir) fire(held.dir, false);
+    held.dir = next;
+    if (next) fire(next, true);
+    mark(next);
+  };
+  const releaseJump = () => {
+    if (jump.current === null) return;
+    jump.current = null;
+    onGreen(false);
   };
   return (
     <div className={`gb-controls${play ? " play" : ""}`} aria-label="Comandi Game Boy">
-      <div className="gb-dpad">
-        <button
-          type="button"
-          className="gb-up"
-          aria-label="Su"
-          onPointerDown={() => onUp(true)}
-          onPointerUp={() => onUp(false)}
-          onPointerLeave={() => onUp(false)}
-          onPointerCancel={() => onUp(false)}
-        />
-        <button
-          type="button"
-          className="gb-left"
-          aria-label="Sinistra"
-          onPointerDown={() => hold("left", true)}
-          onPointerUp={() => hold("left", false)}
-          onPointerLeave={() => hold("left", false)}
-          onPointerCancel={() => hold("left", false)}
-        />
+      <div
+        ref={pad}
+        className="gb-dpad"
+        onPointerDown={(event) => {
+          if (stick.current) return;
+          event.preventDefault();
+          event.currentTarget.setPointerCapture(event.pointerId);
+          stick.current = { id: event.pointerId, dir: null };
+          moveStick(event.clientX, event.clientY);
+        }}
+        onPointerMove={(event) => {
+          if (stick.current?.id !== event.pointerId) return;
+          event.preventDefault();
+          moveStick(event.clientX, event.clientY);
+        }}
+        onPointerUp={(event) => {
+          if (stick.current?.id !== event.pointerId) return;
+          releaseStick();
+        }}
+        onPointerCancel={(event) => {
+          if (stick.current?.id !== event.pointerId) return;
+          releaseStick();
+        }}
+        onLostPointerCapture={(event) => {
+          if (stick.current?.id !== event.pointerId) return;
+          releaseStick();
+        }}
+      >
+        <button type="button" className="gb-up" aria-label="Su" tabIndex={-1} />
+        <button type="button" className="gb-left" aria-label="Sinistra" tabIndex={-1} />
         <span className="gb-mid" />
-        <button
-          type="button"
-          className="gb-right"
-          aria-label="Destra"
-          onPointerDown={() => hold("right", true)}
-          onPointerUp={() => hold("right", false)}
-          onPointerLeave={() => hold("right", false)}
-          onPointerCancel={() => hold("right", false)}
-        />
-        <button
-          type="button"
-          className="gb-down"
-          aria-label="Giù"
-          onPointerDown={() => onDown(true)}
-          onPointerUp={() => onDown(false)}
-          onPointerLeave={() => onDown(false)}
-          onPointerCancel={() => onDown(false)}
-        />
+        <button type="button" className="gb-right" aria-label="Destra" tabIndex={-1} />
+        <button type="button" className="gb-down" aria-label="Giù" tabIndex={-1} />
       </div>
       <div className="gb-sys">
-        <button type="button" className="gb-select" aria-label="Select" onPointerDown={onSelect} />
-        <button type="button" className="gb-start" aria-label="Start" onPointerDown={onStart} />
+        <button type="button" className="gb-select" aria-label="Select" onPointerDown={(event) => { event.preventDefault(); onSelect(); }} />
+        <button type="button" className="gb-start" aria-label="Start" onPointerDown={(event) => { event.preventDefault(); onStart(); }} />
       </div>
       <div className="gb-ab">
-        <button type="button" className="gb-b" aria-label={play ? "Tasto rosso" : "Chiudi il messaggio"} onPointerDown={onRed} />
+        <button type="button" className="gb-b" aria-label={play ? "Tasto rosso" : "Chiudi il messaggio"} onPointerDown={(event) => { event.preventDefault(); onRed(); }} />
         <button
           type="button"
           className="gb-a"
           aria-label={play ? "Salta" : "Entra"}
-          onPointerDown={() => onGreen(true)}
-          onPointerUp={() => onGreen(false)}
-          onPointerLeave={() => onGreen(false)}
-          onPointerCancel={() => onGreen(false)}
+          onPointerDown={(event) => {
+            if (jump.current !== null) return;
+            event.preventDefault();
+            event.currentTarget.setPointerCapture(event.pointerId);
+            jump.current = event.pointerId;
+            event.currentTarget.setAttribute("data-held", "true");
+            onGreen(true);
+          }}
+          onPointerUp={(event) => {
+            if (jump.current !== event.pointerId) return;
+            event.currentTarget.removeAttribute("data-held");
+            releaseJump();
+          }}
+          onPointerCancel={(event) => {
+            if (jump.current !== event.pointerId) return;
+            event.currentTarget.removeAttribute("data-held");
+            releaseJump();
+          }}
+          onLostPointerCapture={(event) => {
+            if (jump.current !== event.pointerId) return;
+            event.currentTarget.removeAttribute("data-held");
+            releaseJump();
+          }}
         />
       </div>
     </div>
@@ -1394,10 +1452,6 @@ function drawRun(
     ctx.beginPath();
     ctx.arc(x + size.w / 2, WORLD.ground - drawH * 0.5, glowR, 0, Math.PI * 2);
     ctx.fill();
-    if (squashed) {
-      ctx.shadowColor = glow;
-      ctx.shadowBlur = 28;
-    }
     if (fruit && fruit.complete && fruit.naturalWidth > 0) ctx.drawImage(fruit, drawX, WORLD.ground - drawH - lift, drawW, drawH);
     else if (logo && logo.complete) ctx.drawImage(logo, drawX, WORLD.ground - drawH - lift, drawW, drawH);
     ctx.restore();
@@ -1728,7 +1782,8 @@ export function AvocadoRun({
     if (!canvas || !run) return;
     const ctx = canvas.getContext("2d", { alpha: false });
     if (!ctx) return;
-    const ratio = Math.min(2, window.devicePixelRatio || 1);
+    const coarse = window.matchMedia("(pointer: coarse)").matches;
+    const ratio = Math.min(coarse ? 1.5 : 2, window.devicePixelRatio || 1);
     canvas.width = Math.round(WORLD.width * ratio);
     canvas.height = Math.round(WORLD.height * ratio);
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
@@ -1820,7 +1875,6 @@ export function AvocadoRun({
     const jump = (down: boolean) => {
       push("jump", down);
       if (!down) return;
-      unlockAudio();
       sfx("jump");
       calmTap();
     };
@@ -2238,7 +2292,6 @@ export function AvocadoRun({
     if (key === "jump") {
       run.inputs.push({ t: Math.floor(run.state.t * 1000), key, down });
       if (down) {
-        unlockAudio();
         sfx("jump");
         calmTap();
       }
