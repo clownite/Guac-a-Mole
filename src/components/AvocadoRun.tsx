@@ -24,6 +24,7 @@ import {
   poleX,
   roomInfo,
   stepRun,
+  arenaStart,
   levelOf,
   roomId,
   windAt,
@@ -1280,26 +1281,18 @@ function drawRun(
       pit.addColorStop(1, "#000000");
     }
     ctx.fillStyle = pit;
-    ctx.fillRect(x, WORLD.ground, gap.w, WORLD.height - WORLD.ground);
-    ctx.fillStyle = "#3a2414";
-    ctx.fillRect(x, WORLD.ground, 7, WORLD.height - WORLD.ground);
-    ctx.fillRect(x + gap.w - 7, WORLD.ground, 7, WORLD.height - WORLD.ground);
-    ctx.strokeStyle = "#6a8f42";
-    ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    ctx.moveTo(x + 4, WORLD.ground + 4);
-    ctx.quadraticCurveTo(x + 10, WORLD.ground + 22, x + 3, WORLD.ground + 40);
-    ctx.moveTo(x + gap.w - 4, WORLD.ground + 6);
-    ctx.quadraticCurveTo(x + gap.w - 12, WORLD.ground + 24, x + gap.w - 2, WORLD.ground + 42);
-    ctx.stroke();
-    ctx.fillStyle = "#ffffff22";
-    ctx.fillRect(x + 10, WORLD.ground + 14, Math.max(0, gap.w - 20), 3);
+    ctx.fillRect(x, WORLD.ground - 1, gap.w, WORLD.height - WORLD.ground + 1);
+    ctx.fillStyle = "#000000";
+    ctx.fillRect(x + 8, WORLD.ground + 28, Math.max(0, gap.w - 16), WORLD.height - WORLD.ground - 28);
+    ctx.fillStyle = "#2a1a10";
+    ctx.fillRect(x, WORLD.ground, 8, WORLD.height - WORLD.ground);
+    ctx.fillRect(x + gap.w - 8, WORLD.ground, 8, WORLD.height - WORLD.ground);
+    ctx.fillStyle = "#00000066";
+    ctx.fillRect(x + 8, WORLD.ground, 6, WORLD.height - WORLD.ground);
+    ctx.fillRect(x + gap.w - 14, WORLD.ground, 6, WORLD.height - WORLD.ground);
     ctx.fillStyle = "#d7ff9a";
-    ctx.fillRect(x - 4, WORLD.ground - 2, 5, 18);
-    ctx.fillRect(x + gap.w - 1, WORLD.ground - 2, 5, 18);
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(x - 3, WORLD.ground, 3, 4);
-    ctx.fillRect(x + gap.w, WORLD.ground, 3, 4);
+    ctx.fillRect(x - 3, WORLD.ground - 3, 6, 8);
+    ctx.fillRect(x + gap.w - 3, WORLD.ground - 3, 6, 8);
   }
 
   for (const stone of state.stones) {
@@ -1480,6 +1473,16 @@ function drawRun(
       ctx.ellipse(sx, shot.y + 1, 3, 4, 0, 0, Math.PI * 2);
       ctx.fill();
     }
+  }
+
+  if (state.arena) {
+    const wall = arenaStart(state.length) - state.camera;
+    ctx.fillStyle = "#3a2414";
+    ctx.fillRect(wall, WORLD.ground - 168, 16, 168);
+    ctx.fillStyle = "#c9843a";
+    ctx.fillRect(wall + 3, WORLD.ground - 160, 10, 152);
+    ctx.fillStyle = "#f0c27a";
+    ctx.fillRect(wall + 3, WORLD.ground - 160, 10, 8);
   }
 
   if (!state.boss?.alive) {

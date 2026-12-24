@@ -101,6 +101,7 @@ export type RunState = {
   grabY: number;
   bell: boolean;
   flagDrop: number;
+  arena: boolean;
   boss: {
     x: number;
     dir: number;
@@ -461,9 +462,9 @@ function jitter(rand: () => number, span: number) {
 
 function courseFromPlan(seed: string, room: number, plan: CoursePlan, boss: boolean) {
   const rand = rngFrom(`${seed}:${room}`);
-  const gaps = plan.gaps.map(([x, w]) => ({
+  const gaps = plan.gaps.map(([x, w], index) => ({
     x: Math.round(x + jitter(rand, 18)),
-    w: Math.round(Math.min(118, Math.max(74, w + jitter(rand, 8)))),
+    w: Math.round(Math.min(142, Math.max(52, w + jitter(rand, 28) + (index % 3 === 0 ? -16 : index % 3 === 1 ? 18 : 0)))),
   }));
   const foes = plan.foes.map((item) => {
     const x = Math.round(item.x + jitter(rand, 12));
@@ -494,7 +495,7 @@ function courseFromPlan(seed: string, room: number, plan: CoursePlan, boss: bool
 function buildDaily(seed: string) {
   const rand = rngFrom(`${seed}:${DAILY_ROOM_ID}`);
   const length = 1180;
-  const gapW = 86 + rand() * 10;
+  const gapW = 58 + rand() * 70;
   const gaps: Gap[] = [{ x: 520, w: gapW }];
   const pickups: Pickup[] = [
     { x: 240, y: WORLD.ground - 36, taken: false },
@@ -506,18 +507,33 @@ function buildDaily(seed: string) {
 }
 
 function blocksFor(room: number, length: number, gaps: Gap[]): Block[] {
-  const spots = room === DAILY_ROOM_ID ? [300, 820] : [250, 700, 1080, 1480, 1860];
-  return spots
-    .filter((x) => x < length - 240 && !gaps.some((gap) => x + 28 > gap.x - 24 && x < gap.x + gap.w + 24))
-    .map((x, index) => ({
-      x,
-      y: WORLD.ground - 146 - (index % 2) * 16,
-      w: 28,
-      h: 28,
-      broken: false,
-      brokenAt: 0,
-      prize: index % 2 === 0,
-    }));
+  const groups = room === DAILY_ROOM_ID
+    ? [{ x: 280, count: 2, lift: 0 }, { x: 780, count: 1, lift: 18 }]
+    : [
+      { x: 230, count: 2, lift: 0 },
+      { x: 640, count: 1, lift: 22 },
+      { x: 980, count: 2, lift: 0 },
+      { x: 1360, count: 1, lift: 16 },
+      { x: 1700, count: 2, lift: 8 },
+    ];
+  const blocks: Block[] = [];
+  for (const group of groups) {
+    if (group.x > length - 280) continue;
+    for (let i = 0; i < group.count; i += 1) {
+      const x = group.x + i * 30;
+      if (gaps.some((gap) => x + 28 > gap.x - 18 && x < gap.x + gap.w + 18)) continue;
+      blocks.push({
+        x,
+        y: WORLD.ground - 128 - group.lift,
+        w: 28,
+        h: 28,
+        broken: false,
+        brokenAt: 0,
+        prize: blocks.length % 2 === 0,
+      });
+    }
+  }
+  return blocks;
 }
 
 function planFor(room: number): CoursePlan {
@@ -531,7 +547,7 @@ function planFor(room: number): CoursePlan {
   const gaps: [number, number][] = [];
   for (let i = 0; i < gapCount; i += 1) {
     const x = 420 + i * Math.round((length - 780) / gapCount) + Math.round(rand() * 30);
-    const w = 78 + ((world + level + i) % 5) * 6;
+    const w = 54 + ((world + level + i * 3) % 6) * 14;
     gaps.push([x, w]);
   }
   const foes: CoursePlan["foes"] = [];
@@ -602,12 +618,13 @@ export function createRun(seed: string, room: number): RunState {
     grabY: WORLD.ground,
     bell: false,
     flagDrop: 0,
+    arena: false,
     boss: course.boss,
   };
 }
 
 function recover(state: RunState) {
-  state.x = state.safeX;
+  state.x = state.arena ? Math.max(state.safeX, arenaStart(state.length) + 22) : state.safeX;
   state.y = WORLD.ground;
   state.vx = 0;
   state.vy = 0;
@@ -644,6 +661,62 @@ function solidUnder(state: RunState, worldX: number) {
   return !state.gaps.some((gap) => worldX > gap.x + 2 && worldX < gap.x + gap.w - 2);
 }
 
+export function arenaStart(length: number) {
+  return Math.max(0, length - WORLD.width);
+}
+
+function blockPlatform(state: RunState, x: number, feet: number) {
+  return state.blocks.find((block) => !block.broken && x > block.x + 2 && x < block.x + block.w - 2 && Math.abs(feet - block.y) <= 3) ?? null;
+}
+
+function landOnBlock(state: RunState, previousY: number) {
+  if (state.vy < 0) return false;
+  const feet = state.x;
+  for (const block of state.blocks) {
+    if (block.broken) continue;
+    if (feet <= block.x + 1 || feet >= block.x + block.w - 1) continue;
+    if (previousY <= block.y + 2 && state.y >= block.y) {
+      state.y = block.y;
+      state.vy = 0;
+      state.grounded = true;
+      state.coyote = 0;
+      return true;
+    }
+  }
+  return false;
+}
+
+function bumpBlocks(state: RunState, bodyX: number, bodyY: number, bodyH: number) {
+  const width = WORLD.playerW * 0.7;
+  for (const block of state.blocks) {
+    if (block.broken) continue;
+    if (!overlaps(bodyX, bodyY, width, bodyH, block.x, block.y, block.w, block.h)) continue;
+    const standing = state.grounded && Math.abs(state.y - block.y) <= 3;
+    if (standing) continue;
+    if (state.vy < 0 && bodyY <= block.y + block.h && bodyY + 10 >= block.y) {
+      block.broken = true;
+      block.brokenAt = state.t;
+      state.vy = 90;
+      state.y = block.y + block.h + bodyH;
+      state.grounded = false;
+      state.score += 8;
+      if (block.prize) {
+        state.coins += 1;
+        state.score += 10;
+      }
+      continue;
+    }
+    if (state.y > block.y + 6 && state.y < block.y + block.h + bodyH - 4) {
+      if (state.x < block.x + block.w / 2) state.x = block.x - WORLD.playerW * 0.35 - 1;
+      else state.x = block.x + block.w + WORLD.playerW * 0.35 + 1;
+    }
+  }
+}
+
+function foeOverGap(state: RunState, foe: Foe) {
+  return !solidUnder(state, foe.x + 6) || !solidUnder(state, foe.x + foe.w - 6);
+}
+
 function overlaps(ax: number, ay: number, aw: number, ah: number, bx: number, by: number, bw: number, bh: number) {
   return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
 }
@@ -678,7 +751,7 @@ export function stepRun(state: RunState) {
       state.celebrate = 1.7;
       state.flagDrop = 1;
     }
-    state.camera = Math.max(0, Math.min(state.length - WORLD.width, state.x - 110));
+    state.camera = state.arena ? Math.max(0, state.length - WORLD.width) : Math.max(0, Math.min(state.length - WORLD.width, state.x - 110));
     return;
   }
   if (state.celebrate > 0) {
@@ -694,7 +767,7 @@ export function stepRun(state: RunState) {
     state.vy = 36;
     state.y = Math.min(WORLD.height - 10, state.y + state.vy * dt);
     state.grounded = false;
-    state.camera = Math.max(0, Math.min(state.length - WORLD.width, state.x - 110));
+    state.camera = state.arena ? Math.max(0, state.length - WORLD.width) : Math.max(0, Math.min(state.length - WORLD.width, state.x - 110));
     if (state.fall <= 0) restartRoom(state);
     return;
   }
@@ -707,25 +780,34 @@ export function stepRun(state: RunState) {
   state.x = Math.max(16, Math.min(state.length - 16, state.x + state.vx * dt));
   const wind = windAt(state.room, state.t);
   if (wind !== 0) state.x = Math.max(16, Math.min(state.length - 16, state.x + wind * dt));
+  if (state.boss?.alive && state.x >= arenaStart(state.length) + 12) state.arena = true;
+  if (state.arena) state.x = Math.max(arenaStart(state.length) + 22, Math.min(state.length - 22, state.x));
+
+  const crouchedNow = state.crouch && state.grounded;
+  bumpBlocks(state, state.x - WORLD.playerW * 0.35, state.y - (crouchedNow ? WORLD.playerH * 0.58 : WORLD.playerH), crouchedNow ? WORLD.playerH * 0.58 : WORLD.playerH);
 
   const foot = state.x;
   const stone = stoneUnder(state, foot);
-  const supported = solidUnder(state, foot);
+  const platform = blockPlatform(state, foot, state.y);
+  const supported = Boolean(platform) || solidUnder(state, foot);
   if (state.grounded && !supported) {
     state.grounded = false;
     state.coyote = coyoteFor(state.room);
     state.vy = 30;
   }
   if (!state.grounded) {
+    const previousY = state.y;
     state.vy += WORLD.gravity * dt;
     if (state.fly?.taken && state.jumpHeld && state.vy > 86) state.vy = 86;
     state.y += state.vy * dt;
     if (state.coyote > 0) state.coyote = Math.max(0, state.coyote - dt);
-    if (state.vy >= 0 && state.y >= WORLD.ground && solidUnder(state, state.x)) {
+    if (!landOnBlock(state, previousY) && state.vy >= 0 && state.y >= WORLD.ground && solidUnder(state, state.x)) {
       state.y = WORLD.ground;
       state.vy = 0;
       state.grounded = true;
     }
+  } else if (platform) {
+    state.y = platform.y;
   } else {
     state.y = WORLD.ground;
   }
@@ -746,21 +828,7 @@ export function stepRun(state: RunState) {
   const bodyX = state.x - WORLD.playerW * 0.35;
   const bodyY = state.y - bodyH;
 
-  for (const block of state.blocks) {
-    if (block.broken) continue;
-    if (!overlaps(bodyX, bodyY, WORLD.playerW * 0.7, bodyH, block.x, block.y, block.w, block.h)) continue;
-    if (state.vy >= 0 || bodyY > block.y + block.h - 6) continue;
-    block.broken = true;
-    block.brokenAt = state.t;
-    state.vy = 90;
-    state.y = block.y + block.h + bodyH;
-    state.grounded = false;
-    state.score += 8;
-    if (block.prize) {
-      state.coins += 1;
-      state.score += 10;
-    }
-  }
+  bumpBlocks(state, bodyX, bodyY, bodyH);
 
   for (const foe of state.foes) {
     if (!foe.alive) continue;
@@ -768,8 +836,16 @@ export function stepRun(state: RunState) {
       if (Math.abs(foe.x - state.x) < 150) foe.awake = true;
       else continue;
     }
-    foe.x += foe.dir * foeSpeed(state.room) * dt;
-    if (foe.x < foe.min || foe.x > foe.max) foe.dir *= -1;
+    const sees = Math.abs(state.x - (foe.x + foe.w / 2)) < 168 && state.fall <= 0 && state.y < WORLD.ground + 8;
+    if (sees) foe.dir = state.x < foe.x + foe.w / 2 ? -1 : 1;
+    const before = foe.x;
+    foe.x += foe.dir * foeSpeed(state.room) * (sees ? 1.15 : 1) * dt;
+    if (!sees && foe.x < foe.min) foe.dir = 1;
+    if (!sees && foe.x > foe.max) foe.dir = -1;
+    if (foeOverGap(state, foe) || foe.x < 16 || foe.x > state.length - 16 - foe.w) {
+      foe.x = before;
+      foe.dir *= -1;
+    }
     const hit = overlaps(bodyX, bodyY, WORLD.playerW * 0.7, bodyH, foe.x, WORLD.ground - foe.h, foe.w, foe.h);
     if (!hit) continue;
     if (state.y <= WORLD.ground - foe.h + 24) {
@@ -802,9 +878,16 @@ export function stepRun(state: RunState) {
       if (boss.wait <= 0) boss.wait = boss.hits >= 2 ? 0.55 : boss.hits >= 1 ? 0.8 : 1.15;
       const paused = boss.wait < 0.28;
       if (!paused) boss.x += boss.dir * bossSpeed(boss.hits) * dt;
-      const left = state.length - 500;
-      const right = state.length - 200;
-      if (boss.x < left || boss.x > right) boss.dir *= -1;
+      const sizeNow = bossSize(state.room);
+      const left = arenaStart(state.length) + 18;
+      const right = state.length - sizeNow.w - 18;
+      if (boss.x < left) {
+        boss.x = left;
+        boss.dir = 1;
+      } else if (boss.x > right) {
+        boss.x = right;
+        boss.dir = -1;
+      }
       boss.hopIn -= dt;
       if (boss.lift <= 0 && boss.hopIn <= 0) {
         boss.vy = boss.hits >= 2 ? -460 : boss.hits >= 1 ? -380 : -300;
@@ -855,7 +938,7 @@ export function stepRun(state: RunState) {
           shot.vy += WORLD.gravity * dt;
           shot.x += shot.vx * dt;
           shot.y += shot.vy * dt;
-          if (shot.y > WORLD.ground + 20 || shot.x < state.length - 520 || shot.x > state.length - 40) shot.alive = false;
+          if (shot.y > WORLD.ground + 20 || shot.x < arenaStart(state.length) || shot.x > state.length - 12) shot.alive = false;
           const shotHit = overlaps(bodyX, bodyY, WORLD.playerW * 0.7, bodyH, shot.x - 8, shot.y - 8, 16, 16);
           if (!shotHit) continue;
           if (state.vy > 0 && state.y < shot.y + 10) {
@@ -909,11 +992,13 @@ export function stepRun(state: RunState) {
     state.x = pole;
     state.bell = height > POLE_H * 0.62;
     state.score += 20 + Math.floor(height / 8) + (state.bell ? 40 : 0);
-    state.camera = Math.max(0, Math.min(state.length - WORLD.width, state.x - 110));
+    state.camera = state.arena ? Math.max(0, state.length - WORLD.width) : Math.max(0, Math.min(state.length - WORLD.width, state.x - 110));
     return;
   }
 
-  state.camera = Math.max(0, Math.min(state.length - WORLD.width, state.x - 110));
+  state.camera = state.arena
+    ? Math.max(0, state.length - WORLD.width)
+    : Math.max(0, Math.min(state.length - WORLD.width, state.x - 110));
   state.score = Math.max(state.score, state.coins * 10 + Math.floor(state.x / 40));
 }
 
