@@ -1,7 +1,10 @@
 export const STEP_MS = 1000 / 60;
 export const ROOM_MS = 70000;
-export const DAILY_ROOM_ID = 11;
+export const DAILY_ROOM_ID = 101;
 export const DAILY_PRIZE = 4;
+export const WORLD_COUNT = 10;
+export const LEVELS_PER_WORLD = 10;
+export const LAST_ROOM = WORLD_COUNT * LEVELS_PER_WORLD;
 
 export const WORLD = {
   width: 360,
@@ -133,33 +136,131 @@ function rngFrom(seed: string) {
   };
 }
 
+export function worldOf(room: number) {
+  if (room === DAILY_ROOM_ID || room < 1) return 1;
+  return Math.min(WORLD_COUNT, Math.ceil(room / LEVELS_PER_WORLD));
+}
+
+export function levelOf(room: number) {
+  if (room === DAILY_ROOM_ID || room < 1) return 1;
+  return ((room - 1) % LEVELS_PER_WORLD) + 1;
+}
+
+export function roomId(world: number, level: number) {
+  return (world - 1) * LEVELS_PER_WORLD + level;
+}
+
+export const WORLDS = [
+  { id: 1, name: "Orto", place: "L'orto di Guacha" },
+  { id: 2, name: "Spiaggia", place: "La spiaggia dei Guac" },
+  { id: 3, name: "Grotta", place: "La grotta scura" },
+  { id: 4, name: "Neve", place: "Le montagne innevate" },
+  { id: 5, name: "Deserto", place: "Il deserto caldo" },
+  { id: 6, name: "Bosco", place: "Il bosco fitto" },
+  { id: 7, name: "Vulcano", place: "Il vulcano" },
+  { id: 8, name: "Nuvole", place: "Le nuvole" },
+  { id: 9, name: "Luna", place: "La luna" },
+  { id: 10, name: "Castello", place: "Il castello" },
+] as const;
+
+const WORLD_LEVELS: Record<number, { names: string[]; rule: string; bosses: [string, string] }> = {
+  2: {
+    names: ["Riva", "Dune", "Molo", "Scogli", "Guardiano della riva", "Baia", "Relitto", "Faro", "Porto", "Re della marea"],
+    rule: "Sulla spiaggia la sabbia tiene Guacha un attimo in più dopo il bordo.",
+    bosses: ["Limone", "Ciliegia"],
+  },
+  3: {
+    names: ["Ingresso", "Cunicolo", "Lago", "Cristalli", "Guardiano della grotta", "Buio", "Ponte di pietra", "Sala", "Porta", "Re del buio"],
+    rule: "Nella grotta i Guac si vedono e si prendono solo da vicino.",
+    bosses: ["Banana", "Fragola"],
+  },
+  4: {
+    names: ["Neve bassa", "Pini", "Lago gelato", "Salita", "Guardiano della neve", "Tormenta", "Ghiaccio", "Cima", "Baita", "Re del gelo"],
+    rule: "Sulla neve il vento spinge Guacha, piano.",
+    bosses: ["Fragola", "Banana"],
+  },
+  5: {
+    names: ["Sabbia", "Oasi", "Duna alta", "Rovine", "Guardiano del deserto", "Caldo", "Canyon", "Tempesta", "Porta", "Re del sole"],
+    rule: "Nel deserto i frutti camminano più svelti.",
+    bosses: ["Arancia", "Limone"],
+  },
+  6: {
+    names: ["Radura", "Felci", "Ruscello", "Querce", "Guardiano del bosco", "Ombra", "Ponte", "Tana", "Sentiero", "Re delle foglie"],
+    rule: "Nel bosco i frutti restano fermi finché Guacha non si avvicina.",
+    bosses: ["Uva", "Ciliegia"],
+  },
+  7: {
+    names: ["Pendio", "Cenere", "Lava", "Pietre", "Guardiano del vulcano", "Fumo", "Cratere", "Colata", "Porta", "Re del fuoco"],
+    rule: "Sul vulcano le pietre affondano se Guacha ci resta sopra.",
+    bosses: ["Ciliegia", "Arancia"],
+  },
+  8: {
+    names: ["Nuvola bassa", "Vento", "Arcobaleno", "Salto", "Guardiano delle nuvole", "Temporale", "Ponte d'aria", "Cima", "Porta", "Re del cielo"],
+    rule: "Sulle nuvole Guacha resta un attimo in più dopo il bordo.",
+    bosses: ["Limone", "Uva"],
+  },
+  9: {
+    names: ["Polvere", "Cratere", "Ombra", "Salita", "Guardiano della luna", "Notte", "Pietre", "Faro", "Porta", "Re della luna"],
+    rule: "Sulla luna il vento spinge Guacha, avanti e indietro.",
+    bosses: ["Banana", "Uva"],
+  },
+  10: {
+    names: ["Portone", "Cortile", "Mura", "Torre", "Guardiano del castello", "Sala", "Ponte", "Prigione", "Trono", "Re del castello"],
+    rule: "Nel castello i frutti arrivano a coppie.",
+    bosses: ["Fragola", "Arancia"],
+  },
+};
+
+function generatedRoom(room: number): RoomInfo {
+  const world = worldOf(room);
+  const level = levelOf(room);
+  const spec = WORLD_LEVELS[world];
+  const name = spec?.names[level - 1] ?? `Stanza ${level}`;
+  const boss = level === 5 ? spec?.bosses[0] ?? "Frutto" : level === 10 ? spec?.bosses[1] ?? "Frutto" : null;
+  return {
+    id: room,
+    name,
+    story: boss
+      ? `${name}. Un frutto grande tiene il passaggio. Si batte saltandogli in testa, tre volte.`
+      : `${name}. ${WORLDS[world - 1]?.place ?? "Un mondo nuovo"}.`,
+    rule: boss
+      ? "Quando lo prendi resta schiacciato 2 secondi. Poi riparte più svelto, e dopo il secondo colpo ancora di più."
+      : spec?.rule ?? "Attraversa il livello e arriva al palo.",
+    boss,
+  };
+}
+
 export function roomInfo(room: number) {
   if (room === DAILY_ROOM_ID) return DAILY_ROOM;
-  return ROOMS[Math.max(0, Math.min(ROOMS.length - 1, room - 1))] ?? ROOMS[0];
+  if (room >= 1 && room <= 10) return ROOMS[room - 1] ?? ROOMS[0];
+  if (room > 10 && room <= LAST_ROOM) return generatedRoom(room);
+  return ROOMS[0];
 }
 
 export function bossSize(room: number) {
-  return room >= 10 ? { w: 100, h: 132 } : { w: 86, h: 116 };
+  return levelOf(room) >= 10 && room !== DAILY_ROOM_ID ? { w: 100, h: 132 } : { w: 86, h: 116 };
 }
 
 export function lossCost(room: number) {
   if (room === DAILY_ROOM_ID) return 0;
-  return room >= 10 ? 3 : 2;
+  return levelOf(room) >= 10 ? 3 : 2;
 }
 
 export function entryCost(room: number) {
   if (room === DAILY_ROOM_ID) return 0;
-  return room >= 10 ? 3 : 2;
+  return levelOf(room) >= 10 ? 3 : 2;
 }
 
 export function pickupRadius(room: number) {
   if (room === 1) return 46;
-  if (room === 6) return 22;
+  if (room === 6 || worldOf(room) === 3) return 22;
   return 30;
 }
 
 export function coyoteFor(room: number) {
-  return room === 4 ? 0.22 : WORLD.coyote;
+  if (room === 4) return 0.22;
+  if (worldOf(room) === 2 || worldOf(room) === 8) return 0.18;
+  return WORLD.coyote;
 }
 
 export function foeSpeed(room: number) {
@@ -169,12 +270,19 @@ export function foeSpeed(room: number) {
   if (room === 8) return 60;
   if (room === 9) return 56;
   if (room === 10) return 50;
-  return 46;
+  const world = worldOf(room);
+  if (world === 5) return 68;
+  if (world === 4 || world === 9) return 42;
+  if (world === 2) return 52;
+  if (world === 1) return 48;
+  return 48 + Math.min(12, world);
 }
 
 export function windAt(room: number, t: number) {
   if (room === 8) return Math.sin(t * 0.65) * 54;
   if (room === DAILY_ROOM_ID) return Math.sin(t * 0.9) * 26;
+  if (worldOf(room) === 4) return Math.sin(t * 0.55) * 28;
+  if (worldOf(room) === 9) return Math.sin(t * 0.7) * 40;
   return 0;
 }
 
@@ -189,7 +297,10 @@ export function bossHurt() {
 }
 
 export function bossFruit(room: number) {
-  return room >= 10 ? 3 : 2;
+  if (worldOf(room) === 1) return levelOf(room) >= 10 ? 3 : 2;
+  const fruits: Record<string, number> = { Limone: 0, Fragola: 1, Arancia: 2, Uva: 3, Banana: 4, Ciliegia: 5 };
+  const boss = roomInfo(room).boss;
+  return boss && boss in fruits ? fruits[boss] : 2;
 }
 
 function foe(x: number, min: number, max: number, awake: boolean, kind: number): Foe {
@@ -371,7 +482,7 @@ function courseFromPlan(seed: string, room: number, plan: CoursePlan, boss: bool
     gaps,
     pickups,
     foes,
-    stones: room === 7 ? stonesFor(gaps) : [],
+    stones: room === 7 || worldOf(room) === 7 ? stonesFor(gaps) : [],
     fly: { x: plan.fly, y: WORLD.ground - 86, taken: false },
     blocks: blocksFor(room, plan.length, gaps),
     boss: boss
@@ -409,10 +520,46 @@ function blocksFor(room: number, length: number, gaps: Gap[]): Block[] {
     }));
 }
 
+function planFor(room: number): CoursePlan {
+  if (PLANS[room]) return PLANS[room];
+  const world = worldOf(room);
+  const level = levelOf(room);
+  const rand = rngFrom(`world-plan:${room}`);
+  const boss = level === 5 || level === 10;
+  const length = 2100 + world * 40 + level * 36 + Math.round(rand() * 80);
+  const gapCount = boss ? 2 : 3 + ((level + world) % 3);
+  const gaps: [number, number][] = [];
+  for (let i = 0; i < gapCount; i += 1) {
+    const x = 420 + i * Math.round((length - 780) / gapCount) + Math.round(rand() * 30);
+    const w = 78 + ((world + level + i) % 5) * 6;
+    gaps.push([x, w]);
+  }
+  const foes: CoursePlan["foes"] = [];
+  const foeCount = boss ? 3 : 4 + (level % 3);
+  for (let i = 0; i < foeCount; i += 1) {
+    const x = 160 + i * Math.round((length - 520) / foeCount);
+    const kind = (world + level + i) % 6;
+    const asleep = world === 6 && level !== 5 && level !== 10;
+    if (world === 10 && !boss && i % 2 === 0) {
+      foes.push({ x, span: 26, kind, asleep });
+      foes.push({ x: x + 56, span: 24, kind: (kind + 2) % 6, asleep });
+    } else {
+      foes.push({ x, span: 28 + (i % 3) * 6, kind, asleep });
+    }
+  }
+  const coins: [number, number][] = [
+    [260, 36],
+    [Math.round(length * 0.38), level % 2 === 0 ? 108 : 36],
+    [Math.round(length * 0.62), 108],
+    [Math.round(length * 0.82), 36],
+  ];
+  return { length, gaps, foes, coins, fly: boss ? 820 : 340 + level * 28 };
+}
+
 export function buildRoom(seed: string, room: number) {
   const info = roomInfo(room);
   if (info.id === DAILY_ROOM_ID) return buildDaily(seed);
-  const plan = PLANS[info.id] ?? PLANS[1];
+  const plan = planFor(info.id);
   return courseFromPlan(seed, info.id, plan, Boolean(info.boss));
 }
 

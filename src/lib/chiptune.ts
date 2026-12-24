@@ -66,13 +66,26 @@ const SONGS: Record<number, Song> = {
     harmony: [58, 0, 0, 0, 0, 0, 0, 0, 62, 0, 0, 0, 0, 0, 0, 0, 55, 0, 0, 0, 0, 0, 0, 0, 58, 0, 0, 0, 0, 0, 0, 0],
     bass: [43, 0, 0, 0, 0, 0, 0, 0, 46, 0, 0, 0, 0, 0, 0, 0, 41, 0, 0, 0, 0, 0, 0, 0, 38, 0, 0, 0, 43, 0, 0, 0],
   },
-  11: {
+  101: {
     bpm: 66,
     lead: [72, 0, 74, 0, 76, 0, 74, 0, 72, 0, 71, 0, 69, 0, 0, 0, 67, 0, 69, 0, 71, 0, 72, 0, 71, 0, 69, 0, 67, 0, 0, 0],
     harmony: [64, 0, 0, 0, 65, 0, 0, 0, 64, 0, 0, 0, 62, 0, 0, 0, 60, 0, 0, 0, 62, 0, 0, 0, 64, 0, 0, 0, 59, 0, 0, 0],
     bass: [48, 0, 0, 0, 0, 0, 0, 0, 43, 0, 0, 0, 0, 0, 0, 0, 41, 0, 0, 0, 0, 0, 0, 0, 43, 0, 0, 0, 48, 0, 0, 0],
   },
 };
+
+function shiftSong(song: Song, steps: number, bpm: number): Song {
+  const lift = (note: number) => (note ? note + steps : 0);
+  return { bpm, lead: song.lead.map(lift), harmony: song.harmony.map(lift), bass: song.bass.map(lift) };
+}
+
+function songFor(room: number): Song {
+  if (SONGS[room]) return SONGS[room];
+  const world = Math.max(1, Math.ceil(room / 10));
+  const level = ((room - 1) % 10) + 1;
+  const base = SONGS[((world - 1) % 10) + 1] ?? SONGS[1];
+  return shiftSong(base, (world % 5) - 2, Math.max(58, base.bpm - 2 + (level % 3)));
+}
 
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
@@ -148,7 +161,7 @@ function playStep(song: Song, step: number, when: number) {
 
 function tickSong() {
   const context = audio();
-  const song = SONGS[songRoom];
+  const song = songFor(songRoom);
   if (!context || !song || songPaused) return;
   const beat = 60 / song.bpm / 2;
   while (songNext < context.currentTime + 0.18) {
@@ -220,7 +233,7 @@ export function startLevelSong(room: number) {
   const context = audio();
   if (!context) return;
   stopLevelSong();
-  songRoom = SONGS[room] ? room : 1;
+  songRoom = room;
   songStep = 0;
   songPaused = false;
   songNext = context.currentTime + 0.05;

@@ -8,10 +8,11 @@ import { pauseLevelSong, sfx, startLevelSong, stopLevelSong, unlockAudio } from 
 import {
   DAILY_ROOM_ID,
   POLE_H,
-  ROOMS,
   ROOM_MS,
   STEP_MS,
+  LAST_ROOM,
   WORLD,
+  WORLDS,
   applyInput,
   bossFruit,
   bossSize,
@@ -21,7 +22,10 @@ import {
   poleX,
   roomInfo,
   stepRun,
+  levelOf,
+  roomId,
   windAt,
+  worldOf,
   type RunInput,
   type RunState,
   FRUIT_COUNT,
@@ -67,12 +71,8 @@ const PATH = [
   { id: 9, x: 23.9, y: 26.1 },
   { id: 10, x: 48.1, y: 16.1 },
 ];
-const DAILY_SPOT = { x: 83.9, y: 23.9 };
-
-function WorldMap() {
+function WorldPath({ daily = false }: { daily?: boolean }) {
   return (
-    <>
-      <img className="world-map world-paint" src="/game/world-map.jpg" alt="" />
       <svg className="world-map" viewBox="0 0 360 280" preserveAspectRatio="none" aria-hidden="true">
       <polyline
         points="43,246 94,224 144,241 194,207 259,185 302,146 230,123 144,106 86,73 173,45"
@@ -100,10 +100,30 @@ function WorldMap() {
         strokeLinecap="round"
         strokeLinejoin="round"
       />
-      <polyline points="173,45 302,67" fill="none" stroke="#5a3a14" strokeWidth="10" strokeLinecap="round" opacity="0.4" />
-      <polyline points="173,45 302,67" fill="none" stroke="#f0c27a" strokeWidth="7" strokeLinecap="round" />
-      <polyline points="173,45 302,67" fill="none" stroke="#7ad7ff" strokeWidth="2.5" strokeDasharray="6 7" strokeLinecap="round" />
+      {daily ? (
+        <>
+          <polyline points="173,45 302,67" fill="none" stroke="#5a3a14" strokeWidth="10" strokeLinecap="round" opacity="0.4" />
+          <polyline points="173,45 302,67" fill="none" stroke="#f0c27a" strokeWidth="7" strokeLinecap="round" />
+          <polyline points="173,45 302,67" fill="none" stroke="#7ad7ff" strokeWidth="2.5" strokeDasharray="6 7" strokeLinecap="round" />
+        </>
+      ) : null}
       </svg>
+  );
+}
+
+function WorldMap({ world = 1 }: { world?: number }) {
+  if (world !== 1) {
+    return (
+      <>
+        <div className={`world-map world-theme world-${world}`} aria-hidden="true" />
+        <WorldPath />
+      </>
+    );
+  }
+  return (
+    <>
+      <img className="world-map world-paint" src="/game/world-map.jpg" alt="" />
+      <WorldPath daily />
     </>
   );
 }
@@ -195,9 +215,12 @@ function GamePad({
 }
 
 function stepCursor(value: number, dir: -1 | 1) {
-  if (value === DAILY_ROOM_ID) return dir < 0 ? 10 : DAILY_ROOM_ID;
-  if (value >= 10 && dir > 0) return DAILY_ROOM_ID;
-  return Math.max(1, Math.min(10, value + dir));
+  const room = value === DAILY_ROOM_ID ? 1 : value;
+  const world = worldOf(room);
+  const level = levelOf(room);
+  if (level >= 10 && dir > 0) return room;
+  if (level <= 1 && dir < 0) return room;
+  return roomId(world, level + dir);
 }
 
 function beep(_freq?: number, _dur?: number) {
@@ -592,7 +615,261 @@ function drawFlagpole(ctx: CanvasRenderingContext2D, state: RunState, time: numb
   }
 }
 
+function drawWorldScene(ctx: CanvasRenderingContext2D, room: number, camera: number, time: number) {
+  const world = worldOf(room);
+  const level = levelOf(room);
+  const skies: Record<number, [string, string, string]> = {
+    2: ["#7ec8ff", "#f2d7a2", "#e2b56a"],
+    3: ["#1a1428", "#2a2438", "#1a1612"],
+    4: ["#d7ecff", "#f4fbff", "#d9e6f2"],
+    5: ["#ffd27a", "#f0b45a", "#d4923a"],
+    6: ["#8fd4a0", "#2f6b3c", "#1a3d24"],
+    7: ["#5a2030", "#c44a28", "#3a1810"],
+    8: ["#9ad8ff", "#e8f6ff", "#cfe8ff"],
+    9: ["#0b1024", "#1a2448", "#2a2a38"],
+    10: ["#3a2a58", "#6a4a78", "#2a2030"],
+  };
+  const grounds: Record<number, [string, string, string]> = {
+    2: ["#f6e2a8", "#e2b56a", "#c49248"],
+    3: ["#6a5a78", "#4a3a58", "#2a2438"],
+    4: ["#ffffff", "#d9e6f2", "#b7c8d8"],
+    5: ["#f0c878", "#d4923a", "#a86a28"],
+    6: ["#3d7a48", "#1a3d24", "#102418"],
+    7: ["#5a3020", "#3a1810", "#1a0c08"],
+    8: ["#ffffff", "#d7ecff", "#b7d4ee"],
+    9: ["#8a8a98", "#4a4a58", "#2a2a38"],
+    10: ["#6a5a78", "#3a2a48", "#221828"],
+  };
+  const sky = skies[world] ?? skies[2];
+  const ground = grounds[world] ?? grounds[2];
+  const wash = ctx.createLinearGradient(0, 0, 0, WORLD.height);
+  wash.addColorStop(0, sky[0]);
+  wash.addColorStop(0.62, sky[1]);
+  wash.addColorStop(1, sky[2]);
+  ctx.fillStyle = wash;
+  ctx.fillRect(0, 0, WORLD.width, WORLD.height);
+  const drift = camera * 0.15;
+  if (world === 2) {
+    ctx.fillStyle = "#fff4c4";
+    ctx.beginPath();
+    ctx.arc(292, 52, 22, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#2f8fbf";
+    ctx.fillRect(0, 228, WORLD.width, 92);
+    ctx.strokeStyle = "#d7f4ffaa";
+    ctx.lineWidth = 3;
+    for (let row = 0; row < 3; row += 1) {
+      ctx.beginPath();
+      for (let x = 0; x <= WORLD.width; x += 12) {
+        const y = 246 + row * 16 + Math.sin((x + camera * 0.4 + time * 18) * 0.04) * 5;
+        if (x === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
+    ctx.fillStyle = "#f4e2b0";
+    ctx.fillRect(0, 308, WORLD.width, 50);
+    for (let i = 0; i < 5; i += 1) {
+      const x = wrapX(i * 96 - drift, WORLD.width + 90) - 20;
+      ctx.fillStyle = "#8a5a28";
+      ctx.fillRect(x + 18, 214, 7, 96);
+      ctx.fillStyle = "#2f8a42";
+      ctx.beginPath();
+      ctx.ellipse(x + 8, 210, 20, 8, -0.5, 0, Math.PI * 2);
+      ctx.ellipse(x + 34, 208, 22, 9, 0.45, 0, Math.PI * 2);
+      ctx.ellipse(x + 22, 198, 16, 8, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    if (level >= 8) {
+      ctx.fillStyle = "#f8f8f8";
+      ctx.fillRect(286, 168, 16, 142);
+      ctx.fillStyle = "#f000c8";
+      ctx.fillRect(286, 168, 16, 18);
+      ctx.fillStyle = "#f7ee00";
+      ctx.beginPath();
+      ctx.arc(294, 164, 8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (world === 3) {
+    ctx.fillStyle = "#2a2438";
+    ctx.fillRect(0, 0, WORLD.width, WORLD.ground);
+    ctx.fillStyle = "#120e18";
+    ctx.fillRect(0, 0, WORLD.width, 70);
+    for (let i = 0; i < 7; i += 1) {
+      const x = wrapX(i * 58 - drift, WORLD.width + 50) - 12;
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x + 22, 48 + (i % 3) * 18);
+      ctx.lineTo(x + 44, 0);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(x + 8, WORLD.ground);
+      ctx.lineTo(x + 26, 250 - (i % 3) * 16);
+      ctx.lineTo(x + 46, WORLD.ground);
+      ctx.fill();
+    }
+    for (let i = 0; i < 4; i += 1) {
+      const x = wrapX(i * 92 - drift * 0.6, WORLD.width + 40);
+      ctx.fillStyle = i % 2 ? "#7dffe0" : "#c58cff";
+      ctx.globalAlpha = 0.75;
+      ctx.beginPath();
+      ctx.moveTo(x, 168);
+      ctx.lineTo(x + 8, 148);
+      ctx.lineTo(x + 16, 168);
+      ctx.lineTo(x + 8, 196);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+  } else if (world === 4) {
+    ctx.fillStyle = "#ffffffcc";
+    for (let i = 0; i < 18; i += 1) {
+      const x = wrapX(i * 28 + time * 16 - camera * 0.1, WORLD.width + 10);
+      const y = 20 + ((i * 37 + time * 28) % 240);
+      ctx.fillRect(x, y, 3, 3);
+    }
+    ctx.fillStyle = "#eef6ff";
+    for (let i = 0; i < 5; i += 1) {
+      const x = wrapX(i * 90 - drift, WORLD.width + 70) - 20;
+      ctx.beginPath();
+      ctx.moveTo(x, 290);
+      ctx.lineTo(x + 42, 168 + (i % 2) * 18);
+      ctx.lineTo(x + 86, 290);
+      ctx.fill();
+    }
+    ctx.fillStyle = "#2f6b48";
+    for (let i = 0; i < 4; i += 1) {
+      const x = wrapX(i * 100 - drift * 1.2, WORLD.width + 50);
+      ctx.beginPath();
+      ctx.moveTo(x + 16, 250);
+      ctx.lineTo(x + 28, 214);
+      ctx.lineTo(x + 40, 250);
+      ctx.fill();
+    }
+  } else if (world === 5) {
+    ctx.fillStyle = "#fff1b0";
+    ctx.beginPath();
+    ctx.arc(286, 58, 26, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#e0a24a";
+    for (let i = 0; i < 4; i += 1) {
+      const x = wrapX(i * 120 - drift * 0.6, WORLD.width + 90) - 30;
+      ctx.beginPath();
+      ctx.ellipse(x + 50, 292, 78, 32, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = "#2f8a42";
+    for (let i = 0; i < 3; i += 1) {
+      const x = wrapX(i * 130 - drift, WORLD.width + 40);
+      ctx.fillRect(x + 16, 250, 8, 70);
+      ctx.fillRect(x + 4, 268, 12, 6);
+      ctx.fillRect(x + 24, 276, 12, 6);
+    }
+  } else if (world === 6) {
+    ctx.fillStyle = "#1a4a28aa";
+    ctx.fillRect(0, 0, WORLD.width, 90);
+    for (let i = 0; i < 7; i += 1) {
+      const x = wrapX(i * 62 - drift, WORLD.width + 50) - 10;
+      ctx.fillStyle = "#5a3a22";
+      ctx.fillRect(x + 18, 188, 10, 170);
+      ctx.fillStyle = i % 2 ? "#1f6b3c" : "#2f8a48";
+      ctx.beginPath();
+      ctx.arc(x + 23, 184, 28, 0, Math.PI * 2);
+      ctx.arc(x + 8, 200, 18, 0, Math.PI * 2);
+      ctx.arc(x + 38, 202, 18, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (world === 7) {
+    ctx.fillStyle = "#2a1010";
+    ctx.beginPath();
+    ctx.moveTo(150 - drift * 0.2, 310);
+    ctx.lineTo(230 - drift * 0.2, 118);
+    ctx.lineTo(320 - drift * 0.2, 310);
+    ctx.fill();
+    ctx.fillStyle = "#ff6a2a";
+    ctx.beginPath();
+    ctx.moveTo(214 - drift * 0.2, 150);
+    ctx.lineTo(230 - drift * 0.2, 118);
+    ctx.lineTo(248 - drift * 0.2, 150);
+    ctx.fill();
+    ctx.fillStyle = "#ff8a3a88";
+    ctx.fillRect(0, 300, WORLD.width, 18);
+    for (let i = 0; i < 8; i += 1) {
+      const x = wrapX(i * 48 - time * 10, WORLD.width + 20);
+      ctx.fillStyle = "#2a101088";
+      ctx.beginPath();
+      ctx.ellipse(x, 90 + (i % 3) * 16, 18, 8, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (world === 8) {
+    ctx.fillStyle = "#ffffffdd";
+    for (let i = 0; i < 6; i += 1) {
+      const x = wrapX(i * 78 - drift - time * 6, WORLD.width + 60) - 10;
+      const y = 70 + (i % 3) * 36;
+      ctx.beginPath();
+      ctx.ellipse(x + 30, y, 40, 16, 0, 0, Math.PI * 2);
+      ctx.ellipse(x + 52, y - 6, 22, 14, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.strokeStyle = "#ff8ad888";
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.arc(180, 210, 70, Math.PI, 0);
+    ctx.stroke();
+  } else if (world === 9) {
+    ctx.fillStyle = "#f4f7ff";
+    for (let i = 0; i < 16; i += 1) {
+      ctx.fillRect((i * 47) % WORLD.width, 18 + (i * 29) % 140, 2, 2);
+    }
+    ctx.beginPath();
+    ctx.arc(286, 54, 16, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#3a6ad8";
+    ctx.beginPath();
+    ctx.arc(70, 62, 14, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#3a3a48";
+    for (let i = 0; i < 5; i += 1) {
+      const x = wrapX(i * 86 - drift, WORLD.width + 40) - 10;
+      ctx.beginPath();
+      ctx.ellipse(x + 24, 292, 30, 10, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else {
+    ctx.fillStyle = "#2a2038";
+    ctx.fillRect(28, 148, 78, 210);
+    ctx.fillRect(248, 128, 72, 230);
+    ctx.fillStyle = "#4a3a58";
+    ctx.fillRect(118, 188, 120, 170);
+    ctx.fillStyle = "#f0c27a";
+    ctx.fillRect(52, 180, 16, 22);
+    ctx.fillRect(274, 164, 16, 22);
+    ctx.fillStyle = "#f000c8";
+    ctx.fillRect(168, 148, 18, 40);
+    ctx.fillStyle = "#1a1020";
+    ctx.fillRect(154, 268, 48, 90);
+  }
+  const soil = ctx.createLinearGradient(0, WORLD.ground, 0, WORLD.height);
+  soil.addColorStop(0, ground[0]);
+  soil.addColorStop(0.08, ground[1]);
+  soil.addColorStop(1, ground[2]);
+  ctx.fillStyle = soil;
+  ctx.fillRect(0, WORLD.ground, WORLD.width, WORLD.height - WORLD.ground);
+  ctx.fillStyle = "#00000033";
+  ctx.fillRect(0, WORLD.ground, WORLD.width, 6);
+  for (let i = 0; i < 12; i += 1) {
+    const x = wrapX(i * 34 - camera, WORLD.width + 16) - 4;
+    ctx.fillStyle = world === 4 || world === 8 ? "#ffffff88" : "#00000022";
+    ctx.beginPath();
+    ctx.ellipse(x, WORLD.ground + 18 + (i % 3) * 10, 5, 2, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
 function drawBackdrop(ctx: CanvasRenderingContext2D, room: number, camera: number, time: number) {
+  if (room > 10 && room !== DAILY_ROOM_ID) {
+    drawWorldScene(ctx, room, camera, time);
+    return;
+  }
   const painted = room === DAILY_ROOM_ID ? 1 : room;
   if ((painted === 1 && orchardReady()) || roomReady(painted)) {
     drawPaintedRoom(ctx, painted, camera, time);
@@ -983,15 +1260,25 @@ function drawRun(
     const x = gap.x - state.camera;
     if (x > WORLD.width || x + gap.w < 0) continue;
     const pit = ctx.createLinearGradient(0, WORLD.ground, 0, WORLD.height);
-    if (state.room === 4 || state.room === 7) {
+    const pitWorld = worldOf(state.room);
+    if (state.room === 4 || state.room === 7 || pitWorld === 2 || pitWorld === 4) {
       pit.addColorStop(0, "#123848");
       pit.addColorStop(1, "#041018");
-    } else if (state.room === 6) {
+    } else if (state.room === 6 || pitWorld === 3) {
       pit.addColorStop(0, "#0a1020");
       pit.addColorStop(1, "#000000");
-    } else if (state.room === 10) {
+    } else if (state.room === 10 || pitWorld === 10) {
       pit.addColorStop(0, "#2a1018");
       pit.addColorStop(1, "#080408");
+    } else if (pitWorld === 7) {
+      pit.addColorStop(0, "#ff6a2a");
+      pit.addColorStop(1, "#4a1008");
+    } else if (pitWorld === 8) {
+      pit.addColorStop(0, "#9ad8ff");
+      pit.addColorStop(1, "#3a78b0");
+    } else if (pitWorld === 9) {
+      pit.addColorStop(0, "#1a2448");
+      pit.addColorStop(1, "#050814");
     } else {
       pit.addColorStop(0, "#1a1008");
       pit.addColorStop(1, "#000000");
@@ -1043,7 +1330,7 @@ function drawRun(
     const x = pickup.x - state.camera;
     if (x < -20 || x > WORLD.width + 20) continue;
     const near = Math.hypot(pickup.x - state.x, pickup.y - (state.y - WORLD.playerH * 0.45));
-    const hidden = state.room === 6 && near > pickupRadius(6) + 48;
+    const hidden = (state.room === 6 || worldOf(state.room) === 3) && near > pickupRadius(state.room) + 48;
     const seed = ctx.createRadialGradient(x - 3, pickup.y - 3, 1, x, pickup.y, hidden ? 7 : 11);
     seed.addColorStop(0, hidden ? "#fff6b055" : "#fff6b0");
     seed.addColorStop(1, hidden ? "#f7ee0033" : "#e0a000");
@@ -1157,7 +1444,7 @@ function drawRun(
     const lift = squashed ? 0 : state.boss.lift;
     const drawX = x + (size.w - drawW) / 2;
     const fruit = fruits?.[bossFruit(state.room)];
-    const glow = state.room >= 10 ? "#c58cff" : "#ff9a2e";
+    const glow = ["#f2d24a", "#ff5d7a", "#ff9a2e", "#c58cff", "#ffe08a", "#ff4d6d"][bossFruit(state.room)] ?? "#ff9a2e";
     const pulse = squashed ? 1 + Math.sin(time * 12) * 0.12 : 1;
     const glowR = size.w * (squashed ? 1.25 : 0.85) * pulse;
     ctx.save();
@@ -1275,10 +1562,12 @@ function drawRun(
     ctx.fillStyle = "#f7ee00";
     ctx.font = "700 18px Fredoka, sans-serif";
     ctx.textAlign = "center";
-    const line = state.room === 10
-      ? "Il frutteto è salvo. Guacha torna a casa."
-      : state.room === 5
-        ? "Il guardiano lascia passare Guacha."
+    const line = state.room === LAST_ROOM
+      ? "Tutti i mondi sono salvi. Guacha torna a casa."
+      : levelOf(state.room) === 10
+        ? "Questo mondo è salvo."
+        : levelOf(state.room) === 5
+          ? "Il guardiano lascia passare Guacha."
         : state.room === DAILY_ROOM_ID
           ? "La stanza del giorno è finita."
           : "Guacha scende dal palo e saluta.";
@@ -1312,7 +1601,9 @@ export function AvocadoRun({
   const finishRef = useRef(onFinish);
   finishRef.current = onFinish;
   const [phase, setPhase] = useState<Phase>("map");
-  const [cursor, setCursor] = useState(Math.min(10, cleared + 1));
+  const [cursor, setCursor] = useState(Math.min(LAST_ROOM, cleared + 1));
+  const [mapWorld, setMapWorld] = useState<number | null>(null);
+  const [worldPick, setWorldPick] = useState(worldOf(Math.min(LAST_ROOM, Math.max(1, cleared + 1))));
   const [openRooms, setOpenRooms] = useState(cleared);
   const [room, setRoom] = useState(1);
   const [count, setCount] = useState(3);
@@ -1348,12 +1639,31 @@ export function AvocadoRun({
   useEffect(() => {
     if (phase !== "map") return;
     const onKey = (event: KeyboardEvent) => {
+      if (mapWorld === null) {
+        if (event.code === "ArrowRight" || event.code === "ArrowDown") {
+          event.preventDefault();
+          setNote("");
+          setWorldPick((value) => Math.min(10, value + 1));
+        }
+        if (event.code === "ArrowLeft" || event.code === "ArrowUp") {
+          event.preventDefault();
+          setNote("");
+          setWorldPick((value) => Math.max(1, value - 1));
+        }
+        if (event.code === "Enter" || event.code === "Space" || event.code === "KeyZ") {
+          event.preventDefault();
+          openWorld(worldPick);
+        }
+        return;
+      }
       if (event.code === "ArrowRight" || event.code === "ArrowDown") {
         event.preventDefault();
+        setNote("");
         setCursor((value) => stepCursor(value, 1));
       }
       if (event.code === "ArrowLeft" || event.code === "ArrowUp") {
         event.preventDefault();
+        setNote("");
         setCursor((value) => stepCursor(value, -1));
       }
       if (event.code === "Enter" || event.code === "Space" || event.code === "KeyZ") {
@@ -1363,7 +1673,7 @@ export function AvocadoRun({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [phase, cursor, openRooms]);
+  }, [phase, cursor, openRooms, mapWorld, worldPick]);
 
   useEffect(() => {
     if (phase !== "count") return;
@@ -1584,6 +1894,18 @@ export function AvocadoRun({
     };
   }, [phase]);
 
+  function openWorld(world: number) {
+    if (world > 1 && openRooms < (world - 1) * 10) {
+      setNote("Prima finisci il mondo precedente.");
+      return;
+    }
+    setNote("");
+    setMapWorld(world);
+    const first = roomId(world, 1);
+    const next = Math.min(roomId(world, 10), Math.max(first, openRooms + 1));
+    setCursor(next >= first && next <= roomId(world, 10) ? next : first);
+  }
+
   function choose(id: number) {
     if (id === DAILY_ROOM_ID) {
       if (dailyDone) {
@@ -1641,63 +1963,90 @@ export function AvocadoRun({
 
         {phase === "map" ? (
           <div className="run-map">
-            <p>Muovi Guacha sul sentiero e premi il tasto verde per entrare.</p>
-            {note ? <p className="err">{note}</p> : null}
-            <div className="path-map" aria-label="Mappa delle stanze">
-              <WorldMap />
-              {ROOMS.map((item) => {
-                const spot = PATH[item.id - 1];
-                const locked = item.id > openRooms + 1;
-                const done = item.id <= openRooms;
-                return (
-                  <button
-                    key={item.id}
-                    className={`path-node ${cursor === item.id ? "cursor" : ""} ${locked ? "locked" : ""} ${done ? "done" : ""} ${item.boss ? "boss" : ""}`}
-                    type="button"
-                    style={{ left: `${spot.x}%`, top: `${spot.y}%` }}
-                    onClick={() => {
-                      setCursor(item.id);
-                      beep(420, 0.04);
-                      choose(item.id);
-                    }}
-                  >
-                    <b>{item.id}</b>
-                  </button>
-                );
-              })}
-              <button
-                className={`path-node daily ${dailyDone ? "done" : ""} ${cursor === DAILY_ROOM_ID ? "cursor" : ""}`}
-                type="button"
-                style={{ left: `${DAILY_SPOT.x}%`, top: `${DAILY_SPOT.y}%` }}
-                onClick={() => {
-                  setCursor(DAILY_ROOM_ID);
-                  beep(420, 0.04);
-                  choose(DAILY_ROOM_ID);
-                }}
-              >
-                <b>★</b>
-              </button>
-              <img
-                className="path-walker"
-                src="/logo.png"
-                alt=""
-                style={{
-                  left: `${(cursor === DAILY_ROOM_ID ? DAILY_SPOT : PATH[Math.max(0, Math.min(9, cursor - 1))]).x}%`,
-                  top: `${(cursor === DAILY_ROOM_ID ? DAILY_SPOT : PATH[Math.max(0, Math.min(9, cursor - 1))]).y}%`,
-                }}
-              />
-            </div>
-            <p className="note">{cursor === DAILY_ROOM_ID ? "Stanza del giorno" : roomInfo(cursor).name}. Record {best}. Entrata {cursor === DAILY_ROOM_ID ? 0 : entryCost(cursor)} Guac.</p>
+            <p>{mapWorld === null ? "Scegli un mondo e premi il tasto verde." : "Muovi Guacha sul sentiero e premi il tasto verde per entrare."}</p>
+            <p className="err run-map-err">{note || "\u00a0"}</p>
+            {mapWorld === null ? (
+              <div className="world-list" aria-label="Mondi">
+                {WORLDS.map((item) => {
+                  const locked = item.id > 1 && openRooms < (item.id - 1) * 10;
+                  const done = openRooms >= item.id * 10;
+                  return (
+                    <button
+                      key={item.id}
+                      className={`world-pick ${worldPick === item.id ? "cursor" : ""} ${locked ? "locked" : ""} ${done ? "done" : ""}`}
+                      type="button"
+                      onClick={() => {
+                        setWorldPick(item.id);
+                        setNote("");
+                        beep(420, 0.04);
+                        openWorld(item.id);
+                      }}
+                    >
+                      <b>{item.id}</b>
+                      <span>{item.name}</span>
+                    </button>
+                  );
+                })}
+                <button
+                  className={`world-pick daily ${dailyDone ? "done" : ""}`}
+                  type="button"
+                  onClick={() => {
+                    beep(420, 0.04);
+                    choose(DAILY_ROOM_ID);
+                  }}
+                >
+                  <b>★</b>
+                  <span>Oggi</span>
+                </button>
+              </div>
+            ) : (
+              <div className="path-map" aria-label="Mappa delle stanze">
+                <WorldMap world={mapWorld} />
+                {Array.from({ length: 10 }, (_, index) => {
+                  const id = roomId(mapWorld, index + 1);
+                  const spot = PATH[index];
+                  const info = roomInfo(id);
+                  const locked = id > openRooms + 1;
+                  const done = id <= openRooms;
+                  return (
+                    <button
+                      key={id}
+                      className={`path-node ${cursor === id ? "cursor" : ""} ${locked ? "locked" : ""} ${done ? "done" : ""} ${info.boss ? "boss" : ""}`}
+                      type="button"
+                      style={{ left: `${spot.x}%`, top: `${spot.y}%` }}
+                      onClick={() => {
+                        setCursor(id);
+                        beep(420, 0.04);
+                        choose(id);
+                      }}
+                    >
+                      <b>{index + 1}</b>
+                    </button>
+                  );
+                })}
+                <img
+                  className="path-walker"
+                  src="/logo.png"
+                  alt=""
+                  style={{
+                    left: `${PATH[Math.max(0, Math.min(9, levelOf(cursor) - 1))].x}%`,
+                    top: `${PATH[Math.max(0, Math.min(9, levelOf(cursor) - 1))].y}%`,
+                  }}
+                />
+              </div>
+            )}
+            <p className="note">{mapWorld === null ? WORLDS[worldPick - 1]?.name : cursor === DAILY_ROOM_ID ? "Stanza del giorno" : roomInfo(cursor).name}. Record {best}. Entrata {mapWorld === null || cursor === DAILY_ROOM_ID ? 0 : entryCost(cursor)} Guac.</p>
+            {mapWorld !== null ? <button className="btn ghost" type="button" onClick={() => { setMapWorld(null); setNote(""); }}>Mondi</button> : null}
             <GamePad
               play={false}
-              onLeft={(down) => { if (down) { setCursor((value) => stepCursor(value, -1)); beep(360, 0.04); } }}
-              onRight={(down) => { if (down) { setCursor((value) => stepCursor(value, 1)); beep(360, 0.04); } }}
-              onUp={(down) => { if (down) { setCursor((value) => stepCursor(value, 1)); beep(360, 0.04); } }}
-              onDown={(down) => { if (down) { setCursor((value) => stepCursor(value, -1)); beep(360, 0.04); } }}
-              onGreen={(down) => { if (down) { beep(520, 0.06); choose(cursor); } }}
-              onRed={() => setNote("")}
-              onSelect={() => { setCursor(DAILY_ROOM_ID); beep(420, 0.05); }}
-              onStart={() => { beep(520, 0.06); choose(cursor); }}
+              onLeft={(down) => { if (down) { setNote(""); if (mapWorld === null) setWorldPick((value) => Math.max(1, value - 1)); else setCursor((value) => stepCursor(value, -1)); beep(360, 0.04); } }}
+              onRight={(down) => { if (down) { setNote(""); if (mapWorld === null) setWorldPick((value) => Math.min(10, value + 1)); else setCursor((value) => stepCursor(value, 1)); beep(360, 0.04); } }}
+              onUp={(down) => { if (down) { setNote(""); if (mapWorld === null) setWorldPick((value) => Math.max(1, value - 1)); else setCursor((value) => stepCursor(value, 1)); beep(360, 0.04); } }}
+              onDown={(down) => { if (down) { setNote(""); if (mapWorld === null) setWorldPick((value) => Math.min(10, value + 1)); else setCursor((value) => stepCursor(value, -1)); beep(360, 0.04); } }}
+              onGreen={(down) => { if (down) { beep(520, 0.06); if (mapWorld === null) openWorld(worldPick); else choose(cursor); } }}
+              onRed={() => { if (mapWorld !== null) setMapWorld(null); else setNote(""); }}
+              onSelect={() => { choose(DAILY_ROOM_ID); beep(420, 0.05); }}
+              onStart={() => { beep(520, 0.06); if (mapWorld === null) openWorld(worldPick); else choose(cursor); }}
             />
           </div>
         ) : null}
@@ -1705,11 +2054,11 @@ export function AvocadoRun({
         {phase === "story" ? (
           <div className="run-ready">
             <AvocadoLogo className="logo-img run-logo" alt="" />
-            <p className="kicker">{room === DAILY_ROOM_ID ? "Oggi" : `Stanza ${info.id}`}</p>
+            <p className="kicker">{room === DAILY_ROOM_ID ? "Oggi" : `Mondo ${worldOf(room)} · ${levelOf(room)}`}</p>
             <h3>{info.name}</h3>
             <p>{info.story}</p>
             <p className="note">{info.rule}</p>
-            <p className="note">{room === DAILY_ROOM_ID ? "La stanza del giorno è gratis. Se cadi, non perdi Guac e puoi rifarla. La prima vittoria di oggi dà 4 Guac." : `Per entrare paghi ${entryCost(room)} Guac. ${guac <= 0 ? "Con 0 Guac entri lo stesso." : guac < entryCost(room) ? `Ora ne hai ${guac}, quindi paghi ${guac}.` : `Ora ne hai ${guac}.`} Croce per muoverti, giù per abbassarti, tasto verde per saltare. Tieni il tasto verde in aria, dopo la foglia, per planare e cadere piano. Start mette in pausa. Hai un cuore: il primo colpo ti riporta indietro. Sopra un frutto, il salto lo ferma. Se un frutto ti prende, perdi il volo. Nel buco Guacha cade per 2 secondi e la stanza riparte dall'inizio. I cubi si rompono se li colpisci con la testa da sotto. Il boss è un frutto grande: saltagli in testa, resta schiacciato 2 secondi, poi riparte più svelto. Al terzo colpo si ferma. Alla fine c'è un palo: se lo tocchi in alto suona la campanella, poi Guacha scende e saluta. Se un frutto ti prende senza cuore, perdi 2 Guac, e 3 nella stanza 10. Al massimo 8 Guac al giorno per questi colpi.`}</p>
+            <p className="note">{room === DAILY_ROOM_ID ? "La stanza del giorno è gratis. Se cadi, non perdi Guac e puoi rifarla. La prima vittoria di oggi dà 4 Guac." : `Per entrare paghi ${entryCost(room)} Guac. ${guac <= 0 ? "Con 0 Guac entri lo stesso." : guac < entryCost(room) ? `Ora ne hai ${guac}, quindi paghi ${guac}.` : `Ora ne hai ${guac}.`} Croce per muoverti, giù per abbassarti, tasto verde per saltare. Tieni il tasto verde in aria, dopo la foglia, per planare e cadere piano. Start mette in pausa. Hai un cuore: il primo colpo ti riporta indietro. Sopra un frutto, il salto lo ferma. Se un frutto ti prende, perdi il volo. Nel buco Guacha cade per 2 secondi e la stanza riparte dall'inizio. I cubi si rompono se li colpisci con la testa da sotto. Il boss è un frutto grande: saltagli in testa, resta schiacciato 2 secondi, poi riparte più svelto. Al terzo colpo si ferma. Alla fine c'è un palo: se lo tocchi in alto suona la campanella, poi Guacha scende e saluta. Se un frutto ti prende senza cuore, perdi 2 Guac, e 3 nell'ultima stanza di ogni mondo. Al massimo 8 Guac al giorno per questi colpi.`}</p>
             {note ? <p className="err">{note}</p> : null}
             <button className="btn" type="button" disabled={busy} onClick={() => { void begin(); }}>Entra</button>
             <button className="btn ghost" type="button" onClick={() => setPhase("map")}>Mappa</button>
@@ -1720,13 +2069,13 @@ export function AvocadoRun({
           <div className="run-ready">
             <AvocadoLogo className={`logo-img run-logo ${phase === "clear" ? "happy-hop" : ""}`} alt="" />
             <p className="run-score">{result?.score ?? hud.score}</p>
-            <p>{phase === "clear" ? (room === 10 ? "Il frutteto è salvo. Guacha fa un saltino felice." : room === DAILY_ROOM_ID ? "Stanza del giorno finita." : "Stanza finita.") : room === DAILY_ROOM_ID ? "Guacha è caduto. La stanza del giorno si può rifare." : "Guacha è caduto."}</p>
+            <p>{phase === "clear" ? (room === LAST_ROOM ? "Tutti i mondi sono salvi. Guacha fa un saltino felice." : levelOf(room) === 10 ? "Mondo finito. Guacha fa un saltino felice." : room === DAILY_ROOM_ID ? "Stanza del giorno finita." : "Stanza finita.") : room === DAILY_ROOM_ID ? "Guacha è caduto. La stanza del giorno si può rifare." : "Guacha è caduto."}</p>
             {result?.gained ? <p>Hai guadagnato {result.gained} Guac</p> : null}
             {result?.lost ? <p>Hai perso {result.lost} Guac</p> : null}
             {note ? <p className="err">{note}</p> : null}
             {busy ? <p className="note">Salvo il punteggio…</p> : null}
             <button className="btn" type="button" disabled={busy} onClick={() => setPhase("map")}>
-              {room === 10 && phase === "clear" ? "Ricomincia dalla mappa" : "Torna alla mappa"}
+              Torna alla mappa
             </button>
           </div>
         ) : null}
@@ -1737,7 +2086,7 @@ export function AvocadoRun({
               <span><b>{hud.score}</b> punti</span>
               <span><b>{hud.coins}</b> Guac</span>
               <span><b>{hud.hearts > 0 ? "♥" : "♡"}</b> cuore</span>
-              <span><b>{room === DAILY_ROOM_ID ? "Oggi" : room}</b> stanza</span>
+              <span><b>{room === DAILY_ROOM_ID ? "Oggi" : `${worldOf(room)}-${levelOf(room)}`}</b> stanza</span>
             </div>
             <p className="run-rule">{info.rule}</p>
             <div className="run-stage">

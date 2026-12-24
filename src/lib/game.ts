@@ -4,7 +4,7 @@ import { ALBUM_FRAME, ALBUM_TITLE, CARD_SETS, CARDS, SHOP, collectionTitle, owne
 import { canonicalBuildId, portwatchBoard } from "./portwatch";
 import { watchAnswersMatch, watchCheckpoint, watchCheckpointMatch, watchQuestions, type WatchQuestion } from "./watch-quiz";
 import { sql } from "./db";
-import { DAILY_PRIZE, DAILY_ROOM_ID, cleanInputs, entryCost, guacForRun, lossCost, simulateRoom } from "./run";
+import { DAILY_PRIZE, DAILY_ROOM_ID, LAST_ROOM, cleanInputs, entryCost, guacForRun, lossCost, simulateRoom } from "./run";
 import { romeToday, romeWeek } from "./time";
 import { youtubeVideoIsPublic } from "./youtube";
 
@@ -113,7 +113,7 @@ function toPublic(row: PlayerRow): PublicPlayer {
     playerCode: row.player_code,
     playBest: dateOnly(row.play_day) === today ? row.play_best : 0,
     playPaid: dateOnly(row.play_day) === today ? row.play_paid : 0,
-    playCleared: Math.max(0, Math.min(10, Number(row.play_cleared) || 0)),
+    playCleared: Math.max(0, Math.min(LAST_ROOM, Number(row.play_cleared) || 0)),
     dailyRunDone: dateOnly(row.daily_run_day) === today,
     equippedFrame: row.equipped_frame,
     equippedInk: row.equipped_ink,
@@ -664,9 +664,9 @@ export async function unlockCard(
 export async function startRun(id: string, room: number): Promise<{ token?: string; seed?: string; room?: number; best?: number; cleared?: number; paid?: number; player?: PublicPlayer; error?: string }> {
   const row = await readPlayer(id);
   if (!row) return { error: "Giocatore non trovato" };
-  const cleared = Math.max(0, Math.min(10, Number(row.play_cleared) || 0));
+  const cleared = Math.max(0, Math.min(LAST_ROOM, Number(row.play_cleared) || 0));
   const daily = room === DAILY_ROOM_ID;
-  if (!Number.isInteger(room) || (!daily && (room < 1 || room > 10))) return { error: "Stanza non valida" };
+  if (!Number.isInteger(room) || (!daily && (room < 1 || room > LAST_ROOM))) return { error: "Stanza non valida" };
   if (!daily && room > cleared + 1) return { error: "Prima finisci la stanza precedente" };
   const today = romeToday();
   if (daily && dateOnly(row.daily_run_day) === today) return { error: "La stanza del giorno è già fatta" };
@@ -767,7 +767,7 @@ export async function finishRun(
     coins: result.coins,
     survivedMs: result.survivedMs,
     won: result.won,
-    cleared: Math.max(0, Math.min(10, Number(fresh?.play_cleared) || 0)),
+    cleared: Math.max(0, Math.min(LAST_ROOM, Number(fresh?.play_cleared) || 0)),
   };
 }
 

@@ -502,7 +502,7 @@ export function GameApp() {
             <div className="grid2">
               <button className="tile" type="button" onClick={() => { setTab("gioca"); setPlay("run"); setError(""); }}>
                 <b>Salto di Guacha</b>
-                <span>{(player.playCleared ?? 0) > 0 ? `Stanze ${player.playCleared}/10` : "Mappa retrò e dieci stanze"}</span>
+                <span>{(player.playCleared ?? 0) > 0 ? `Stanze ${player.playCleared}/100` : "Dieci mondi, cento stanze"}</span>
               </button>
               <button className="tile" type="button" onClick={() => { setTab("gioca"); setPlay("predict"); setError(""); }}>
                 <b>Pronostico</b>
@@ -528,7 +528,7 @@ export function GameApp() {
                   <AvocadoLogo className="logo-img play-logo" alt="" />
                   <span>
                     <b>Salto di Guacha</b>
-                    <span>{player.playCleared > 0 ? `Stanze finite ${player.playCleared}/10` : "Mappa retrò, avocado sul sentiero e dieci stanze"}. Entrata 2 Guac, 3 nella stanza 10. {player.dailyRunDone ? "Stanza del giorno già fatta." : "C'è anche la stanza del giorno."}</span>
+                    <span>{player.playCleared > 0 ? `Stanze finite ${player.playCleared}/100` : "Dieci mondi, cento stanze"}. Entrata 2 Guac, 3 nell'ultima stanza di ogni mondo. {player.dailyRunDone ? "Stanza del giorno già fatta." : "C'è anche la stanza del giorno."}</span>
                   </span>
                 </button>
                 <button className="play-card" type="button" onClick={() => setPlay("predict")}>
