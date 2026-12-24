@@ -846,6 +846,13 @@ function startFall(state: RunState) {
   state.grounded = false;
 }
 
+function shotToward(fromX: number, fromY: number, toX: number, toY: number, speed: number) {
+  const dx = toX - fromX;
+  const dy = toY - fromY;
+  const len = Math.hypot(dx, dy) || 1;
+  return { vx: (dx / len) * speed, vy: (dy / len) * speed };
+}
+
 function hurt(state: RunState) {
   if (state.invuln > 0 || state.fall > 0) return false;
   if (state.fly) state.fly.taken = false;
@@ -1173,12 +1180,14 @@ export function stepRun(state: RunState) {
       if (foe.behavior === 1) {
         foe.cool -= dt;
         if (foe.cool <= 0 && Math.abs(state.x - (foe.x + foe.w / 2)) < 240) {
-          const dir = state.x < foe.x + foe.w / 2 ? -1 : 1;
+          const fromX = foe.x + foe.w / 2;
+          const fromY = foe.swimY - foe.h * 0.62;
+          const aim = shotToward(fromX, fromY, state.x, state.y - WORLD.playerH * 0.42, 168);
           state.foeShots.push({
-            x: foe.x + foe.w / 2,
-            y: foe.swimY - foe.h * 0.62,
-            vx: dir * 148,
-            vy: -20,
+            x: fromX,
+            y: fromY,
+            vx: aim.vx,
+            vy: aim.vy,
             alive: true,
           });
           foe.cool = 1.8;
@@ -1226,12 +1235,14 @@ export function stepRun(state: RunState) {
       if (foe.behavior === 1) {
         foe.cool -= dt;
         if (foe.cool <= 0 && Math.abs(state.x - (foe.x + foe.w / 2)) < 240) {
-          const dir = state.x < foe.x + foe.w / 2 ? -1 : 1;
+          const fromX = foe.x + foe.w / 2;
+          const fromY = WORLD.ground - foe.h * 0.62;
+          const aim = shotToward(fromX, fromY, state.x, state.y - WORLD.playerH * 0.42, 176);
           state.foeShots.push({
-            x: foe.x + foe.w / 2,
-            y: WORLD.ground - foe.h * 0.62,
-            vx: dir * 148,
-            vy: -30,
+            x: fromX,
+            y: fromY,
+            vx: aim.vx,
+            vy: aim.vy,
             alive: true,
           });
           foe.cool = 1.8;
@@ -1254,10 +1265,9 @@ export function stepRun(state: RunState) {
 
   for (const shot of state.foeShots) {
     if (!shot.alive) continue;
-    shot.vy += WORLD.gravity * 0.15 * dt;
     shot.x += shot.vx * dt;
     shot.y += shot.vy * dt;
-    if (shot.y > WORLD.ground + 8 || shot.x < 8 || shot.x > state.length - 8) shot.alive = false;
+    if (shot.y > WORLD.ground + 8 || shot.y < -24 || shot.x < 8 || shot.x > state.length - 8) shot.alive = false;
     const shotHit = overlaps(bodyX, bodyY, WORLD.playerW * 0.7, bodyH, shot.x - 8, shot.y - 8, 16, 16);
     if (!shotHit) continue;
     if (state.vy > 0 && state.y < shot.y + 12) {
@@ -1293,33 +1303,26 @@ export function stepRun(state: RunState) {
       const left = arenaStart(state.length) + 18;
       const right = state.length - sizeNow.w - 18;
       boss.wait -= dt;
+      const bossMid = boss.x + sizeNow.w * 0.5;
+      const gap = state.x - bossMid;
+      boss.dir = gap < 0 ? -1 : 1;
+      const chase = boss.hits >= 2 ? 148 : boss.hits >= 1 ? 124 : 96;
+      if (Math.abs(gap) > 16) boss.x += boss.dir * chase * dt;
+      boss.hopIn -= dt;
+      const playerAir = !state.grounded && state.fall <= 0;
       if (boss.hits <= 0) {
-        if (boss.wait <= 0) boss.wait = 1.15;
-        if (boss.wait >= 0.28) boss.x += boss.dir * bossSpeed(0) * dt;
-        boss.hopIn -= dt;
         if (boss.lift <= 0 && boss.hopIn <= 0) {
-          boss.vy = -300;
-          boss.hopIn = 1.35;
+          boss.vy = playerAir || Math.abs(gap) < 90 ? -320 : -280;
+          boss.hopIn = playerAir ? 0.95 : 1.25;
         }
       } else if (boss.hits === 1) {
-        boss.dir = state.x < boss.x + sizeNow.w * 0.5 ? -1 : 1;
-        boss.x += boss.dir * 128 * dt;
-        boss.hopIn -= dt;
         if (boss.lift <= 0 && boss.hopIn <= 0) {
-          boss.vy = -250;
-          boss.hopIn = 1.05;
+          boss.vy = playerAir ? -280 : -250;
+          boss.hopIn = Math.abs(gap) < 70 ? 0.72 : 0.98;
         }
-      } else {
-        if (boss.wait <= 0) {
-          boss.dir *= -1;
-          boss.wait = 0.42;
-        }
-        boss.x += boss.dir * 96 * dt;
-        boss.hopIn -= dt;
-        if (boss.lift <= 0 && boss.hopIn <= 0) {
-          boss.vy = -210;
-          boss.hopIn = 0.38;
-        }
+      } else if (boss.lift <= 0 && boss.hopIn <= 0) {
+        boss.vy = -230;
+        boss.hopIn = 0.34;
       }
       if (boss.x < left) {
         boss.x = left;

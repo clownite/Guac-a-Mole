@@ -202,7 +202,7 @@ export function unlockAudio() {
   audio();
 }
 
-export function sfx(kind: "jump" | "coin" | "hit" | "stomp" | "fly" | "bell" | "win" | "ui" | "pause" | "break" | "boss" | "cheer") {
+export function sfx(kind: "jump" | "coin" | "hit" | "stomp" | "fly" | "bell" | "win" | "ui" | "pause" | "break" | "boss" | "cheer" | "wing" | "heart" | "die") {
   const context = audio();
   if (!context || !sfxGain) return;
   const now = context.currentTime;
@@ -211,8 +211,31 @@ export function sfx(kind: "jump" | "coin" | "hit" | "stomp" | "fly" | "bell" | "
     return;
   }
   if (kind === "coin") {
-    tone(880, 0.07, "square", 0.14, sfxGain, now);
-    tone(1320, 0.1, "square", 0.1, sfxGain, now + 0.05);
+    tone(988, 0.055, "square", 0.16, sfxGain, now);
+    tone(1319, 0.16, "square", 0.14, sfxGain, now + 0.055);
+    tone(1976, 0.08, "square", 0.05, sfxGain, now + 0.055);
+    return;
+  }
+  if (kind === "wing") {
+    tone(620, 0.035, "square", 0.11, sfxGain, now, -80);
+    tone(480, 0.04, "square", 0.1, sfxGain, now + 0.04, -60);
+    tone(700, 0.045, "triangle", 0.08, sfxGain, now + 0.085, 40);
+    return;
+  }
+  if (kind === "heart") {
+    tone(523, 0.08, "triangle", 0.13, sfxGain, now);
+    tone(659, 0.09, "square", 0.1, sfxGain, now + 0.07);
+    tone(784, 0.14, "triangle", 0.12, sfxGain, now + 0.15);
+    tone(1046, 0.18, "square", 0.07, sfxGain, now + 0.24);
+    return;
+  }
+  if (kind === "die") {
+    tone(392, 0.2, "square", 0.13, sfxGain, now);
+    tone(349, 0.2, "square", 0.12, sfxGain, now + 0.18);
+    tone(311, 0.22, "square", 0.12, sfxGain, now + 0.36);
+    tone(262, 0.26, "triangle", 0.12, sfxGain, now + 0.56);
+    tone(196, 0.42, "triangle", 0.1, sfxGain, now + 0.8);
+    tone(147, 0.5, "square", 0.06, sfxGain, now + 1.05);
     return;
   }
   if (kind === "hit") {

@@ -2628,6 +2628,7 @@ function drawRun(
   juice?: Juice,
 ) {
   ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
   drawBackdrop(ctx, state.room, state.camera, time, state.gaps);
 
   const wind = windAt(state.room, state.t);
@@ -2949,7 +2950,11 @@ function drawRun(
   ctx.translate(wingX, y);
   ctx.rotate(tilt);
   ctx.scale(facing >= 0 ? scaleX : -scaleX, scaleY);
-  if (logo && logo.complete && logo.naturalWidth > 0) ctx.drawImage(logo, -drawW / 2, -drawH, drawW, drawH);
+  if (logo && logo.complete && logo.naturalWidth > 0) {
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(logo, -drawW / 2, -drawH, drawW, drawH);
+  }
   ctx.restore();
 
   for (let i = 0; i < 3; i += 1) {
@@ -3216,8 +3221,7 @@ export function AvocadoRun({
     if (!canvas || !run) return;
     const ctx = canvas.getContext("2d", { alpha: false });
     if (!ctx) return;
-    const coarse = window.matchMedia("(pointer: coarse)").matches;
-    const ratio = Math.min(coarse ? 1.15 : 1.5, window.devicePixelRatio || 1);
+    const ratio = Math.min(2.5, Math.max(2, window.devicePixelRatio || 1));
     canvas.width = Math.round(WORLD.width * ratio);
     canvas.height = Math.round(WORLD.height * ratio);
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
@@ -3325,7 +3329,8 @@ export function AvocadoRun({
     const jump = (down: boolean) => {
       push("jump", down);
       if (!down) return;
-      sfx("jump");
+      const flying = Boolean(run.state.fly?.taken) && !run.state.grounded && run.state.fall <= 0;
+      sfx(flying ? "wing" : "jump");
       calmTap();
     };
     const onKey = (event: KeyboardEvent) => {
@@ -3411,13 +3416,13 @@ export function AvocadoRun({
         juice.heartsTaken = state.heartsTaken;
         juice.hearts = state.hearts;
         juice.bursts.push({ x: state.x, y: state.y - WORLD.playerH * 0.55, life: 1 });
-        sfx("coin");
+        sfx("heart");
       } else if (state.heartsTaken < juice.heartsTaken) {
         juice.heartsTaken = state.heartsTaken;
         juice.hearts = state.hearts;
       } else if (state.hearts < juice.hearts) {
         juice.hearts = state.hearts;
-        sfx("hit");
+        if (state.fall <= 0) sfx("hit");
       } else if (state.hearts > juice.hearts) {
         juice.hearts = state.hearts;
       }
@@ -3428,7 +3433,7 @@ export function AvocadoRun({
       } else if (broken < juice.breaks) {
         juice.breaks = broken;
       }
-      if (state.fall > 0 && juice.fall <= 0) sfx("hit");
+      if (state.fall > 0 && juice.fall <= 0) sfx("die");
       juice.fall = state.fall;
       const hits = state.boss?.hits ?? 0;
       if (hits > juice.hits) {
@@ -3727,7 +3732,7 @@ export function AvocadoRun({
                 <p className="run-paid">{paid > 0 ? `Hai pagato ${paid} Guac. Ti restano ${guac}.` : "Sei entrato senza pagare Guac."}</p>
               ) : null}
             </div>
-            {phase !== "scene" && phase !== "short" ? (
+            {phase !== "short" ? (
               <GamePad
                 play
                 onLeft={(down) => { if (!pausedRef.current) pushHold("left", down); }}
@@ -3776,7 +3781,8 @@ export function AvocadoRun({
     if (key === "jump") {
       run.inputs.push({ t: Math.floor(run.state.t * 1000), key, down });
       if (down) {
-        sfx("jump");
+        const flying = Boolean(run.state.fly?.taken) && !run.state.grounded && run.state.fall <= 0;
+        sfx(flying ? "wing" : "jump");
         calmTap();
       }
       return;

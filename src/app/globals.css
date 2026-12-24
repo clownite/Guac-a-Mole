@@ -735,6 +735,7 @@ h2 {
   -webkit-user-select: none;
   user-select: none;
   background: #070210;
+  image-rendering: auto;
 }
 
 .run-count {
