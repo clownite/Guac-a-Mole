@@ -884,10 +884,28 @@ function hurt(state: RunState) {
 function beginBossExit(state: RunState) {
   if (state.boss) state.boss.alive = false;
   state.score += 40;
-  state.exitWalk = 3.6;
+  state.exitWalk = 0.001;
   state.bossCheer = 0;
   state.arena = false;
   state.fight = false;
+}
+
+function offstage(state: RunState) {
+  return state.x - state.camera > WORLD.width + 36;
+}
+
+function stepExitWalk(state: RunState, dt: number) {
+  state.left = false;
+  state.right = true;
+  state.face = 1;
+  state.crouch = false;
+  state.pound = false;
+  state.vx = WORLD.speed * 0.92;
+  state.x += state.vx * dt;
+  state.y = WORLD.ground;
+  state.vy = 0;
+  state.grounded = true;
+  state.exitWalk += dt;
 }
 
 function stoneUnder(state: RunState, worldX: number) {
@@ -1046,24 +1064,22 @@ export function stepRun(state: RunState) {
     state.flagDrop = 1;
     return;
   }
-  if (state.won) return;
+  if (state.won) {
+    if (!offstage(state) && state.exitWalk < 8) {
+      if (state.exitWalk <= 0) state.exitWalk = 0.001;
+      stepExitWalk(state, dt);
+      if (offstage(state) || state.exitWalk >= 8) {
+        state.exitWalk = 0;
+        state.vx = 0;
+      }
+    }
+    return;
+  }
 
   if (state.exitWalk > 0) {
-    state.exitWalk = Math.max(0, state.exitWalk - dt);
     state.arena = false;
-    state.left = false;
-    state.right = true;
-    state.face = 1;
-    state.crouch = false;
-    state.pound = false;
-    state.vx = WORLD.speed * 0.92;
-    const nextX = state.x + state.vx * dt;
-    state.x = nextX > state.length - 20 ? Math.max(state.x, state.length - 20) : nextX;
-    state.y = WORLD.ground;
-    state.vy = 0;
-    state.grounded = true;
-    followCamera(state);
-    if (state.exitWalk <= 0) {
+    stepExitWalk(state, dt);
+    if (offstage(state) || state.exitWalk >= 8) {
       state.won = true;
       state.vx = 0;
       state.exitWalk = 0;

@@ -202,7 +202,7 @@ export function unlockAudio() {
   audio();
 }
 
-export function sfx(kind: "jump" | "coin" | "hit" | "stomp" | "fly" | "bell" | "win" | "ui" | "pause" | "break" | "boss" | "cheer" | "wing" | "heart" | "die") {
+export function sfx(kind: "jump" | "coin" | "hit" | "stomp" | "fly" | "bell" | "win" | "ui" | "pause" | "break" | "boss" | "cheer" | "wing" | "heart" | "die" | "tv") {
   const context = audio();
   if (!context || !sfxGain) return;
   const now = context.currentTime;
@@ -292,6 +292,12 @@ export function sfx(kind: "jump" | "coin" | "hit" | "stomp" | "fly" | "bell" | "
   }
   if (kind === "pause") {
     tone(392, 0.08, "square", 0.1, sfxGain, now);
+    return;
+  }
+  if (kind === "tv") {
+    tone(880, 0.08, "square", 0.12, sfxGain, now, -420);
+    tone(220, 0.16, "triangle", 0.1, sfxGain, now + 0.08, -140);
+    tone(90, 0.22, "square", 0.08, sfxGain, now + 0.2, -40);
     return;
   }
   tone(kind === "ui" ? 520 : 440, 0.05, "square", 0.1, sfxGain, now);

@@ -2881,7 +2881,7 @@ function drawRun(
     ctx.fill();
   }
 
-  if (!state.boss && state.bossCheer <= 0 && state.exitWalk <= 0) {
+  if (!state.boss && state.bossCheer <= 0) {
     drawFlagpole(ctx, state, time);
   }
   if (state.exitWalk > 0 && Math.floor(time * 4) % 2 === 0) {
@@ -2971,6 +2971,38 @@ function drawRun(
     }
   }
 
+}
+
+function drawTvClose(ctx: CanvasRenderingContext2D, shot: HTMLCanvasElement, progress: number) {
+  const width = WORLD.width;
+  const height = WORLD.height;
+  const close = Math.max(0, Math.min(1, progress));
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = "#000";
+  ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+  ctx.restore();
+  if (close >= 1) return;
+  let drawW = width;
+  let drawH = height;
+  if (close < 0.62) {
+    const t = close / 0.62;
+    drawH = Math.max(2, height * (1 - t) * (1 - t));
+  } else {
+    const t = (close - 0.62) / 0.38;
+    drawH = 2;
+    drawW = Math.max(2, width * (1 - t) * (1 - t));
+  }
+  const dx = (width - drawW) / 2;
+  const dy = (height - drawH) / 2;
+  ctx.save();
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(shot, 0, 0, shot.width, shot.height, dx, dy, drawW, drawH);
+  ctx.fillStyle = close < 0.62 ? "#fff8d8" : "#ffffff";
+  ctx.globalAlpha = close < 0.62 ? 0.35 + close * 0.5 : 0.95;
+  if (close < 0.62) ctx.fillRect(0, dy + drawH / 2 - 1, width, 2);
+  else ctx.fillRect(dx, height / 2 - 1, drawW, 2);
+  ctx.restore();
 }
 
 function drawDoorShort(
@@ -3233,12 +3265,15 @@ export function AvocadoRun({
       const started = performance.now();
       let lastScene = started;
       let sceneAcc = 0;
+      let shot: HTMLCanvasElement | null = null;
+      let tvStarted = 0;
       const tickScene = (now: number) => {
         if (!alive) return;
         juiceRef.current.scene = Math.min(1, (now - started) / 4200);
         sceneAcc += Math.min(100, now - lastScene);
         lastScene = now;
-        while (sceneAcc >= STEP_MS && ((run.state.won && (run.state.slide > 0 || run.state.celebrate > 0)) || run.state.exitWalk > 0)) {
+        const stillLeaving = () => run.state.won && run.state.slide <= 0 && run.state.celebrate <= 0 && run.state.x - run.state.camera <= WORLD.width + 36;
+        while (sceneAcc >= STEP_MS && ((run.state.won && (run.state.slide > 0 || run.state.celebrate > 0 || stillLeaving())) || run.state.exitWalk > 0)) {
           stepRun(run.state);
           sceneAcc -= STEP_MS;
         }
@@ -3246,16 +3281,35 @@ export function AvocadoRun({
           juiceRef.current.cheer = true;
           sfx("cheer");
         }
-        paint();
-        const walkingOut = run.state.exitWalk > 0;
+        const walkingOut = run.state.exitWalk > 0 || (run.state.won && run.state.x - run.state.camera <= WORLD.width + 36);
         const animating = run.state.slide > 0 || run.state.celebrate > 0;
-        if (walkingOut || animating || now - started < 3200) frame = requestAnimationFrame(tickScene);
-        else {
-          stopLevelSong();
-          if (levelOf(room) === 10 && room !== DAILY_ROOM_ID) setPhase("short");
-          else if (levelOf(room) === 5 && room !== DAILY_ROOM_ID) setPhase("scene");
-          else setPhase("clear");
+        if (walkingOut || animating) {
+          paint();
+          frame = requestAnimationFrame(tickScene);
+          return;
         }
+        if (!shot) {
+          paint();
+          shot = document.createElement("canvas");
+          shot.width = canvas.width;
+          shot.height = canvas.height;
+          shot.getContext("2d")?.drawImage(canvas, 0, 0);
+          tvStarted = now;
+          stopLevelSong();
+          sfx("tv");
+        }
+        const progress = Math.min(1, (now - tvStarted) / 980);
+        drawTvClose(ctx, shot, progress);
+        const done = resultRef.current;
+        const waiting = busyRef.current || !done;
+        if (progress < 1 || waiting) {
+          frame = requestAnimationFrame(tickScene);
+          return;
+        }
+        if (done.error || !done.won || room === DAILY_ROOM_ID) setPhase("clear");
+        else if (levelOf(room) === 10) setPhase("short");
+        else if (room < LAST_ROOM) void begin(room + 1);
+        else setPhase("clear");
       };
       frame = requestAnimationFrame(tickScene);
       return () => {
@@ -3487,17 +3541,11 @@ export function AvocadoRun({
           } else if (typeof done.doorCoins === "number") {
             setDoorHave(done.doorCoins);
           }
-          if (done.error) {
-            setNote(done.error);
-            if (levelOf(room) === 5) setPhase("clear");
-          } else if (done.won && room !== DAILY_ROOM_ID && levelOf(room) === 5) {
-            window.setTimeout(() => { void begin(room + 1); }, 700);
-          } else if (levelOf(room) === 5) {
-            setPhase("clear");
-          }
+          if (done.error) setNote(done.error);
         }).catch(() => {
           setBusy(false);
           setNote("Il punteggio non si è salvato. Riprova.");
+          setResult({ score: 0, gained: 0, lost: 0, best: 0, coins: 0, won: false, error: "Il punteggio non si è salvato. Riprova." });
         });
         return;
       }
