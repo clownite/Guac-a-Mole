@@ -316,7 +316,23 @@ function foeOverlapsGap(gaps: Gap[], foe: Foe) {
   return gaps.some((gap) => right > gap.x + 1 && left < gap.x + gap.w - 1);
 }
 
+function foeSolidBounds(length: number, gaps: Gap[], foe: Foe) {
+  let left = 18;
+  let right = length - 18 - foe.w;
+  for (const gap of gaps) {
+    if (gap.x + gap.w <= foe.x - FOE_EDGE) left = Math.max(left, gap.x + gap.w + FOE_EDGE + 2);
+    if (gap.x >= foe.x + foe.w + FOE_EDGE) right = Math.min(right, gap.x - foe.w - FOE_EDGE - 2);
+  }
+  return { left, right };
+}
+
+function foeFits(length: number, gaps: Gap[], foe: Foe, x: number) {
+  if (x < 18 || x > length - 18 - foe.w) return false;
+  return !foeOverlapsGap(gaps, { ...foe, x });
+}
+
 function keepFoeOnGround(length: number, gaps: Gap[], foe: Foe) {
+  const span = Math.max(24, Math.abs(foe.max - foe.min) / 2);
   for (let guard = 0; guard < 8 && foeOverlapsGap(gaps, foe); guard += 1) {
     const gap = gaps.find((item) => foe.x + foe.w + FOE_EDGE > item.x + 1 && foe.x - FOE_EDGE < item.x + item.w - 1);
     if (!gap) break;
@@ -327,16 +343,26 @@ function keepFoeOnGround(length: number, gaps: Gap[], foe: Foe) {
     foe.dir = goLeft ? -1 : 1;
   }
   foe.x = Math.max(18, Math.min(length - 18 - foe.w, foe.x));
-  let left = 18;
-  let right = length - 18 - foe.w;
-  for (const gap of gaps) {
-    if (gap.x + gap.w <= foe.x - FOE_EDGE) left = Math.max(left, gap.x + gap.w + FOE_EDGE + 2);
-    if (gap.x >= foe.x + foe.w + FOE_EDGE) right = Math.min(right, gap.x - foe.w - FOE_EDGE - 2);
+  const bounds = foeSolidBounds(length, gaps, foe);
+  if (bounds.right - bounds.left < 2) {
+    foe.min = foe.x;
+    foe.max = foe.x;
+    return;
   }
-  foe.min = Math.max(left, Math.min(foe.min, foe.max));
-  foe.max = Math.min(right, Math.max(foe.min, foe.max));
-  if (foe.min > foe.x) foe.min = foe.x;
-  if (foe.max < foe.x) foe.max = foe.x;
+  foe.x = Math.max(bounds.left, Math.min(bounds.right, foe.x));
+  const width = Math.min(bounds.right - bounds.left, Math.max(36, span * 2));
+  let min = foe.x - width / 2;
+  let max = foe.x + width / 2;
+  if (min < bounds.left) {
+    min = bounds.left;
+    max = Math.min(bounds.right, min + width);
+  }
+  if (max > bounds.right) {
+    max = bounds.right;
+    min = Math.max(bounds.left, max - width);
+  }
+  foe.min = min;
+  foe.max = max;
 }
 
 function stonesFor(gaps: Gap[]) {
@@ -875,14 +901,23 @@ export function stepRun(state: RunState) {
       else continue;
     }
     const sees = Math.abs(state.x - (foe.x + foe.w / 2)) < 168 && state.fall <= 0 && state.y < WORLD.ground + 8;
-    if (sees) foe.dir = state.x < foe.x + foe.w / 2 ? -1 : 1;
-    const before = foe.x;
-    foe.x += foe.dir * foeSpeed(state.room) * (sees ? 1.15 : 1) * dt;
-    if (!sees && foe.x < foe.min) foe.dir = 1;
-    if (!sees && foe.x > foe.max) foe.dir = -1;
-    if (foeOverGap(state, foe) || foe.x < 16 || foe.x > state.length - 16 - foe.w) {
-      foe.x = before;
-      foe.dir *= -1;
+    const reach = state.x - (foe.x + foe.w / 2);
+    if (sees && Math.abs(reach) > 8) foe.dir = reach < 0 ? -1 : 1;
+    const next = foe.x + foe.dir * foeSpeed(state.room) * (sees ? 1.15 : 1) * dt;
+    const holding = (sees && Math.abs(reach) <= 8) || (!sees && foe.max - foe.min < 2);
+    if (!holding && !sees) {
+      let target = next;
+      if (target < foe.min) {
+        target = foe.min;
+        foe.dir = 1;
+      } else if (target > foe.max) {
+        target = foe.max;
+        foe.dir = -1;
+      }
+      if (foeFits(state.length, state.gaps, foe, target)) foe.x = target;
+      else foe.dir *= -1;
+    } else if (!holding && foeFits(state.length, state.gaps, foe, next)) {
+      foe.x = next;
     }
     if (foeOverGap(state, foe)) keepFoeOnGround(state.length, state.gaps, foe);
     const hit = overlaps(bodyX, bodyY, WORLD.playerW * 0.7, bodyH, foe.x, WORLD.ground - foe.h, foe.w, foe.h);
