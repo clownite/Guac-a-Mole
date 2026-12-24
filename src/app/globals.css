@@ -44,7 +44,7 @@ a { color: var(--cy); }
 }
 
 body:has(.run-sheet) .calm-sky {
-  visibility: hidden;
+  display: none;
 }
 
 .sky-wash {
@@ -1113,7 +1113,6 @@ h2 {
 
 .world-paint {
   object-fit: fill;
-  filter: saturate(1.12) contrast(1.05);
 }
 
 .world-cloud {
@@ -1308,20 +1307,14 @@ h2 {
   object-fit: contain;
   pointer-events: none;
   transform: translate(-50%, -128%);
-  transition: left 0.28s steps(4), top 0.28s steps(4);
-  image-rendering: pixelated;
-  animation: walker-bob 0.7s steps(2) infinite;
+  transition: left 0.16s ease-out, top 0.16s ease-out;
+  will-change: left, top;
 }
 
 .overworld .path-walker {
   width: 24px;
   height: 32px;
   transform: translate(-128%, -58%);
-  animation: none;
-}
-
-@keyframes walker-bob {
-  50% { transform: translate(-50%, -138%); }
 }
 
 .gb-controls {
@@ -1400,6 +1393,7 @@ h2 {
 
 .gb-a { background: #2f9d4a; margin-bottom: 14px; }
 .gb-b { background: #c4283a; }
+.gb-b[data-held] { transform: translateY(1px); filter: brightness(1.15); }
 
 .gb-sys {
   display: flex;

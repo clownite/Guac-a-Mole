@@ -31,21 +31,29 @@ export const ROOMS: RoomInfo[] = [
   { id: 2, name: "Sentiero dei noccioli", story: "Sul sentiero restano bucce e impronte piccole. Qualcuno è passato di corsa.", rule: "Sul sentiero i frutti camminano più svelti.", boss: null },
   { id: 3, name: "Serra viola", story: "Nella serra i frutti dormono. Si svegliano solo quando Guacha arriva vicino.", rule: "I frutti restano fermi finché Guacha non si avvicina.", boss: null },
   { id: 4, name: "Ponte dei Guac", story: "Sotto il ponte c'è il buio. Un salto corto non basta più.", rule: "Le assi del ponte tengono Guacha un attimo in più dopo il bordo.", boss: null },
-  { id: 5, name: "Guardiano del nocciolo", story: "Il guardiano è un'arancia grande. Tiene la porta, salta e lancia un seme. Si batte saltandogli in testa, tre volte.", rule: "Quando lo prendi resta schiacciato 2 secondi. Poi riparte più svelto, e dopo il secondo colpo ancora di più.", boss: "Arancia" },
+  { id: 5, name: "Guardiano del nocciolo", story: "Il guardiano è un'arancia grande. Tiene la porta, salta e lancia un seme. Si batte saltandogli in testa, tre volte.", rule: "Al primo colpo carica. Al secondo fa salti leggeri. Al terzo si agita e lancia più semi.", boss: "Arancia" },
   { id: 6, name: "Notte dei semi", story: "Dopo il guardiano il sentiero è buio. I Guac gialli fanno da guida.", rule: "Al buio i Guac si vedono e si prendono solo da vicino.", boss: null },
   { id: 7, name: "Fiume lento", story: "Sul fiume ci sono pietre. Restare fermi le fa affondare.", rule: "Le pietre sul fiume affondano se Guacha ci resta sopra.", boss: null },
   { id: 8, name: "Collina del toast", story: "In cima il vento porta altri frutti. Restare fermi non serve.", rule: "Sulla collina il vento spinge Guacha, avanti e indietro.", boss: null },
   { id: 9, name: "Porta del frutteto", story: "Dietro la porta c'è il re. Prima bisogna arrivarci interi.", rule: "Davanti alla porta i frutti arrivano a coppie.", boss: null },
-  { id: 10, name: "Re della buccia", story: "Il re è un grappolo d'uva grande. Ha chiuso il frutteto, salta e lancia un seme. Tre salti sulla testa, poi Guacha può tornare a casa.", rule: "Quando lo prendi resta schiacciato 2 secondi. Poi riparte più svelto, e dopo il secondo colpo ancora di più.", boss: "Uva" },
+  { id: 10, name: "Re della buccia", story: "Il re è un grappolo d'uva grande. Ha chiuso il frutteto, salta e lancia un seme. Tre salti sulla testa, poi Guacha può tornare a casa.", rule: "Al primo colpo carica. Al secondo fa salti leggeri. Al terzo si agita e lancia più semi.", boss: "Uva" },
 ];
+
+export const WATER_START = 430;
+export const WATER_END = 1280;
+export const WATER_SURFACE = 248;
 
 export const DAILY_ROOM: RoomInfo = {
   id: DAILY_ROOM_ID,
-  name: "Stanza del giorno",
-  story: "Ogni giorno Guacha apre una stanza corta. Dentro ci sono un frutto che dorme, una pietra sul fiume e un po' di vento.",
-  rule: "È gratis, si può rifare finché non la finisci, e la prima vittoria del giorno dà 4 Guac.",
+  name: "Nuoto del giorno",
+  story: "Oggi Guacha parte dalla sabbia, entra in acqua e nuota fino alla spiaggia. I pesci nuotano come i frutti degli altri livelli.",
+  rule: "È gratis. In acqua Guacha nuota in avanti: su sale, giù scende. La bandiera sta sulla sabbia, fuori dall'acqua.",
   boss: null,
 };
+
+export function inWater(room: number, x: number) {
+  return room === DAILY_ROOM_ID && x >= WATER_START && x <= WATER_END;
+}
 
 export type Gap = { x: number; w: number };
 export type Pickup = { x: number; y: number; taken: boolean };
@@ -53,7 +61,7 @@ export type HeartDrop = { x: number; y: number; taken: boolean };
 export type Fly = { x: number; y: number; taken: boolean };
 export const MAX_HEARTS = 3;
 export type Shot = { x: number; y: number; vx: number; vy: number; alive: boolean };
-export type Foe = { x: number; dir: number; min: number; max: number; alive: boolean; awake: boolean; w: number; h: number; kind: number; behavior: number; cool: number; hidden: boolean };
+export type Foe = { x: number; dir: number; min: number; max: number; alive: boolean; awake: boolean; w: number; h: number; kind: number; behavior: number; cool: number; hidden: boolean; swim: boolean; swimY: number };
 export type Stone = { x: number; w: number; stood: number; sink: number };
 export type Block = { x: number; y: number; w: number; h: number; broken: boolean; brokenAt: number; prize: boolean };
 export type RunInput = { t: number; key: "left" | "right" | "jump" | "down" | "dash"; down: boolean };
@@ -116,6 +124,9 @@ export type RunState = {
   safeX: number;
   jumpHeld: boolean;
   crouch: boolean;
+  pound: boolean;
+  dash: boolean;
+  exitWalk: number;
   slide: number;
   slideMax: number;
   grabY: number;
@@ -248,7 +259,7 @@ function generatedRoom(room: number): RoomInfo {
       ? `${name}. Un frutto grande tiene il passaggio. Si batte saltandogli in testa, tre volte.`
       : `${name}. ${WORLDS[world - 1]?.place ?? "Un mondo nuovo"}.`,
     rule: boss
-      ? "Quando lo prendi resta schiacciato 2 secondi. Poi riparte più svelto, e dopo il secondo colpo ancora di più."
+      ? "Al primo colpo carica. Al secondo fa salti leggeri. Al terzo si agita e lancia più semi."
       : spec?.rule ?? "Attraversa il livello e arriva al palo.",
     boss,
   };
@@ -304,7 +315,7 @@ export function foeSpeed(room: number) {
 
 export function windAt(room: number, t: number) {
   if (room === 8) return Math.sin(t * 0.65) * 54;
-  if (room === DAILY_ROOM_ID) return Math.sin(t * 0.9) * 26;
+  if (room === DAILY_ROOM_ID) return 0;
   if (worldOf(room) === 4) return Math.sin(t * 0.55) * 28;
   if (worldOf(room) === 9) return Math.sin(t * 0.7) * 40;
   return 0;
@@ -350,7 +361,7 @@ function dressFoes(room: number, foes: Foe[]) {
 }
 
 function foe(x: number, min: number, max: number, awake: boolean, kind: number): Foe {
-  return { x, dir: 1, min, max, alive: true, awake, w: FOE_W, h: FOE_H, kind: kind % FRUIT_COUNT, behavior: 0, cool: 1, hidden: false };
+  return { x, dir: 1, min, max, alive: true, awake, w: FOE_W, h: FOE_H, kind: kind % FRUIT_COUNT, behavior: 0, cool: 1, hidden: false, swim: false, swimY: WORLD.ground };
 }
 
 const FOE_EDGE = 8;
@@ -600,18 +611,46 @@ function courseFromPlan(seed: string, room: number, plan: CoursePlan, boss: bool
 
 function buildDaily(seed: string) {
   const rand = rngFrom(`${seed}:${DAILY_ROOM_ID}`);
-  const length = 1180;
-  const gapW = 58 + rand() * 70;
-  const gaps: Gap[] = [{ x: 520, w: gapW }];
+  const length = 1680;
+  const gaps: Gap[] = [];
   const pickups: Pickup[] = [
-    { x: 240, y: WORLD.ground - 36, taken: false },
-    { x: 520 + gapW * 0.5, y: WORLD.ground - 108, taken: false },
-    { x: 900, y: WORLD.ground - 36, taken: false },
+    { x: 180, y: WORLD.ground - 36, taken: false },
+    { x: 320, y: WORLD.ground - 78, taken: false },
+    { x: 560, y: WATER_SURFACE + 36, taken: false },
+    { x: 740, y: WATER_SURFACE + 78, taken: false },
+    { x: 920, y: WATER_SURFACE + 42, taken: false },
+    { x: 1100, y: WATER_SURFACE + 70, taken: false },
+    { x: 1420, y: WORLD.ground - 36, taken: false },
   ];
-  const foes: Foe[] = [foe(150, 128, 176, true, 0), foe(340, 320, 372, false, 3), foe(760, 736, 790, true, 5)];
-  for (const item of foes) keepFoeOnGround(length, gaps, item);
+  const fish = (x: number, span: number, kind: number, depth: number, awake: boolean) => {
+    const made = foe(x, x - span, x + span, awake, kind);
+    made.swim = true;
+    made.swimY = WATER_SURFACE + depth + rand() * 10;
+    return made;
+  };
+  const foes: Foe[] = [
+    foe(150, 120, 190, true, 1),
+    fish(540, 46, 0, 52, true),
+    fish(720, 40, 3, 86, true),
+    fish(900, 52, 5, 48, false),
+    fish(1080, 44, 2, 92, true),
+  ];
+  keepFoeOnGround(length, gaps, foes[0]);
   dressFoes(DAILY_ROOM_ID, foes);
-  return { length, gaps, pickups, foes, stones: stonesFor(gaps), fly: { x: 430, y: WORLD.ground - 78, taken: false }, blocks: blocksFor(DAILY_ROOM_ID, length, gaps), heartDrops: heartsFor(seed, DAILY_ROOM_ID, length, gaps), boss: null };
+  return {
+    length,
+    gaps,
+    pickups,
+    foes,
+    stones: [],
+    fly: { x: 360, y: WORLD.ground - 78, taken: false },
+    blocks: blocksFor(DAILY_ROOM_ID, length, gaps),
+    heartDrops: [
+      { x: 260, y: WORLD.ground - 42, taken: false },
+      { x: 860, y: WATER_SURFACE + 58, taken: false },
+    ],
+    boss: null,
+  };
 }
 
 function solidSpot(length: number, gaps: Gap[], x: number) {
@@ -639,7 +678,7 @@ function heartsFor(seed: string, room: number, length: number, gaps: Gap[]): Hea
 
 function blocksFor(room: number, length: number, gaps: Gap[]): Block[] {
   const groups = room === DAILY_ROOM_ID
-    ? [{ x: 280, count: 2, lift: 0 }, { x: 780, count: 1, lift: 18 }]
+    ? [{ x: 250, count: 2, lift: 0 }]
     : [
       { x: 230, count: 2, lift: 0 },
       { x: 640, count: 1, lift: 22 },
@@ -747,6 +786,9 @@ export function createRun(seed: string, room: number): RunState {
     safeX: 36,
     jumpHeld: false,
     crouch: false,
+    pound: false,
+    dash: false,
+    exitWalk: 0,
     slide: 0,
     slideMax: 0,
     grabY: WORLD.ground,
@@ -841,6 +883,32 @@ function blockPlatform(state: RunState, _x: number, feet: number) {
   return state.blocks.find((block) => !block.broken && feetOnBlock(state, block) && Math.abs(feet - block.y) <= 3) ?? null;
 }
 
+function breakBlock(state: RunState, block: Block) {
+  if (block.broken) return;
+  block.broken = true;
+  block.brokenAt = state.t;
+  state.score += 8;
+  if (block.prize) {
+    state.coins += 1;
+    state.score += 10;
+  }
+}
+
+function landPound(state: RunState, previousY: number) {
+  for (const block of state.blocks) {
+    if (block.broken) continue;
+    if (!feetOnBlock(state, block)) continue;
+    if (previousY <= block.y + 8 && state.y >= block.y) {
+      breakBlock(state, block);
+      state.y = block.y;
+      state.vy = 40;
+      state.grounded = false;
+      return true;
+    }
+  }
+  return false;
+}
+
 function landOnBlock(state: RunState, previousY: number) {
   if (state.vy < 0) return false;
   for (const block of state.blocks) {
@@ -864,17 +932,17 @@ function bumpBlocks(state: RunState, bodyX: number, bodyY: number, bodyH: number
     if (!overlaps(bodyX, bodyY, width, bodyH, block.x, block.y, block.w, block.h)) continue;
     const standing = state.grounded && Math.abs(state.y - block.y) <= 3;
     if (standing) continue;
+    if (state.pound && state.vy > 0 && state.y >= block.y - 4 && state.y <= block.y + block.h) {
+      breakBlock(state, block);
+      state.vy = 60;
+      state.grounded = false;
+      continue;
+    }
     if (state.vy < 0 && bodyY <= block.y + block.h && bodyY + 10 >= block.y) {
-      block.broken = true;
-      block.brokenAt = state.t;
+      breakBlock(state, block);
       state.vy = 90;
       state.y = block.y + block.h + bodyH;
       state.grounded = false;
-      state.score += 8;
-      if (block.prize) {
-        state.coins += 1;
-        state.score += 10;
-      }
       continue;
     }
     if (state.y > block.y + 6 && state.y < block.y + block.h + bodyH - 4) {
@@ -893,14 +961,31 @@ function overlaps(ax: number, ay: number, aw: number, ah: number, bx: number, by
 }
 
 export function applyInput(state: RunState, input: RunInput) {
+  if (state.exitWalk > 0) return;
   if (input.key === "left") state.left = input.down;
   if (input.key === "right") state.right = input.down;
-  if (input.key === "down") state.crouch = input.down;
+  if (input.key === "dash") state.dash = input.down;
+  if (input.key === "down") {
+    state.crouch = input.down;
+    if (input.down && !state.grounded && state.alive && !state.won && !inWater(state.room, state.x)) {
+      state.pound = true;
+      state.vy = Math.max(state.vy, 640);
+    }
+  }
   if (input.key === "jump") state.jumpHeld = input.down;
-  if (input.key === "jump" && input.down && (state.grounded || state.coyote > 0) && state.alive && !state.won && !state.crouch) {
-    state.vy = WORLD.jump;
-    state.grounded = false;
-    state.coyote = 0;
+  if (input.key === "jump" && input.down && state.alive && !state.won) {
+    if (inWater(state.room, state.x)) {
+      state.vy = -280;
+      state.grounded = false;
+      state.pound = false;
+      return;
+    }
+    if ((state.grounded || state.coyote > 0) && !state.crouch) {
+      state.vy = WORLD.jump;
+      state.grounded = false;
+      state.coyote = 0;
+      state.pound = false;
+    }
   }
 }
 
@@ -933,11 +1018,26 @@ export function stepRun(state: RunState) {
   }
   if (state.won) return;
 
-  if (state.bossCheer > 0) {
-    state.bossCheer = Math.max(0, state.bossCheer - dt);
-    state.y = WORLD.ground - Math.abs(Math.sin(state.bossCheer * 9)) * 12;
-    state.vx = 0;
+  if (state.exitWalk > 0) {
+    state.exitWalk = Math.max(0, state.exitWalk - dt);
+    state.left = false;
+    state.right = true;
+    state.face = 1;
+    state.crouch = false;
+    state.pound = false;
+    state.vx = WORLD.speed * 0.92;
+    state.x += state.vx * dt;
+    state.y = WORLD.ground;
+    state.vy = 0;
+    state.grounded = true;
     followCamera(state);
+    if (state.x >= state.length - 64 || state.exitWalk <= 0) {
+      state.x = Math.min(state.x, state.length - 48);
+      state.won = true;
+      state.vx = 0;
+      state.exitWalk = 0;
+      state.score += 20;
+    }
     return;
   }
 
@@ -952,12 +1052,21 @@ export function stepRun(state: RunState) {
   }
 
   if (state.invuln > 0) state.invuln = Math.max(0, state.invuln - dt);
-  const crouched = state.crouch && state.grounded;
+  const swimming = inWater(state.room, state.x);
+  const crouched = state.crouch && state.grounded && !swimming;
   const move = crouched ? 0 : (state.right ? 1 : 0) - (state.left ? 1 : 0);
-  state.vx = move * WORLD.speed;
-  if (move !== 0) state.face = move;
+  const pace = WORLD.speed * (state.dash ? 1.28 : 1);
+  if (swimming) {
+    state.vx = pace * 0.78 + move * pace * 0.22;
+    state.face = 1;
+    state.pound = false;
+    state.grounded = false;
+  } else {
+    state.vx = state.pound ? 0 : move * pace;
+    if (move !== 0) state.face = move;
+  }
   state.x += state.vx * dt;
-  const wind = windAt(state.room, state.t);
+  const wind = swimming ? 0 : windAt(state.room, state.t);
   if (wind !== 0) state.x += wind * dt;
   if (state.boss?.alive && !state.fight) {
     if (state.bossIntro <= 0 && state.x >= state.boss.x - 150) {
@@ -988,21 +1097,44 @@ export function stepRun(state: RunState) {
     state.coyote = coyoteFor(state.room);
     state.vy = 30;
   }
-  if (!state.grounded) {
+  if (inWater(state.room, state.x)) {
+    state.grounded = false;
+    state.pound = false;
+    if (state.crouch) state.vy += 520 * dt;
+    else if (!state.jumpHeld) state.vy += 280 * dt;
+    state.vy *= 0.98;
+    state.y += state.vy * dt;
+    const floor = WORLD.ground - 34;
+    const ceiling = WATER_SURFACE + WORLD.playerH * 0.42;
+    if (state.y > floor) {
+      state.y = floor;
+      state.vy = Math.min(0, state.vy);
+    }
+    if (state.y < ceiling) {
+      state.y = ceiling;
+      state.vy = Math.max(0, state.vy);
+    }
+  } else if (!state.grounded) {
     const previousY = state.y;
-    state.vy += WORLD.gravity * dt;
-    if (state.fly?.taken && state.jumpHeld && state.vy > 86) state.vy = 86;
+    if (state.pound) state.vy = Math.max(state.vy + WORLD.gravity * dt, 780);
+    else state.vy += WORLD.gravity * dt;
+    if (state.fly?.taken && state.jumpHeld && state.vy > 86 && !state.pound) state.vy = 86;
     state.y += state.vy * dt;
     if (state.coyote > 0) state.coyote = Math.max(0, state.coyote - dt);
-    if (!landOnBlock(state, previousY) && state.vy >= 0 && state.y >= WORLD.ground && solidUnder(state, state.x)) {
+    if (state.pound && landPound(state, previousY)) {
+      state.pound = false;
+    } else if (!landOnBlock(state, previousY) && state.vy >= 0 && state.y >= WORLD.ground && solidUnder(state, state.x)) {
       state.y = WORLD.ground;
       state.vy = 0;
       state.grounded = true;
+      state.pound = false;
     }
   } else if (platform) {
     state.y = platform.y;
+    state.pound = false;
   } else {
     state.y = WORLD.ground;
+    state.pound = false;
   }
 
   if (state.grounded && stone && stoneUnder(state, state.x) === stone) {
@@ -1010,7 +1142,7 @@ export function stepRun(state: RunState) {
     if (stone.stood > 0.42) stone.sink += 52 * dt;
   }
 
-  if (state.y > WORLD.ground + 48) {
+  if (!inWater(state.room, state.x) && state.y > WORLD.ground + 48) {
     startFall(state);
     return;
   }
@@ -1031,6 +1163,38 @@ export function stepRun(state: RunState) {
     const sees = Math.abs(state.x - (foe.x + foe.w / 2)) < 168 && state.fall <= 0 && state.y < WORLD.ground + 8;
     const reach = state.x - (foe.x + foe.w / 2);
     const introHold = state.bossIntro > 0 && !state.fight;
+    if (foe.swim) {
+      foe.hidden = false;
+      if (sees && Math.abs(reach) > 8) foe.dir = reach < 0 ? -1 : 1;
+      const next = foe.x + foe.dir * foeSpeed(state.room) * (sees ? 1.05 : 0.7) * dt;
+      if (next > foe.min && next < foe.max) foe.x = next;
+      else foe.dir *= -1;
+      foe.swimY = WATER_SURFACE + 64 + Math.sin(state.t * 2.2 + foe.x * 0.02) * 28;
+      if (foe.behavior === 1) {
+        foe.cool -= dt;
+        if (foe.cool <= 0 && Math.abs(state.x - (foe.x + foe.w / 2)) < 240) {
+          const dir = state.x < foe.x + foe.w / 2 ? -1 : 1;
+          state.foeShots.push({
+            x: foe.x + foe.w / 2,
+            y: foe.swimY - foe.h * 0.62,
+            vx: dir * 148,
+            vy: -20,
+            alive: true,
+          });
+          foe.cool = 1.8;
+        }
+      }
+      const fishTop = foe.swimY - foe.h;
+      const fishHit = overlaps(bodyX, bodyY, WORLD.playerW * 0.7, bodyH, foe.x, fishTop, foe.w, foe.h);
+      if (!fishHit) continue;
+      if (state.vy > 40 && state.y <= fishTop + 22) {
+        foe.alive = false;
+        state.vy = -220;
+        state.grounded = false;
+        state.score += 15;
+      } else if (hurt(state)) return;
+      continue;
+    }
     if (introHold) {
       foe.hidden = false;
     } else if (foe.behavior === 2) {
@@ -1116,20 +1280,47 @@ export function stepRun(state: RunState) {
       if (boss.hurt <= 0 && boss.hits >= 3) {
         boss.alive = false;
         state.score += 40;
-        state.bossCheer = 3;
+        state.exitWalk = 4.2;
+        state.bossCheer = 0;
       }
     } else if (boss.hits >= 3) {
       boss.alive = false;
       state.score += 40;
-      state.bossCheer = 3;
+      state.exitWalk = 4.2;
+      state.bossCheer = 0;
     } else {
-      boss.wait -= dt;
-      if (boss.wait <= 0) boss.wait = boss.hits >= 2 ? 0.55 : boss.hits >= 1 ? 0.8 : 1.15;
-      const paused = boss.wait < 0.28;
-      if (!paused) boss.x += boss.dir * bossSpeed(boss.hits) * dt;
       const sizeNow = bossSize(state.room);
       const left = arenaStart(state.length) + 18;
       const right = state.length - sizeNow.w - 18;
+      boss.wait -= dt;
+      if (boss.hits <= 0) {
+        if (boss.wait <= 0) boss.wait = 1.15;
+        if (boss.wait >= 0.28) boss.x += boss.dir * bossSpeed(0) * dt;
+        boss.hopIn -= dt;
+        if (boss.lift <= 0 && boss.hopIn <= 0) {
+          boss.vy = -300;
+          boss.hopIn = 1.35;
+        }
+      } else if (boss.hits === 1) {
+        boss.dir = state.x < boss.x + sizeNow.w * 0.5 ? -1 : 1;
+        boss.x += boss.dir * 128 * dt;
+        boss.hopIn -= dt;
+        if (boss.lift <= 0 && boss.hopIn <= 0) {
+          boss.vy = -250;
+          boss.hopIn = 1.05;
+        }
+      } else {
+        if (boss.wait <= 0) {
+          boss.dir *= -1;
+          boss.wait = 0.42;
+        }
+        boss.x += boss.dir * 96 * dt;
+        boss.hopIn -= dt;
+        if (boss.lift <= 0 && boss.hopIn <= 0) {
+          boss.vy = -210;
+          boss.hopIn = 0.38;
+        }
+      }
       if (boss.x < left) {
         boss.x = left;
         boss.dir = 1;
@@ -1137,13 +1328,8 @@ export function stepRun(state: RunState) {
         boss.x = right;
         boss.dir = -1;
       }
-      boss.hopIn -= dt;
-      if (boss.lift <= 0 && boss.hopIn <= 0) {
-        boss.vy = boss.hits >= 2 ? -460 : boss.hits >= 1 ? -380 : -300;
-        boss.hopIn = boss.hits >= 2 ? 0.7 : boss.hits >= 1 ? 1 : 1.35;
-      }
       if (boss.lift > 0 || boss.vy < 0) {
-        boss.vy += WORLD.gravity * dt;
+        boss.vy += WORLD.gravity * (boss.hits >= 2 ? 0.72 : 1) * dt;
         boss.lift = Math.max(0, boss.lift - boss.vy * dt);
         if (boss.lift <= 0) {
           boss.lift = 0;
@@ -1153,14 +1339,17 @@ export function stepRun(state: RunState) {
       boss.throwIn -= dt;
       if (boss.throwIn <= 0) {
         const dir = state.x < boss.x ? -1 : 1;
-        boss.shots.push({
-          x: boss.x + bossSize(state.room).w * 0.5,
-          y: WORLD.ground - bossSize(state.room).h * 0.55 - boss.lift,
-          vx: dir * (boss.hits >= 2 ? 190 : boss.hits >= 1 ? 150 : 120),
-          vy: -240,
-          alive: true,
-        });
-        boss.throwIn = boss.hits >= 2 ? 0.9 : boss.hits >= 1 ? 1.25 : 1.7;
+        const shots = boss.hits >= 2 ? 2 : 1;
+        for (let shot = 0; shot < shots; shot += 1) {
+          boss.shots.push({
+            x: boss.x + sizeNow.w * 0.5,
+            y: WORLD.ground - sizeNow.h * 0.55 - boss.lift,
+            vx: dir * (boss.hits >= 2 ? 176 : boss.hits >= 1 ? 168 : 120),
+            vy: -240 - shot * 40,
+            alive: true,
+          });
+        }
+        boss.throwIn = boss.hits >= 2 ? 0.72 : boss.hits >= 1 ? 1.05 : 1.7;
       }
     }
     if (boss.alive) {
@@ -1238,7 +1427,7 @@ export function stepRun(state: RunState) {
   if (state.grounded && solidUnder(state, state.x)) state.safeX = state.x;
 
   const pole = poleX(state.length);
-  const bossBlocking = Boolean(state.boss?.alive) || state.bossCheer > 0;
+  const bossBlocking = Boolean(state.boss) || state.bossCheer > 0 || state.exitWalk > 0;
   if (!bossBlocking && Math.abs(state.x - pole) < 18 && state.y <= WORLD.ground + 2 && state.y >= WORLD.ground - POLE_H - 10) {
     const height = WORLD.ground - state.y;
     state.grabY = Math.min(WORLD.ground, state.y);
@@ -1280,7 +1469,7 @@ export function simulateRoom(seed: string, room: number, inputs: RunInput[], lim
   const state = createRun(seed, room);
   const cap = Math.max(0, Math.min(ROOM_MS, limitMs));
   let index = 0;
-  while (state.alive && !state.won && (state.t * 1000 < cap || state.bossCheer > 0)) {
+  while (state.alive && !state.won && (state.t * 1000 < cap || state.bossCheer > 0 || state.exitWalk > 0)) {
     const now = state.t * 1000;
     while (index < inputs.length && inputs[index].t <= now + 0.6) {
       applyInput(state, inputs[index]);

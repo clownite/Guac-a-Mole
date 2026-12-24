@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { AvocadoLogo } from "./Avocado";
 import { DAILY_SPOT, ROOM_PATH, RoomAtlas, WORLD_SPOTS } from "./WorldAtlas";
 import { calmTap } from "@/lib/haptic";
-import { pauseLevelSong, sfx, startDoorSong, startLevelSong, stopLevelSong, unlockAudio } from "@/lib/chiptune";
+import { pauseLevelSong, sfx, startDoorOpenSong, startDoorSong, startLevelSong, stopLevelSong, unlockAudio } from "@/lib/chiptune";
 import { cardById } from "@/lib/data";
 import {
   DAILY_ROOM_ID,
@@ -20,8 +20,12 @@ import {
   bossSize,
   createRun,
   entryCost,
+  inWater,
   pickupRadius,
   poleX,
+  WATER_END,
+  WATER_START,
+  WATER_SURFACE,
   roomInfo,
   stepRun,
   levelOf,
@@ -91,13 +95,14 @@ function GamePad({
   onUp: (down: boolean) => void;
   onDown: (down: boolean) => void;
   onGreen: (down: boolean) => void;
-  onRed: () => void;
+  onRed: (down: boolean) => void;
   onSelect: () => void;
   onStart: () => void;
 }) {
   const pad = useRef<HTMLDivElement>(null);
   const stick = useRef<{ id: number; dir: PadDir | null } | null>(null);
   const jump = useRef<number | null>(null);
+  const red = useRef<number | null>(null);
   const fire = (dir: PadDir, down: boolean) => {
     if (dir === "left") onLeft(down);
     else if (dir === "right") onRight(down);
@@ -182,7 +187,37 @@ function GamePad({
         <button type="button" className="gb-start" aria-label="Start" onPointerDown={(event) => { event.preventDefault(); onStart(); }} />
       </div>
       <div className="gb-ab">
-        <button type="button" className="gb-b" aria-label={play ? "Tasto rosso" : "Chiudi il messaggio"} onPointerDown={(event) => { event.preventDefault(); onRed(); }} />
+        <button
+          type="button"
+          className="gb-b"
+          aria-label={play ? "Tasto rosso" : "Chiudi il messaggio"}
+          onPointerDown={(event) => {
+            if (red.current !== null) return;
+            event.preventDefault();
+            event.currentTarget.setPointerCapture(event.pointerId);
+            red.current = event.pointerId;
+            event.currentTarget.setAttribute("data-held", "true");
+            onRed(true);
+          }}
+          onPointerUp={(event) => {
+            if (red.current !== event.pointerId) return;
+            red.current = null;
+            event.currentTarget.removeAttribute("data-held");
+            onRed(false);
+          }}
+          onPointerCancel={(event) => {
+            if (red.current !== event.pointerId) return;
+            red.current = null;
+            event.currentTarget.removeAttribute("data-held");
+            onRed(false);
+          }}
+          onLostPointerCapture={(event) => {
+            if (red.current !== event.pointerId) return;
+            red.current = null;
+            event.currentTarget.removeAttribute("data-held");
+            onRed(false);
+          }}
+        />
         <button
           type="button"
           className="gb-a"
@@ -392,6 +427,9 @@ const itemArt: {
   heart?: HTMLImageElement;
   wings?: HTMLImageElement;
   fly?: HTMLImageElement;
+  coin?: HTMLImageElement;
+  door?: HTMLImageElement;
+  beach?: HTMLImageElement;
 } = {};
 let flagArt: HTMLImageElement | null = null;
 
@@ -447,8 +485,18 @@ function loadOrchardArt() {
   itemArt.cube ??= loadImage("/game/cube.png");
   itemArt.heart ??= loadImage("/game/heart.png");
   itemArt.wings ??= loadImage("/game/wings.png");
-  itemArt.fly ??= loadImage("/game/fly-leaf.png");
+  itemArt.coin ??= loadImage("/game/coin.png");
+  itemArt.door ??= loadImage("/game/castle-door.jpg");
+  itemArt.beach ??= loadImage("/game/daily-beach.jpg");
   flagArt ??= loadImage("/game/flagpole.png");
+  for (let world = 1; world <= 10; world += 1) {
+    const map = new Image();
+    map.decoding = "async";
+    map.src = `/game/room-map-${world}.jpg`;
+  }
+  const overworld = new Image();
+  overworld.decoding = "async";
+  overworld.src = "/game/overworld.jpg";
 }
 
 function artReady(image: HTMLImageElement | undefined): image is HTMLImageElement {
@@ -1152,7 +1200,60 @@ function drawPaintedWorld(ctx: CanvasRenderingContext2D, room: number, camera: n
   ctx.fillRect(glowX - 130, 0, 220, 180);
 }
 
+function drawDailyBeach(ctx: CanvasRenderingContext2D, camera: number, time: number) {
+  const beach = itemArt.beach;
+  if (artReady(beach)) {
+    const shift = (camera * 0.12) % 60;
+    ctx.drawImage(beach, -shift, 0, WORLD.width + 70, WORLD.ground - 8);
+  } else {
+    ctx.fillStyle = "#8fd0ef";
+    ctx.fillRect(0, 0, WORLD.width, WORLD.ground);
+  }
+  const sand = ctx.createLinearGradient(0, WORLD.ground - 28, 0, WORLD.height);
+  sand.addColorStop(0, "#f3d7a0");
+  sand.addColorStop(0.45, "#e2b56a");
+  sand.addColorStop(1, "#c4924e");
+  ctx.fillStyle = sand;
+  ctx.fillRect(0, WORLD.ground - 10, WORLD.width, WORLD.height - WORLD.ground + 10);
+  ctx.fillStyle = "#fff4d2";
+  ctx.fillRect(0, WORLD.ground - 10, WORLD.width, 3);
+
+  const waterLeft = WATER_START - camera;
+  const waterRight = WATER_END - camera;
+  const left = Math.max(-8, waterLeft);
+  const right = Math.min(WORLD.width + 8, waterRight);
+  if (right > left) {
+    const water = ctx.createLinearGradient(0, WATER_SURFACE, 0, WORLD.ground + 8);
+    water.addColorStop(0, "#8eecffcc");
+    water.addColorStop(0.35, "#2aa7d4d8");
+    water.addColorStop(1, "#0d5f86ee");
+    ctx.fillStyle = water;
+    ctx.fillRect(left, WATER_SURFACE, right - left, WORLD.ground - WATER_SURFACE + 4);
+    ctx.strokeStyle = "#f4feff";
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    for (let x = left; x <= right; x += 7) {
+      const y = WATER_SURFACE + Math.sin(time * 3.2 + (x + camera) * 0.045) * 3.2;
+      if (x === left) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+    ctx.fillStyle = "#ffffff55";
+    for (let i = 0; i < 7; i += 1) {
+      const bx = left + ((time * 28 + i * 46 + camera * 0.2) % Math.max(40, right - left));
+      const by = WATER_SURFACE + 28 + ((i * 17) % 70);
+      ctx.beginPath();
+      ctx.arc(bx, by, 2 + (i % 3), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+}
+
 function drawBackdrop(ctx: CanvasRenderingContext2D, room: number, camera: number, time: number) {
+  if (room === DAILY_ROOM_ID) {
+    drawDailyBeach(ctx, camera, time);
+    return;
+  }
   if (room > 10 && room !== DAILY_ROOM_ID) {
     const world = worldOf(room);
     if (worldReady(world)) drawPaintedWorld(ctx, room, camera, time);
@@ -1525,6 +1626,28 @@ function drawWings(ctx: CanvasRenderingContext2D, x: number, y: number, time: nu
   ctx.restore();
 }
 
+function drawPixelFish(ctx: CanvasRenderingContext2D, x: number, y: number, dir: number, time: number, kind: number) {
+  const colors = ["#f2d24a", "#ff7a4a", "#4ec4ff", "#7dffb3", "#ff8ad4", "#ffe08a"];
+  const body = colors[kind % colors.length];
+  const flap = Math.sin(time * 8 + x) > 0 ? 1 : 0;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(dir < 0 ? -1 : 1, 1);
+  ctx.fillStyle = "#083044";
+  ctx.fillRect(-16, -6, 28, 14);
+  ctx.fillStyle = body;
+  ctx.fillRect(-14, -4, 24, 10);
+  ctx.fillRect(8, -7 - flap, 8, 6);
+  ctx.fillRect(8, 3 + flap, 8, 6);
+  ctx.fillStyle = "#fffef4";
+  ctx.fillRect(4, -2, 4, 4);
+  ctx.fillStyle = "#1a1020";
+  ctx.fillRect(6, -1, 2, 2);
+  ctx.fillStyle = "#ffffffaa";
+  ctx.fillRect(-8, -2, 6, 2);
+  ctx.restore();
+}
+
 function drawRun(
   ctx: CanvasRenderingContext2D,
   state: RunState,
@@ -1624,47 +1747,25 @@ function drawRun(
     if (x < -20 || x > WORLD.width + 20) continue;
     const near = Math.hypot(pickup.x - state.x, pickup.y - (state.y - WORLD.playerH * 0.45));
     const hidden = (state.room === 6 || worldOf(state.room) === 3) && near > pickupRadius(state.room) + 48;
-    const radius = hidden ? 8 : 13;
+    const radius = hidden ? 8 : 14;
     const bob = Math.sin(time * 4 + pickup.x * 0.04) * 1.6;
     const cy = pickup.y + bob;
+    const spin = 0.28 + Math.abs(Math.cos(time * 5 + pickup.x * 0.03)) * 0.72;
     ctx.save();
     ctx.globalAlpha = hidden ? 0.5 : 1;
-    const glow = ctx.createRadialGradient(x, cy, 2, x, cy, radius + 8);
-    glow.addColorStop(0, "#f7ee0088");
-    glow.addColorStop(1, "#f7ee0000");
-    ctx.fillStyle = glow;
-    ctx.beginPath();
-    ctx.arc(x, cy, radius + 8, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = "#6d8f22";
-    ctx.beginPath();
-    ctx.ellipse(x, cy + 1, radius * 0.72, radius, 0, 0, Math.PI * 2);
-    ctx.fill();
-    const skin = ctx.createRadialGradient(x - 3, cy - 4, 1, x, cy, radius);
-    skin.addColorStop(0, "#f4ffb0");
-    skin.addColorStop(0.45, "#c6e24a");
-    skin.addColorStop(1, "#6f9a28");
-    ctx.fillStyle = skin;
-    ctx.beginPath();
-    ctx.ellipse(x, cy, radius * 0.62, radius * 0.86, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = "#f7ee00";
-    ctx.beginPath();
-    ctx.ellipse(x, cy + 1, radius * 0.28, radius * 0.36, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = "#8a5a12";
-    ctx.beginPath();
-    ctx.ellipse(x, cy + 1.5, radius * 0.16, radius * 0.2, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = "#3f7a28";
-    ctx.beginPath();
-    ctx.ellipse(x + 1, cy - radius * 0.78, 3.2, 1.6, -0.6, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = "#fffef2";
-    ctx.beginPath();
-    ctx.ellipse(x - 3, cy - 4, 2.1, 1.3, -0.5, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.translate(x, cy);
+    ctx.scale(spin, 1);
+    if (artReady(itemArt.coin)) {
+      const size = radius * 2.15;
+      ctx.drawImage(itemArt.coin, -size / 2, -size / 2, size, size);
+    } else {
+      drawGoldCoin(ctx, 0, 0, radius, time);
+    }
     ctx.restore();
+    if (!hidden && Math.sin(time * 7 + pickup.x) > 0.72) {
+      ctx.fillStyle = "#fff8d0";
+      ctx.fillRect(x + 8, cy - 10, 2, 2);
+    }
   }
 
   for (const block of state.blocks) {
@@ -1753,40 +1854,12 @@ function drawRun(
   if (state.fly && !state.fly.taken) {
     const x = state.fly.x - state.camera;
     if (x > -28 && x < WORLD.width + 28) {
-      const sway = Math.sin(time * 3.2) * 0.18;
       ctx.save();
       ctx.translate(x, state.fly.y + Math.sin(time * 2.4) * 3);
-      ctx.rotate(sway);
-      if (artReady(itemArt.fly)) {
-        const height = 40;
-        const width = height * (itemArt.fly.naturalWidth / itemArt.fly.naturalHeight);
-        ctx.drawImage(itemArt.fly, -width / 2, -height / 2, width, height);
-      } else {
-        ctx.fillStyle = "#3fbf62";
-        ctx.beginPath();
-        ctx.moveTo(0, -16);
-        ctx.quadraticCurveTo(16, -8, 12, 8);
-        ctx.quadraticCurveTo(4, 16, 0, 18);
-        ctx.quadraticCurveTo(-4, 16, -12, 8);
-        ctx.quadraticCurveTo(-16, -8, 0, -16);
-        ctx.fill();
-        ctx.strokeStyle = "#1d6b34";
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.moveTo(0, -12);
-        ctx.lineTo(0, 14);
-        ctx.moveTo(0, -2);
-        ctx.lineTo(7, 4);
-        ctx.moveTo(0, 2);
-        ctx.lineTo(-7, 8);
-        ctx.stroke();
-        ctx.strokeStyle = "#8a5a22";
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(0, 16);
-        ctx.quadraticCurveTo(2, 22, 0, 26);
-        ctx.stroke();
-      }
+      ctx.font = "32px serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("🪽", 0, 0);
       ctx.restore();
     }
   }
@@ -1798,8 +1871,12 @@ function drawRun(
     const drawH = 52;
     const drawW = 52;
     const drawX = x + foe.w / 2 - drawW / 2;
-    const drawY = WORLD.ground - drawH;
+    const drawY = (foe.swim ? foe.swimY : WORLD.ground) - drawH;
     if (foe.hidden) continue;
+    if (foe.swim) {
+      drawPixelFish(ctx, x + foe.w / 2, foe.swimY - 18, foe.dir, time, foe.kind);
+      continue;
+    }
     const art = fruits?.[foe.kind % FRUIT_COUNT];
     ctx.save();
     if (!foe.awake) ctx.globalAlpha = 0.72;
@@ -1870,8 +1947,22 @@ function drawRun(
     ctx.fill();
   }
 
-  if (!state.boss?.alive && state.bossCheer <= 0) {
+  if (!state.boss && state.bossCheer <= 0 && state.exitWalk <= 0) {
     drawFlagpole(ctx, state, time);
+  }
+  if (state.exitWalk > 0 && Math.floor(time * 4) % 2 === 0) {
+    ctx.save();
+    ctx.fillStyle = "#fff6c8";
+    ctx.strokeStyle = "#3a2410";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(WORLD.width - 46, 196);
+    ctx.lineTo(WORLD.width - 22, 210);
+    ctx.lineTo(WORLD.width - 46, 224);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
   }
 
   if (juice) {
@@ -1910,7 +2001,7 @@ function drawRun(
   ctx.restore();
   const facing = state.slide > 0 || state.celebrate > 0 || state.bossCheer > 0 || state.face >= 0 ? 1 : -1;
   const wingX = x + (state.slide > 0 ? 10 : 0);
-  const tilt = state.fall > 0 ? Math.min(0.8, (2 - state.fall) * 0.5) : wave;
+  const tilt = state.pound ? state.t * 16 : inWater(state.room, state.x) ? Math.sin(state.t * 8) * 0.18 : state.fall > 0 ? Math.min(0.8, (2 - state.fall) * 0.5) : wave;
   const steadyWings = state.slide > 0 || state.celebrate > 0 || state.bossCheer > 0;
   if (state.fly?.taken && state.fall <= 0) {
     ctx.save();
@@ -1956,174 +2047,87 @@ function drawDoorShort(
 ) {
   const filled = Math.max(0, Math.min(10, coins));
   const slot = Math.max(0, Math.min(9, world - 1));
+  const seatedAt = 4.6;
   ctx.imageSmoothingEnabled = true;
-  const sky = ctx.createLinearGradient(0, 0, 0, WORLD.height);
-  sky.addColorStop(0, "#1a0a28");
-  sky.addColorStop(0.55, "#12081c");
-  sky.addColorStop(1, "#07040c");
-  ctx.fillStyle = sky;
-  ctx.fillRect(0, 0, WORLD.width, WORLD.height);
-  for (let i = 0; i < 28; i += 1) {
-    const twinkle = 0.25 + Math.abs(Math.sin(time * 1.4 + i)) * 0.55;
-    ctx.fillStyle = `rgba(255, 236, 180, ${twinkle})`;
-    ctx.fillRect(8 + (i * 47) % 344, 10 + (i * 19) % 150, i % 4 === 0 ? 2 : 1, i % 4 === 0 ? 2 : 1);
+  if (artReady(itemArt.door)) {
+    const scale = Math.max(WORLD.width / itemArt.door.naturalWidth, WORLD.height / itemArt.door.naturalHeight);
+    const dw = itemArt.door.naturalWidth * scale;
+    const dh = itemArt.door.naturalHeight * scale;
+    ctx.drawImage(itemArt.door, (WORLD.width - dw) / 2, (WORLD.height - dh) / 2, dw, dh);
+  } else {
+    ctx.fillStyle = "#1a120c";
+    ctx.fillRect(0, 0, WORLD.width, WORLD.height);
   }
-  ctx.fillStyle = "#1c1228";
-  ctx.beginPath();
-  ctx.moveTo(0, 250);
-  ctx.lineTo(70, 168);
-  ctx.lineTo(150, 236);
-  ctx.lineTo(230, 150);
-  ctx.lineTo(360, 228);
-  ctx.lineTo(360, 332);
-  ctx.lineTo(0, 332);
-  ctx.fill();
-  const floor = ctx.createLinearGradient(0, 318, 0, WORLD.height);
-  floor.addColorStop(0, "#3a2a22");
-  floor.addColorStop(1, "#161018");
-  ctx.fillStyle = floor;
-  ctx.fillRect(0, 318, WORLD.width, 122);
-  ctx.strokeStyle = "#6a5340";
-  ctx.lineWidth = 1;
-  for (let row = 0; row < 5; row += 1) {
-    const y = 328 + row * 18;
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(WORLD.width, y);
-    ctx.stroke();
-    for (let x = (row % 2) * 22; x < WORLD.width; x += 44) {
-      ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.lineTo(x, y + 18);
-      ctx.stroke();
-    }
-  }
-  const torch = (x: number) => {
-    ctx.fillStyle = "#4a3424";
-    ctx.fillRect(x, 168, 8, 150);
-    const flame = ctx.createRadialGradient(x + 4, 158, 2, x + 4, 162, 28);
-    flame.addColorStop(0, "#fff4c0");
-    flame.addColorStop(0.35, "#ffb24a");
-    flame.addColorStop(1, "#ff7a1800");
-    ctx.fillStyle = flame;
-    ctx.beginPath();
-    ctx.arc(x + 4, 160 + Math.sin(time * 9 + x) * 2, 26, 0, Math.PI * 2);
-    ctx.fill();
-  };
-  torch(28);
-  torch(318);
-  ctx.fillStyle = "#f4e9ff";
+  ctx.fillStyle = "#00000055";
+  ctx.fillRect(0, 0, WORLD.width, 36);
+  ctx.fillStyle = "#fff6d0";
   ctx.font = "700 13px Fredoka, sans-serif";
   ctx.textAlign = "left";
-  ctx.fillText(`Porta ${filled}/10`, 24, 28);
-  const doorX = 198;
-  const doorY = 96;
-  const doorW = 124;
-  const doorH = 222;
-  const swing = opened && time > 5.5 ? Math.min(1, (time - 5.5) / 1.2) : 0;
-  const shake = !opened && time > 4.6 && time < 6.2 ? Math.sin(time * 28) * 2.2 : 0;
-  const slotAt = (index: number) => ({
-    x: doorX + 28 + (index % 2) * 42 + shake,
-    y: doorY + 46 + Math.floor(index / 2) * 30,
-  });
-  ctx.fillStyle = "#2a1a12";
-  ctx.fillRect(doorX - 16 + shake, doorY - 8, 14, doorH + 28);
-  ctx.fillRect(doorX + doorW + 2 + shake, doorY - 8, 14, doorH + 28);
-  ctx.fillStyle = "#c9a15a";
-  ctx.beginPath();
-  ctx.moveTo(doorX - 18 + shake, doorY + 18);
-  ctx.quadraticCurveTo(doorX + doorW / 2 + shake, doorY - 46, doorX + doorW + 18 + shake, doorY + 18);
-  ctx.lineTo(doorX + doorW + 18 + shake, doorY + 28);
-  ctx.quadraticCurveTo(doorX + doorW / 2 + shake, doorY - 28, doorX - 18 + shake, doorY + 28);
-  ctx.fill();
-  ctx.fillStyle = swing > 0 ? "#ffe27a" : "#09060e";
-  ctx.globalAlpha = swing > 0 ? 0.45 + swing * 0.5 : 1;
-  ctx.fillRect(doorX + shake, doorY, doorW, doorH);
-  ctx.globalAlpha = 1;
-  const leaf = Math.max(16, Math.round(doorW * (1 - swing * 0.82)));
-  const wood = ctx.createLinearGradient(doorX, doorY, doorX + leaf, doorY);
-  wood.addColorStop(0, "#7a4a28");
-  wood.addColorStop(0.5, "#5a3218");
-  wood.addColorStop(1, "#3a2010");
-  ctx.fillStyle = wood;
-  ctx.fillRect(doorX + shake, doorY, leaf, doorH);
-  ctx.strokeStyle = "#2a160c";
-  ctx.lineWidth = 3;
-  ctx.strokeRect(doorX + 8 + shake, doorY + 16, Math.max(0, leaf - 16), doorH - 32);
-  if (swing < 0.25) {
-    ctx.strokeStyle = "#c9a15a";
+  ctx.fillText(`Porta ${filled}/10`, 16, 24);
+
+  const ring = (index: number) => {
+    const angle = -Math.PI * 0.92 + (index / 9) * Math.PI * 1.84;
+    return {
+      x: 180 + Math.cos(angle) * 118,
+      y: 214 + Math.sin(angle) * 132,
+    };
+  };
+  for (let i = 0; i < 10; i += 1) {
+    const spot = ring(i);
+    const seated = i < filled && !(i === slot && time < seatedAt && !waiting);
+    ctx.beginPath();
+    ctx.arc(spot.x, spot.y, 13, 0, Math.PI * 2);
+    ctx.fillStyle = seated ? "#f7ee0044" : "#140c08aa";
+    ctx.fill();
+    ctx.strokeStyle = seated ? "#ffe27a" : "#f0d7a2";
     ctx.lineWidth = 2;
-    ctx.strokeRect(doorX + 14 + shake, doorY + 24, Math.max(0, leaf - 28), 78);
-    ctx.strokeRect(doorX + 14 + shake, doorY + 112, Math.max(0, leaf - 28), 86);
-    for (let i = 0; i < 10; i += 1) {
-      const spot = slotAt(i);
-      const seated = i < filled && !(i === slot && time < 4.4 && !waiting);
-      ctx.fillStyle = "#1a100c";
-      ctx.beginPath();
-      ctx.arc(spot.x, spot.y, 11, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = "#8a6230";
-      ctx.lineWidth = 2;
-      ctx.stroke();
-      if (seated) drawGoldCoin(ctx, spot.x, spot.y, 8, time + i);
+    ctx.stroke();
+    if (seated) {
+      if (artReady(itemArt.coin)) ctx.drawImage(itemArt.coin, spot.x - 10, spot.y - 10, 20, 20);
+      else drawGoldCoin(ctx, spot.x, spot.y, 8, time + i);
     }
   }
-  ctx.fillStyle = "#f0d48a";
-  ctx.beginPath();
-  ctx.arc(doorX + Math.max(10, leaf - 18) + shake, doorY + 128, 4, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = "#0006";
-  ctx.beginPath();
-  ctx.ellipse(70, 324, 28, 7, 0, 0, Math.PI * 2);
-  ctx.fill();
+
   if (logo && logo.complete && logo.naturalWidth > 0) {
-    ctx.drawImage(logo, 42, 248, WORLD.playerW, WORLD.playerH);
+    ctx.drawImage(logo, 18, 332, WORLD.playerW * 0.72, WORLD.playerH * 0.72);
   }
-  if (!waiting && filled > 0 && time < 4.4) {
-    const p = Math.min(1, Math.max(0, (time - 1.05) / 3.2));
-    const target = slotAt(slot);
-    const cx = 86 + (target.x - 86) * p;
-    const cy = 250 - Math.sin(p * Math.PI) * 86 + (target.y - 250) * p;
-    const spin = 0.35 + Math.abs(Math.cos(p * Math.PI * 4)) * 0.65;
+
+  if (!waiting && filled > 0 && time < seatedAt) {
+    const loop = time * 2.4;
+    const target = ring(slot);
+    const arrive = Math.max(0, Math.min(1, (time - 3.3) / 1.3));
+    const orbitX = 180 + Math.cos(loop) * 78;
+    const orbitY = 210 + Math.sin(loop * 1.15) * 54;
+    const cx = orbitX + (target.x - orbitX) * arrive;
+    const cy = orbitY + (target.y - orbitY) * arrive;
+    const spin = 0.22 + Math.abs(Math.cos(time * 9)) * 0.78;
     ctx.save();
     ctx.translate(cx, cy);
     ctx.scale(spin, 1);
-    drawGoldCoin(ctx, 0, 0, 11, time);
+    if (artReady(itemArt.coin)) ctx.drawImage(itemArt.coin, -14, -14, 28, 28);
+    else drawGoldCoin(ctx, 0, 0, 12, time);
     ctx.restore();
-    if (p > 0.92) {
-      ctx.fillStyle = "#fff6b0";
-      for (let i = 0; i < 6; i += 1) {
-        const a = time * 8 + i;
-        ctx.fillRect(target.x + Math.cos(a) * 16, target.y + Math.sin(a) * 12, 2, 2);
-      }
-    }
   }
-  if (opened && fruit && fruit.complete && fruit.naturalWidth > 0 && time > 6.5) {
-    const rise = Math.min(1, (time - 6.5) / 0.9);
-    const glow = ctx.createRadialGradient(178, 230, 8, 178, 230, 48);
-    glow.addColorStop(0, "#fff6b088");
-    glow.addColorStop(1, "#fff6b000");
-    ctx.fillStyle = glow;
-    ctx.beginPath();
-    ctx.arc(178, 236 - rise * 20, 46, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.drawImage(fruit, 148, 206 - rise * 42, 62, 72);
+
+  if (opened && time > seatedAt) {
+    ctx.fillStyle = "#ffe27a55";
+    ctx.fillRect(118, 150, 124, 180);
   }
-  ctx.fillStyle = "#f7ee00";
-  ctx.font = "700 15px Fredoka, sans-serif";
+  if (opened && fruit && fruit.complete && fruit.naturalWidth > 0 && time > 6.2) {
+    const rise = Math.min(1, (time - 6.2) / 0.9);
+    ctx.drawImage(fruit, 150, 188 - rise * 36, 62, 72);
+  }
+  ctx.fillStyle = "#fff6d0";
+  ctx.font = "700 14px Fredoka, sans-serif";
   ctx.textAlign = "center";
   const line = waiting
     ? "La moneta aspetta il salvataggio."
-    : opened && time > 6.3
-      ? fruit
-        ? "La porta si apre. Esce una carta."
-        : "La porta si apre. I frutti sono già tuoi."
-      : time > 4.5
-        ? opened
-          ? "Le dieci monete sono nella porta."
-          : `La porta resta chiusa. ${filled}/10`
-        : "Una moneta esce dal boss.";
-  ctx.fillText(line, WORLD.width / 2, 404);
+    : time >= seatedAt
+      ? opened
+        ? fruit ? "La porta si apre. Esce una carta." : "La moneta è entrata nel castello."
+        : `La moneta è nel cerchio. ${filled}/10`
+      : "La moneta gira intorno alla porta.";
+  ctx.fillText(line, WORLD.width / 2, 418);
 }
 
 function drawGoldCoin(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number, time: number) {
@@ -2280,7 +2284,7 @@ export function AvocadoRun({
     const ctx = canvas.getContext("2d", { alpha: false });
     if (!ctx) return;
     const coarse = window.matchMedia("(pointer: coarse)").matches;
-    const ratio = Math.min(coarse ? 1.5 : 2, window.devicePixelRatio || 1);
+    const ratio = Math.min(coarse ? 1.15 : 1.5, window.devicePixelRatio || 1);
     canvas.width = Math.round(WORLD.width * ratio);
     canvas.height = Math.round(WORLD.height * ratio);
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
@@ -2306,11 +2310,14 @@ export function AvocadoRun({
           sfx("cheer");
         }
         paint();
+        const bossExit = Boolean(run.state.boss) || run.state.exitWalk > 0;
         const animating = run.state.slide > 0 || run.state.celebrate > 0;
-        if (animating || now - started < 3200) frame = requestAnimationFrame(tickScene);
+        if (!bossExit && (animating || now - started < 3200)) frame = requestAnimationFrame(tickScene);
         else {
           stopLevelSong();
-          setPhase(levelOf(room) === 10 && room !== DAILY_ROOM_ID ? "short" : "clear");
+          if (levelOf(room) === 10 && room !== DAILY_ROOM_ID) setPhase("short");
+          else if (levelOf(room) === 5 && room !== DAILY_ROOM_ID) setPhase("scene");
+          else setPhase("clear");
         }
       };
       frame = requestAnimationFrame(tickScene);
@@ -2324,11 +2331,17 @@ export function AvocadoRun({
       let alive = true;
       let playFrom = 0;
       startDoorSong();
+      let openedSong = false;
       const tickShort = (now: number) => {
         if (!alive) return;
         const done = resultRef.current;
         const waiting = busyRef.current || !done;
         if (!waiting && playFrom === 0) playFrom = now;
+        if (!waiting && playFrom > 0 && !openedSong && (now - playFrom) / 1000 >= 4.6) {
+          openedSong = true;
+          startDoorOpenSong();
+          sfx("coin");
+        }
         const fruitId = done?.fruitCard ? cardById(done.fruitCard)?.fruit : undefined;
         const fruitIndex = fruitId === "lemon" ? 0 : fruitId === "grape" ? 3 : fruitId === "cherry" ? 5 : -1;
         const fruit = fruitIndex >= 0 ? fruitArtRef.current?.[fruitIndex] ?? null : null;
@@ -2346,7 +2359,9 @@ export function AvocadoRun({
         if (!ready) frame = requestAnimationFrame(tickShort);
         else {
           stopLevelSong();
-          setPhase("clear");
+          const next = done?.worldsReset ? 1 : room + 1;
+          if (!done?.error && done?.won && next <= LAST_ROOM) void begin(next);
+          else setPhase("clear");
         }
       };
       frame = requestAnimationFrame(tickShort);
@@ -2414,6 +2429,10 @@ export function AvocadoRun({
         event.preventDefault();
         push("down", down);
       }
+      if (event.code === "KeyX" || event.code === "ShiftLeft") {
+        event.preventDefault();
+        push("dash", down);
+      }
     };
     window.addEventListener("keydown", onKey);
     window.addEventListener("keyup", onKey);
@@ -2432,7 +2451,7 @@ export function AvocadoRun({
       acc += Math.min(100, now - last);
       last = now;
       const state = run.state;
-      while (acc >= STEP_MS && state.alive && !state.won && (state.t * 1000 < ROOM_MS || state.bossCheer > 0)) {
+      while (acc >= STEP_MS && state.alive && !state.won && (state.t * 1000 < ROOM_MS || state.bossCheer > 0 || state.exitWalk > 0)) {
         const time = state.t * 1000;
         while (run.taken < run.inputs.length && run.inputs[run.taken].t <= time + 0.6) {
           applyInput(state, run.inputs[run.taken]);
@@ -2529,7 +2548,14 @@ export function AvocadoRun({
           } else if (typeof done.doorCoins === "number") {
             setDoorHave(done.doorCoins);
           }
-          if (done.error) setNote(done.error);
+          if (done.error) {
+            setNote(done.error);
+            if (levelOf(room) === 5) setPhase("clear");
+          } else if (done.won && room !== DAILY_ROOM_ID && levelOf(room) === 5) {
+            void begin(room + 1);
+          } else if (levelOf(room) === 5) {
+            setPhase("clear");
+          }
         }).catch(() => {
           setBusy(false);
           setNote("Il punteggio non si è salvato. Riprova.");
@@ -2580,25 +2606,27 @@ export function AvocadoRun({
     setPhase("story");
   }
 
-  async function begin() {
+  async function begin(nextRoom = room) {
     setBusy(true);
     setNote("");
     setResult(null);
     setPaid(null);
-    const started = await onStart(room);
+    setRoom(nextRoom);
+    const started = await onStart(nextRoom);
     setBusy(false);
     if (!started.token || !started.seed) {
       setNote(started.error || "La partita non è partita. Riprova.");
+      setPhase("story");
       return;
     }
     held.current = { left: false, right: false };
     setPaused(false);
-    runRef.current = { token: started.token, seed: started.seed, inputs: [], taken: 0, state: createRun(started.seed, room) };
+    runRef.current = { token: started.token, seed: started.seed, inputs: [], taken: 0, state: createRun(started.seed, nextRoom) };
     juiceRef.current = { bursts: [], squash: 0, grounded: true, coins: 0, hearts: 1, heartsTaken: 0, hits: 0, fly: false, scene: 0, bell: false, breaks: 0, fall: 0, foes: runRef.current.state.foes.length, intro: false, cheer: false };
     setHud({ score: 0, coins: 0, hearts: 1 });
     setPaid(Number(started.paid) || 0);
     unlockAudio();
-    startLevelSong(room);
+    startLevelSong(nextRoom);
     setPhase("count");
   }
 
@@ -2711,7 +2739,7 @@ export function AvocadoRun({
               onUp={(down) => { if (down) { setNote(""); if (mapWorld === null) setWorldPick((value) => Math.min(10, value + 1)); else setCursor((value) => stepCursor(value, 1)); beep(360, 0.04); } }}
               onDown={(down) => { if (down) { setNote(""); if (mapWorld === null) setWorldPick((value) => Math.max(1, value - 1)); else setCursor((value) => stepCursor(value, -1)); beep(360, 0.04); } }}
               onGreen={(down) => { if (down) { beep(520, 0.06); if (mapWorld === null) openWorld(worldPick); else choose(cursor); } }}
-              onRed={() => { if (mapWorld !== null) setMapWorld(null); else setNote(""); }}
+              onRed={(down) => { if (!down) return; if (mapWorld !== null) setMapWorld(null); else setNote(""); }}
               onSelect={() => { choose(DAILY_ROOM_ID); beep(420, 0.05); }}
               onStart={() => { beep(520, 0.06); if (mapWorld === null) openWorld(worldPick); else choose(cursor); }}
             />
@@ -2752,7 +2780,7 @@ export function AvocadoRun({
           <div className="run-play">
             <div className="run-hud">
               <span><b>{hud.score}</b> punti</span>
-              <span><b>{hud.coins}</b> Guac</span>
+              <span><b>{hud.coins}</b> gettoni</span>
               <span><b>{"♥".repeat(Math.max(0, hud.hearts)) || "♡"}</b> cuori</span>
               <span><b>{room === DAILY_ROOM_ID ? "Oggi" : `${worldOf(room)}-${levelOf(room)}`}</b> stanza</span>
             </div>
@@ -2773,7 +2801,7 @@ export function AvocadoRun({
                 onUp={(down) => { if (!pausedRef.current) pushHold("jump", down); }}
                 onDown={(down) => { if (!pausedRef.current) pushHold("down", down); }}
                 onGreen={(down) => { if (!pausedRef.current) pushHold("jump", down); }}
-                onRed={() => undefined}
+                onRed={(down) => { if (!pausedRef.current) pushHold("dash", down); }}
                 onSelect={() => {
                   if (phase !== "play") return;
                   held.current = { left: false, right: false };

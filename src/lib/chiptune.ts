@@ -7,6 +7,7 @@ type Song = {
 };
 
 const DOOR_SONG = 200;
+const DOOR_OPEN_SONG = 201;
 const HORROR: Song = {
   bpm: 52,
   horror: true,
@@ -89,8 +90,16 @@ function shiftSong(song: Song, steps: number, bpm: number): Song {
   return { bpm, lead: song.lead.map(lift), harmony: song.harmony.map(lift), bass: song.bass.map(lift) };
 }
 
+const DOOR_OPEN: Song = {
+  bpm: 96,
+  lead: [72, 76, 79, 84, 79, 76, 72, 0, 74, 77, 81, 86, 81, 77, 74, 0, 76, 79, 84, 88, 84, 79, 76, 0, 72, 0, 76, 0, 79, 0, 84, 0],
+  harmony: [64, 0, 67, 0, 71, 0, 67, 0, 65, 0, 69, 0, 72, 0, 69, 0, 67, 0, 71, 0, 74, 0, 71, 0, 64, 0, 67, 0, 71, 0, 76, 0],
+  bass: [48, 0, 48, 0, 43, 0, 43, 0, 45, 0, 45, 0, 41, 0, 41, 0, 43, 0, 43, 0, 40, 0, 40, 0, 48, 0, 43, 0, 48, 0, 36, 0],
+};
+
 function songFor(room: number): Song {
   if (room === DOOR_SONG) return HORROR;
+  if (room === DOOR_OPEN_SONG) return DOOR_OPEN;
   if (SONGS[room]) return SONGS[room];
   const world = Math.max(1, Math.ceil(room / 10));
   const level = ((room - 1) % 10) + 1;
@@ -267,6 +276,10 @@ export function sfx(kind: "jump" | "coin" | "hit" | "stomp" | "fly" | "bell" | "
 
 export function startDoorSong() {
   startLevelSong(DOOR_SONG);
+}
+
+export function startDoorOpenSong() {
+  startLevelSong(DOOR_OPEN_SONG);
 }
 
 export function startLevelSong(room: number) {
