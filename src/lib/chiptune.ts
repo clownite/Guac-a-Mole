@@ -30,9 +30,9 @@ const SONGS: Record<number, Song> = {
   },
   3: {
     bpm: 64,
-    lead: [76, 0, 0, 74, 72, 0, 0, 0, 71, 0, 72, 0, 69, 0, 0, 0, 67, 0, 0, 69, 71, 0, 72, 0, 71, 0, 0, 0, 67, 0, 0, 0],
-    harmony: [64, 0, 0, 0, 0, 0, 0, 0, 62, 0, 0, 0, 60, 0, 0, 0, 59, 0, 0, 0, 0, 0, 0, 0, 62, 0, 0, 0, 59, 0, 0, 0],
-    bass: [45, 0, 0, 0, 0, 0, 0, 0, 41, 0, 0, 0, 0, 0, 0, 0, 40, 0, 0, 0, 0, 0, 0, 0, 43, 0, 0, 0, 40, 0, 0, 0],
+    lead: [76, 74, 72, 74, 72, 71, 69, 71, 71, 72, 72, 71, 69, 67, 69, 67, 67, 69, 71, 69, 71, 72, 72, 71, 71, 69, 67, 69, 67, 64, 67, 64],
+    harmony: [64, 0, 62, 0, 60, 0, 62, 0, 62, 0, 60, 0, 59, 0, 60, 0, 59, 0, 60, 0, 62, 0, 60, 0, 62, 0, 59, 0, 60, 0, 59, 0],
+    bass: [45, 0, 0, 0, 45, 0, 0, 0, 41, 0, 0, 0, 41, 0, 0, 0, 40, 0, 0, 0, 40, 0, 0, 0, 43, 0, 0, 0, 40, 0, 0, 0],
   },
   4: {
     bpm: 66,
@@ -48,9 +48,9 @@ const SONGS: Record<number, Song> = {
   },
   6: {
     bpm: 60,
-    lead: [69, 0, 0, 0, 72, 0, 0, 0, 71, 0, 0, 0, 67, 0, 0, 0, 65, 0, 0, 0, 69, 0, 0, 0, 67, 0, 0, 0, 64, 0, 0, 0],
-    harmony: [57, 0, 0, 0, 0, 0, 0, 0, 60, 0, 0, 0, 0, 0, 0, 0, 53, 0, 0, 0, 0, 0, 0, 0, 55, 0, 0, 0, 0, 0, 0, 0],
-    bass: [45, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 43, 0, 0, 0, 41, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 40, 0, 0, 0],
+    lead: [69, 71, 72, 71, 72, 71, 69, 67, 71, 69, 67, 69, 67, 65, 67, 65, 65, 67, 69, 67, 69, 67, 65, 64, 67, 65, 64, 65, 64, 62, 64, 62],
+    harmony: [57, 0, 60, 0, 60, 0, 57, 0, 60, 0, 57, 0, 55, 0, 57, 0, 53, 0, 57, 0, 57, 0, 53, 0, 55, 0, 53, 0, 52, 0, 55, 0],
+    bass: [45, 0, 0, 0, 45, 0, 0, 0, 43, 0, 0, 0, 43, 0, 0, 0, 41, 0, 0, 0, 41, 0, 0, 0, 40, 0, 0, 0, 40, 0, 0, 0],
   },
   7: {
     bpm: 64,
@@ -72,9 +72,9 @@ const SONGS: Record<number, Song> = {
   },
   10: {
     bpm: 62,
-    lead: [67, 0, 0, 70, 0, 0, 72, 0, 70, 0, 67, 0, 65, 0, 0, 0, 63, 0, 0, 67, 0, 0, 70, 0, 68, 0, 67, 0, 63, 0, 0, 0],
-    harmony: [58, 0, 0, 0, 0, 0, 0, 0, 62, 0, 0, 0, 0, 0, 0, 0, 55, 0, 0, 0, 0, 0, 0, 0, 58, 0, 0, 0, 0, 0, 0, 0],
-    bass: [43, 0, 0, 0, 0, 0, 0, 0, 46, 0, 0, 0, 0, 0, 0, 0, 41, 0, 0, 0, 0, 0, 0, 0, 38, 0, 0, 0, 43, 0, 0, 0],
+    lead: [67, 68, 70, 68, 70, 72, 70, 68, 70, 68, 67, 65, 65, 67, 65, 63, 63, 65, 67, 65, 67, 70, 68, 67, 68, 67, 65, 63, 63, 62, 63, 60],
+    harmony: [58, 0, 62, 0, 62, 0, 58, 0, 62, 0, 58, 0, 55, 0, 58, 0, 55, 0, 58, 0, 58, 0, 55, 0, 58, 0, 55, 0, 53, 0, 55, 0],
+    bass: [43, 0, 0, 0, 43, 0, 0, 0, 46, 0, 0, 0, 46, 0, 0, 0, 41, 0, 0, 0, 41, 0, 0, 0, 38, 0, 0, 0, 43, 0, 0, 0],
   },
   101: {
     bpm: 66,
@@ -121,13 +121,13 @@ function audio() {
       master.gain.value = 0.9;
       master.connect(ctx.destination);
       musicGain = ctx.createGain();
-      musicGain.gain.value = 0.16;
+      musicGain.gain.value = 0.28;
       musicGain.connect(master);
       sfxGain = ctx.createGain();
       sfxGain.gain.value = 0.55;
       sfxGain.connect(master);
     }
-    if (ctx.state === "suspended") void ctx.resume();
+    if (ctx.state !== "running") void ctx.resume();
     return ctx;
   } catch {
     return null;
@@ -166,15 +166,15 @@ function playStep(song: Song, step: number, when: number) {
   const bass = song.bass[step % song.bass.length];
   const beat = 60 / song.bpm / 2;
   if (song.horror) {
-    if (lead) tone(midiHz(lead), beat * 1.35, "square", 0.034, musicGain, when);
-    if (harmony) tone(midiHz(harmony), beat * 1.8, "square", 0.016, musicGain, when);
-    if (bass) tone(midiHz(bass), beat * 2.2, "sawtooth", 0.028, musicGain, when);
-    if (step % 4 === 0) tone(midiHz(bass || 28), beat * 0.4, "square", 0.02, musicGain, when, -18);
+    if (lead) tone(midiHz(lead), beat * 1.35, "square", 0.07, musicGain, when);
+    if (harmony) tone(midiHz(harmony), beat * 1.8, "square", 0.036, musicGain, when);
+    if (bass) tone(midiHz(bass), beat * 2.2, "sawtooth", 0.055, musicGain, when);
+    if (step % 4 === 0) tone(midiHz(bass || 28), beat * 0.4, "square", 0.04, musicGain, when, -18);
     return;
   }
-  if (lead) tone(midiHz(lead), beat * 1.7, "triangle", 0.05, musicGain, when);
-  if (harmony) tone(midiHz(harmony), beat * 2.1, "sine", 0.022, musicGain, when);
-  if (bass) tone(midiHz(bass), beat * 2.4, "triangle", 0.045, musicGain, when);
+  if (lead) tone(midiHz(lead), beat * 1.7, "triangle", 0.09, musicGain, when);
+  if (harmony) tone(midiHz(harmony), beat * 2.1, "sine", 0.04, musicGain, when);
+  if (bass) tone(midiHz(bass), beat * 2.4, "triangle", 0.07, musicGain, when);
 }
 
 function tickSong() {
@@ -264,9 +264,10 @@ export function startLevelSong(room: number) {
 }
 
 export function pauseLevelSong(paused: boolean) {
-  songPaused = paused;
   const context = audio();
   if (!context) return;
+  if (songPaused === paused) return;
+  songPaused = paused;
   if (paused) return;
   songNext = context.currentTime + 0.04;
   tickSong();

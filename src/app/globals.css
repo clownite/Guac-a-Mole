@@ -711,6 +711,9 @@ h2 {
   border-radius: 16px;
   border: 2px solid #ffffff44;
   touch-action: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
   background: #070210;
 }
 
@@ -1312,6 +1315,10 @@ h2 {
   border: 3px solid #8a8a78;
   border-radius: 10px;
   background: #c5c5b0;
+  touch-action: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 .gb-dpad {
@@ -1320,6 +1327,7 @@ h2 {
   grid-template-rows: 42px 42px 42px;
   width: 126px;
   touch-action: none;
+  -webkit-touch-callout: none;
   -webkit-user-select: none;
   user-select: none;
 }
@@ -2065,7 +2073,7 @@ h2 {
   height: 11px;
 }
 
-.deck-box, .profile-sheet .deck-row {
+.deck-box, .profile-sheet .deck-row, .profile-card .deck-row {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 8px;
@@ -2112,11 +2120,67 @@ h2 {
   text-align: center;
 }
 
-.profile-card .board-photo, .profile-card img {
+.profile-card .board-photo {
   width: 72px;
   height: 72px;
   margin: 0 auto 8px;
 }
+
+.profile-card .deck-slot {
+  min-height: 132px;
+  align-content: center;
+  gap: 6px;
+}
+
+.profile-card .deck-slot img {
+  width: 48px;
+  height: 58px;
+  margin: 0;
+  object-fit: contain;
+}
+
+.fold-head {
+  width: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.fold-head h2 { margin: 0; }
+
+.fold-head > span:last-child {
+  color: var(--soft);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.nav-cards {
+  position: relative;
+  width: 22px;
+  height: 18px;
+}
+
+.nav-cards i {
+  position: absolute;
+  top: 1px;
+  width: 11px;
+  height: 15px;
+  border-radius: 2px;
+  border: 1.5px solid currentColor;
+  background: transparent;
+}
+
+.nav-cards i:nth-child(1) { left: 0; transform: rotate(-16deg); }
+.nav-cards i:nth-child(2) { left: 5px; top: 0; }
+.nav-cards i:nth-child(3) { left: 10px; transform: rotate(16deg); }
 
 .pvp-lock {
   text-align: center;

@@ -665,16 +665,20 @@ export function arenaStart(length: number) {
   return Math.max(0, length - WORLD.width);
 }
 
-function blockPlatform(state: RunState, x: number, feet: number) {
-  return state.blocks.find((block) => !block.broken && x > block.x + 2 && x < block.x + block.w - 2 && Math.abs(feet - block.y) <= 3) ?? null;
+function feetOnBlock(state: RunState, block: { x: number; w: number }) {
+  const half = WORLD.playerW * 0.38;
+  return state.x + half > block.x && state.x - half < block.x + block.w;
+}
+
+function blockPlatform(state: RunState, _x: number, feet: number) {
+  return state.blocks.find((block) => !block.broken && feetOnBlock(state, block) && Math.abs(feet - block.y) <= 3) ?? null;
 }
 
 function landOnBlock(state: RunState, previousY: number) {
   if (state.vy < 0) return false;
-  const feet = state.x;
   for (const block of state.blocks) {
     if (block.broken) continue;
-    if (feet <= block.x + 1 || feet >= block.x + block.w - 1) continue;
+    if (!feetOnBlock(state, block)) continue;
     if (previousY <= block.y + 2 && state.y >= block.y) {
       state.y = block.y;
       state.vy = 0;

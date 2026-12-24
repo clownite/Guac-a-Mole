@@ -1320,13 +1320,47 @@ function drawRun(
     if (x < -20 || x > WORLD.width + 20) continue;
     const near = Math.hypot(pickup.x - state.x, pickup.y - (state.y - WORLD.playerH * 0.45));
     const hidden = (state.room === 6 || worldOf(state.room) === 3) && near > pickupRadius(state.room) + 48;
-    const seed = ctx.createRadialGradient(x - 3, pickup.y - 3, 1, x, pickup.y, hidden ? 7 : 11);
-    seed.addColorStop(0, hidden ? "#fff6b055" : "#fff6b0");
-    seed.addColorStop(1, hidden ? "#f7ee0033" : "#e0a000");
+    const radius = hidden ? 8 : 13;
+    const bob = Math.sin(time * 4 + pickup.x * 0.04) * 1.6;
+    const cy = pickup.y + bob;
+    ctx.save();
+    ctx.globalAlpha = hidden ? 0.5 : 1;
+    const glow = ctx.createRadialGradient(x, cy, 2, x, cy, radius + 8);
+    glow.addColorStop(0, "#f7ee0088");
+    glow.addColorStop(1, "#f7ee0000");
+    ctx.fillStyle = glow;
     ctx.beginPath();
-    ctx.fillStyle = seed;
-    ctx.arc(x, pickup.y, hidden ? 6 : 10, 0, Math.PI * 2);
+    ctx.arc(x, cy, radius + 8, 0, Math.PI * 2);
     ctx.fill();
+    ctx.fillStyle = "#6d8f22";
+    ctx.beginPath();
+    ctx.ellipse(x, cy + 1, radius * 0.72, radius, 0, 0, Math.PI * 2);
+    ctx.fill();
+    const skin = ctx.createRadialGradient(x - 3, cy - 4, 1, x, cy, radius);
+    skin.addColorStop(0, "#f4ffb0");
+    skin.addColorStop(0.45, "#c6e24a");
+    skin.addColorStop(1, "#6f9a28");
+    ctx.fillStyle = skin;
+    ctx.beginPath();
+    ctx.ellipse(x, cy, radius * 0.62, radius * 0.86, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#f7ee00";
+    ctx.beginPath();
+    ctx.ellipse(x, cy + 1, radius * 0.28, radius * 0.36, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#8a5a12";
+    ctx.beginPath();
+    ctx.ellipse(x, cy + 1.5, radius * 0.16, radius * 0.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#3f7a28";
+    ctx.beginPath();
+    ctx.ellipse(x + 1, cy - radius * 0.78, 3.2, 1.6, -0.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#fffef2";
+    ctx.beginPath();
+    ctx.ellipse(x - 3, cy - 4, 2.1, 1.3, -0.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
   }
 
   for (const block of state.blocks) {
@@ -1448,12 +1482,6 @@ function drawRun(
     if (fruit && fruit.complete && fruit.naturalWidth > 0) ctx.drawImage(fruit, drawX, WORLD.ground - drawH - lift, drawW, drawH);
     else if (logo && logo.complete) ctx.drawImage(logo, drawX, WORLD.ground - drawH - lift, drawW, drawH);
     ctx.restore();
-    if (!squashed) {
-      ctx.fillStyle = "#140824";
-      ctx.font = "700 14px Fredoka, sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillText(`${3 - state.boss.hits}`, x + size.w / 2, WORLD.ground - drawH * 0.42 - lift);
-    }
     if (!squashed && state.boss.hits >= 1) {
       ctx.fillStyle = "#f7ee00";
       ctx.font = "700 12px Fredoka, sans-serif";
@@ -1571,78 +1599,158 @@ function drawDoorShort(
 ) {
   const filled = Math.max(0, Math.min(10, coins));
   const slot = Math.max(0, Math.min(9, world - 1));
-  ctx.imageSmoothingEnabled = false;
-  ctx.fillStyle = "#07040f";
+  ctx.imageSmoothingEnabled = true;
+  const sky = ctx.createLinearGradient(0, 0, 0, WORLD.height);
+  sky.addColorStop(0, "#1a0a28");
+  sky.addColorStop(0.55, "#12081c");
+  sky.addColorStop(1, "#07040c");
+  ctx.fillStyle = sky;
   ctx.fillRect(0, 0, WORLD.width, WORLD.height);
-  ctx.fillStyle = "#140c22";
-  ctx.fillRect(0, 332, WORLD.width, 108);
-  for (let x = 0; x < WORLD.width; x += 16) {
-    ctx.fillStyle = (x / 16) % 2 === 0 ? "#1d1230" : "#160e26";
-    ctx.fillRect(x, 332, 16, 16);
+  for (let i = 0; i < 28; i += 1) {
+    const twinkle = 0.25 + Math.abs(Math.sin(time * 1.4 + i)) * 0.55;
+    ctx.fillStyle = `rgba(255, 236, 180, ${twinkle})`;
+    ctx.fillRect(8 + (i * 47) % 344, 10 + (i * 19) % 150, i % 4 === 0 ? 2 : 1, i % 4 === 0 ? 2 : 1);
   }
-  for (let i = 0; i < 18; i += 1) {
-    ctx.fillStyle = i % 3 === 0 ? "#3a1848" : "#241433";
-    ctx.fillRect(12 + i * 19, 18 + (i % 4) * 7, 3, 3);
+  ctx.fillStyle = "#1c1228";
+  ctx.beginPath();
+  ctx.moveTo(0, 250);
+  ctx.lineTo(70, 168);
+  ctx.lineTo(150, 236);
+  ctx.lineTo(230, 150);
+  ctx.lineTo(360, 228);
+  ctx.lineTo(360, 332);
+  ctx.lineTo(0, 332);
+  ctx.fill();
+  const floor = ctx.createLinearGradient(0, 318, 0, WORLD.height);
+  floor.addColorStop(0, "#3a2a22");
+  floor.addColorStop(1, "#161018");
+  ctx.fillStyle = floor;
+  ctx.fillRect(0, 318, WORLD.width, 122);
+  ctx.strokeStyle = "#6a5340";
+  ctx.lineWidth = 1;
+  for (let row = 0; row < 5; row += 1) {
+    const y = 328 + row * 18;
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(WORLD.width, y);
+    ctx.stroke();
+    for (let x = (row % 2) * 22; x < WORLD.width; x += 44) {
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x, y + 18);
+      ctx.stroke();
+    }
   }
+  const torch = (x: number) => {
+    ctx.fillStyle = "#4a3424";
+    ctx.fillRect(x, 168, 8, 150);
+    const flame = ctx.createRadialGradient(x + 4, 158, 2, x + 4, 162, 28);
+    flame.addColorStop(0, "#fff4c0");
+    flame.addColorStop(0.35, "#ffb24a");
+    flame.addColorStop(1, "#ff7a1800");
+    ctx.fillStyle = flame;
+    ctx.beginPath();
+    ctx.arc(x + 4, 160 + Math.sin(time * 9 + x) * 2, 26, 0, Math.PI * 2);
+    ctx.fill();
+  };
+  torch(28);
+  torch(318);
   ctx.fillStyle = "#f4e9ff";
   ctx.font = "700 13px Fredoka, sans-serif";
   ctx.textAlign = "left";
   ctx.fillText(`Porta ${filled}/10`, 24, 28);
-  const doorX = 214;
-  const doorY = 118;
-  const doorW = 108;
-  const doorH = 214;
+  const doorX = 198;
+  const doorY = 96;
+  const doorW = 124;
+  const doorH = 222;
   const swing = opened && time > 5.5 ? Math.min(1, (time - 5.5) / 1.2) : 0;
-  const shake = !opened && time > 4.6 && time < 6.2 ? Math.round(Math.sin(time * 28) * 2) : 0;
+  const shake = !opened && time > 4.6 && time < 6.2 ? Math.sin(time * 28) * 2.2 : 0;
   const slotAt = (index: number) => ({
-    x: doorX + 22 + (index % 2) * 36 + shake,
-    y: doorY + 28 + Math.floor(index / 2) * 32,
+    x: doorX + 28 + (index % 2) * 42 + shake,
+    y: doorY + 46 + Math.floor(index / 2) * 30,
   });
-  ctx.fillStyle = "#3a2414";
-  ctx.fillRect(doorX - 8 + shake, doorY - 10, doorW + 16, doorH + 18);
-  ctx.fillStyle = swing > 0 ? "#f7ee00" : "#09060e";
-  ctx.globalAlpha = swing > 0 ? 0.35 + swing * 0.5 : 1;
+  ctx.fillStyle = "#2a1a12";
+  ctx.fillRect(doorX - 16 + shake, doorY - 8, 14, doorH + 28);
+  ctx.fillRect(doorX + doorW + 2 + shake, doorY - 8, 14, doorH + 28);
+  ctx.fillStyle = "#c9a15a";
+  ctx.beginPath();
+  ctx.moveTo(doorX - 18 + shake, doorY + 18);
+  ctx.quadraticCurveTo(doorX + doorW / 2 + shake, doorY - 46, doorX + doorW + 18 + shake, doorY + 18);
+  ctx.lineTo(doorX + doorW + 18 + shake, doorY + 28);
+  ctx.quadraticCurveTo(doorX + doorW / 2 + shake, doorY - 28, doorX - 18 + shake, doorY + 28);
+  ctx.fill();
+  ctx.fillStyle = swing > 0 ? "#ffe27a" : "#09060e";
+  ctx.globalAlpha = swing > 0 ? 0.45 + swing * 0.5 : 1;
   ctx.fillRect(doorX + shake, doorY, doorW, doorH);
   ctx.globalAlpha = 1;
-  const leaf = Math.max(12, Math.round(doorW * (1 - swing * 0.78)));
-  ctx.fillStyle = "#5a3218";
+  const leaf = Math.max(16, Math.round(doorW * (1 - swing * 0.82)));
+  const wood = ctx.createLinearGradient(doorX, doorY, doorX + leaf, doorY);
+  wood.addColorStop(0, "#7a4a28");
+  wood.addColorStop(0.5, "#5a3218");
+  wood.addColorStop(1, "#3a2010");
+  ctx.fillStyle = wood;
   ctx.fillRect(doorX + shake, doorY, leaf, doorH);
-  ctx.fillStyle = "#2a160c";
-  ctx.fillRect(doorX + 8 + shake, doorY + 12, Math.max(0, leaf - 16), doorH - 24);
-  if (swing < 0.2) {
+  ctx.strokeStyle = "#2a160c";
+  ctx.lineWidth = 3;
+  ctx.strokeRect(doorX + 8 + shake, doorY + 16, Math.max(0, leaf - 16), doorH - 32);
+  if (swing < 0.25) {
+    ctx.strokeStyle = "#c9a15a";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(doorX + 14 + shake, doorY + 24, Math.max(0, leaf - 28), 78);
+    ctx.strokeRect(doorX + 14 + shake, doorY + 112, Math.max(0, leaf - 28), 86);
     for (let i = 0; i < 10; i += 1) {
       const spot = slotAt(i);
       const seated = i < filled && !(i === slot && time < 4.4 && !waiting);
-      ctx.fillStyle = "#1a1020";
-      ctx.fillRect(spot.x, spot.y, 16, 16);
-      ctx.fillStyle = "#6a4a28";
-      ctx.fillRect(spot.x + 2, spot.y + 2, 12, 12);
-      if (seated) {
-        ctx.fillStyle = "#f7ee00";
-        ctx.fillRect(spot.x + 4, spot.y + 4, 8, 8);
-      }
+      ctx.fillStyle = "#1a100c";
+      ctx.beginPath();
+      ctx.arc(spot.x, spot.y, 11, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#8a6230";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      if (seated) drawGoldCoin(ctx, spot.x, spot.y, 8, time + i);
     }
   }
-  ctx.fillStyle = "#c4a06a";
-  ctx.fillRect(doorX + Math.max(4, leaf - 16) + shake, doorY + 168, 6, 6);
+  ctx.fillStyle = "#f0d48a";
+  ctx.beginPath();
+  ctx.arc(doorX + Math.max(10, leaf - 18) + shake, doorY + 128, 4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#0006";
+  ctx.beginPath();
+  ctx.ellipse(70, 324, 28, 7, 0, 0, Math.PI * 2);
+  ctx.fill();
   if (logo && logo.complete && logo.naturalWidth > 0) {
     ctx.drawImage(logo, 42, 248, WORLD.playerW, WORLD.playerH);
   }
   if (!waiting && filled > 0 && time < 4.4) {
     const p = Math.min(1, Math.max(0, (time - 1.05) / 3.2));
     const target = slotAt(slot);
-    const tx = target.x + 8;
-    const ty = target.y + 8;
-    const cx = 78 + (tx - 78) * p;
-    const cy = 246 - Math.sin(p * Math.PI) * 70 + (ty - 246) * p;
-    ctx.fillStyle = "#f7ee00";
-    ctx.fillRect(Math.round(cx) - 5, Math.round(cy) - 5, 10, 10);
-    ctx.fillStyle = "#fff6b0";
-    ctx.fillRect(Math.round(cx) - 2, Math.round(cy) - 3, 3, 3);
+    const cx = 86 + (target.x - 86) * p;
+    const cy = 250 - Math.sin(p * Math.PI) * 86 + (target.y - 250) * p;
+    const spin = 0.35 + Math.abs(Math.cos(p * Math.PI * 4)) * 0.65;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(spin, 1);
+    drawGoldCoin(ctx, 0, 0, 11, time);
+    ctx.restore();
+    if (p > 0.92) {
+      ctx.fillStyle = "#fff6b0";
+      for (let i = 0; i < 6; i += 1) {
+        const a = time * 8 + i;
+        ctx.fillRect(target.x + Math.cos(a) * 16, target.y + Math.sin(a) * 12, 2, 2);
+      }
+    }
   }
   if (opened && fruit && fruit.complete && fruit.naturalWidth > 0 && time > 6.5) {
     const rise = Math.min(1, (time - 6.5) / 0.9);
-    ctx.drawImage(fruit, 148, 214 - rise * 36, 58, 68);
+    const glow = ctx.createRadialGradient(178, 230, 8, 178, 230, 48);
+    glow.addColorStop(0, "#fff6b088");
+    glow.addColorStop(1, "#fff6b000");
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(178, 236 - rise * 20, 46, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.drawImage(fruit, 148, 206 - rise * 42, 62, 72);
   }
   ctx.fillStyle = "#f7ee00";
   ctx.font = "700 15px Fredoka, sans-serif";
@@ -1659,6 +1767,35 @@ function drawDoorShort(
           : `La porta resta chiusa. ${filled}/10`
         : "Una moneta esce dal boss.";
   ctx.fillText(line, WORLD.width / 2, 404);
+}
+
+function drawGoldCoin(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number, time: number) {
+  ctx.fillStyle = "#8a5a10";
+  ctx.beginPath();
+  ctx.ellipse(x, y + 1.5, radius, radius * 0.92, 0, 0, Math.PI * 2);
+  ctx.fill();
+  const face = ctx.createRadialGradient(x - radius * 0.3, y - radius * 0.35, 1, x, y, radius);
+  face.addColorStop(0, "#fff8d0");
+  face.addColorStop(0.45, "#f7ee00");
+  face.addColorStop(1, "#c88810");
+  ctx.fillStyle = face;
+  ctx.beginPath();
+  ctx.ellipse(x, y, radius * 0.86, radius * 0.8, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = "#fff3b0";
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+  ctx.fillStyle = "#fffdf4";
+  ctx.beginPath();
+  ctx.ellipse(x - radius * 0.28, y - radius * 0.28, radius * 0.22, radius * 0.12, -0.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#a86a10";
+  ctx.font = `700 ${Math.max(8, radius)}px Fredoka, sans-serif`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText("G", x, y + 0.5);
+  ctx.textBaseline = "alphabetic";
+  void time;
 }
 
 export function AvocadoRun({

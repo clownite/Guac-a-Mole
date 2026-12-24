@@ -127,6 +127,8 @@ export function GameApp() {
   const [showing, setShowing] = useState<Card | null>(null);
   const [shareBusy, setShareBusy] = useState(false);
   const [ledger, setLedger] = useState<{ amount: number; reason: string }[]>([]);
+  const [shopOpen, setShopOpen] = useState(false);
+  const [movesOpen, setMovesOpen] = useState(false);
   const [saved, setSaved] = useState(false);
   const [flipped, setFlipped] = useState<string | null>(null);
   const [watching, setWatching] = useState<Card | null>(null);
@@ -1044,8 +1046,14 @@ export function GameApp() {
             </button>
           </section>
           <section className="panel">
-            <p className="kicker">Spendi Guac</p>
-            <h2>Bottega</h2>
+            <button className="fold-head" type="button" aria-expanded={shopOpen} onClick={() => setShopOpen((open) => !open)}>
+              <span>
+                <p className="kicker">Spendi Guac</p>
+                <h2>Bottega</h2>
+              </span>
+              <span>{shopOpen ? "Nascondi" : "Apri"}</span>
+            </button>
+            {shopOpen ? <>
             {player.cosmetics.includes("frame-album") ? (
               <div className="row">
                 <span>
@@ -1088,10 +1096,17 @@ export function GameApp() {
               </div>
               );
             })}
+            </> : null}
           </section>
           <section className="panel">
-            <p className="kicker">Storico</p>
-            <h2>Movimenti</h2>
+            <button className="fold-head" type="button" aria-expanded={movesOpen} onClick={() => setMovesOpen((open) => !open)}>
+              <span>
+                <p className="kicker">Storico</p>
+                <h2>Movimenti</h2>
+              </span>
+              <span>{movesOpen ? "Nascondi" : "Apri"}</span>
+            </button>
+            {movesOpen ? <>
             {ledger.length === 0 ? <p className="muted">Ancora nessun movimento.</p> : null}
             {ledger.map((row, i) => (
               <div className="row" key={`${row.reason}-${i}`}>
@@ -1099,6 +1114,7 @@ export function GameApp() {
                 <b className={row.amount > 0 ? "plus" : ""}>{row.amount > 0 ? `+${row.amount}` : row.amount}</b>
               </div>
             ))}
+            </> : null}
           </section>
         </div>
       ) : null}
@@ -1302,7 +1318,7 @@ export function GameApp() {
           <button key={id} className={`${tab === id ? "on" : ""} ${id === "pvp" ? "locked" : ""}`} type="button" onClick={() => { setTab(id); setError(""); if (id === "gioca") setPlay("menu"); setTelegramOpen(false); setProfile(null); }}>
             {id === "pvp" ? (
               <span className="nav-lock">
-                <NavIcon id={id} />
+                <span className="nav-cards" aria-hidden="true"><i /><i /><i /></span>
                 <svg className="lock" viewBox="0 0 24 24" aria-hidden="true">
                   <path d="M8 10V8a4 4 0 0 1 8 0v2h1a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zm2 0h4V8a2 2 0 0 0-4 0z" />
                 </svg>
