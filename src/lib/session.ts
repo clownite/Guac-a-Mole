@@ -109,6 +109,23 @@ function publicGameName() {
   return `Avocado ${randomBytes(2).toString("hex").toUpperCase()}`;
 }
 
+function telegramGameName(raw?: string) {
+  return (raw ?? "").replace(/\s+/g, " ").trim().slice(0, 64);
+}
+
+function autoGameName(name: string) {
+  return name === "Avocado" || /^Avocado [0-9A-F]{4}$/.test(name);
+}
+
+async function adoptTelegramName(playerId: string, telegramName?: string) {
+  const next = telegramGameName(telegramName);
+  if (!next) return;
+  const rows = await sql<{ name: string }>("select name from players where id = $1", [playerId]);
+  const current = rows[0]?.name ?? "";
+  if (!autoGameName(current) || current === next) return;
+  await sql("update players set name = $2 where id = $1", [playerId, next]);
+}
+
 export function refuseCrossSite(request: Request): boolean {
   const site = request.headers.get("sec-fetch-site");
   if (site === "same-origin" || site === "none") return false;
@@ -396,7 +413,10 @@ export type OpenSessionResult =
 
 export async function openTelegramLogin(request: Request, telegram: { id: string; name?: string }): Promise<OpenSessionResult> {
   const existing = await findByTelegram(telegram.id);
-  if (existing) return { playerId: existing.id, setCookie: await rememberSession(request, existing.id) };
+  if (existing) {
+    await adoptTelegramName(existing.id, telegram.name);
+    return { playerId: existing.id, setCookie: await rememberSession(request, existing.id) };
+  }
 
   const token = readCookie(request);
   if (token) {
@@ -404,7 +424,10 @@ export async function openTelegramLogin(request: Request, telegram: { id: string
     if (cookiePlayer) {
       await linkTelegram(cookiePlayer.id, telegram.id);
       const linked = await findByTelegram(telegram.id);
-      if (linked) return { playerId: linked.id, setCookie: await rememberSession(request, linked.id) };
+      if (linked) {
+        await adoptTelegramName(linked.id, telegram.name);
+        return { playerId: linked.id, setCookie: await rememberSession(request, linked.id) };
+      }
     }
   }
 
@@ -412,7 +435,7 @@ export async function openTelegramLogin(request: Request, telegram: { id: string
   const id = randomUUID();
   await sql(
     "insert into players (id, name, guac, week_key, week_earned, telegram_id) values ($1, $2, 40, $3, 40, $4)",
-    [id, publicGameName(), romeWeek(), telegram.id],
+    [id, telegramGameName(telegram.name) || "Avocado", romeWeek(), telegram.id],
   );
   await sql("insert into ledger (player_id, amount, reason) values ($1, $2, $3)", [id, 40, "Benvenuto nella League"]);
   return { playerId: id, setCookie: await issueCookie(id, request) };
@@ -430,7 +453,10 @@ export async function openSession(request: Request, name: string): Promise<OpenS
   const clean = cleanName(name);
   if (telegram) {
     const existing = await findByTelegram(telegram.id);
-    if (existing) return { playerId: existing.id, setCookie: await rememberSession(request, existing.id) };
+    if (existing) {
+      await adoptTelegramName(existing.id, telegram.name);
+      return { playerId: existing.id, setCookie: await rememberSession(request, existing.id) };
+    }
     const token = readCookie(request);
     if (token) {
       const cookiePlayer = await findBySession(token);
@@ -440,14 +466,17 @@ export async function openSession(request: Request, name: string): Promise<OpenS
       if (cookiePlayer) {
         await linkTelegram(cookiePlayer.id, telegram.id);
         const linked = await findByTelegram(telegram.id);
-        if (linked) return { playerId: linked.id, setCookie: await rememberSession(request, linked.id) };
+        if (linked) {
+          await adoptTelegramName(linked.id, telegram.name);
+          return { playerId: linked.id, setCookie: await rememberSession(request, linked.id) };
+        }
       }
     }
     if (!(await allowNewPlayer(request))) return { error: "Troppi accessi nuovi. Riprova tra poco.", status: 429 };
     const id = randomUUID();
     await sql(
       "insert into players (id, name, guac, week_key, week_earned, telegram_id) values ($1, $2, 40, $3, 40, $4)",
-      [id, chosen.length >= 2 ? clean : publicGameName(), romeWeek(), telegram.id],
+      [id, telegramGameName(telegram.name) || "Avocado", romeWeek(), telegram.id],
     );
     await sql("insert into ledger (player_id, amount, reason) values ($1, $2, $3)", [id, 40, "Benvenuto nella League"]);
     return { playerId: id, setCookie: await issueCookie(id, request) };

@@ -410,7 +410,7 @@ export function GameApp() {
     return (
       <main className="boot" aria-busy="true" aria-live="polite">
         <AvocadoLogo className="logo-img boot-logo" alt="" />
-        <h1>Guacha League</h1>
+        <h1>Guach a Mole</h1>
         <div className="boot-track" role="progressbar" aria-valuenow={maintenanceProgress} aria-valuemin={0} aria-valuemax={100} aria-label="Manutenzione">
           <span style={{ width: `${maintenanceProgress}%` }} />
         </div>
@@ -423,7 +423,7 @@ export function GameApp() {
     return (
       <main className="boot" aria-busy="true" aria-live="polite">
         <AvocadoLogo className="logo-img boot-logo" alt="" />
-        <h1>Guacha League</h1>
+        <h1>Guach a Mole</h1>
         <div className="boot-track" role="progressbar" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100} aria-label="Caricamento">
           <span style={{ width: `${progress}%` }} />
         </div>
@@ -437,7 +437,7 @@ export function GameApp() {
       <main className="name-gate">
         <section className="panel">
           <AvocadoLogo className="logo-img gate-logo" alt="Logo avocado di Guach a Mole" />
-          <h2>Guacha League</h2>
+          <h2>Guach a Mole</h2>
           <p className="muted">Accedi con Telegram</p>
           {error ? <p className="err">{error}</p> : null}
           <TelegramConnect onLinked={() => { void boot(""); }} />
