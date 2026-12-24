@@ -855,7 +855,14 @@ function shotToward(fromX: number, fromY: number, toX: number, toY: number, spee
 
 function hurt(state: RunState) {
   if (state.invuln > 0 || state.fall > 0) return false;
+  const winged = Boolean(state.fly?.taken);
   if (state.fly) state.fly.taken = false;
+  if (winged) {
+    if (state.hearts > 0) state.hearts -= 1;
+    state.invuln = 1.5;
+    recover(state);
+    return true;
+  }
   if (state.hearts > 1) {
     state.hearts -= 1;
     state.invuln = 1.5;
@@ -865,6 +872,15 @@ function hurt(state: RunState) {
   state.hearts = 0;
   startFall(state);
   return true;
+}
+
+function beginBossExit(state: RunState) {
+  if (state.boss) state.boss.alive = false;
+  state.score += 40;
+  state.exitWalk = 3.6;
+  state.bossCheer = 0;
+  state.arena = false;
+  state.fight = false;
 }
 
 function stoneUnder(state: RunState, worldX: number) {
@@ -1027,19 +1043,20 @@ export function stepRun(state: RunState) {
 
   if (state.exitWalk > 0) {
     state.exitWalk = Math.max(0, state.exitWalk - dt);
+    state.arena = false;
     state.left = false;
     state.right = true;
     state.face = 1;
     state.crouch = false;
     state.pound = false;
     state.vx = WORLD.speed * 0.92;
-    state.x += state.vx * dt;
+    const nextX = state.x + state.vx * dt;
+    state.x = nextX > state.length - 20 ? Math.max(state.x, state.length - 20) : nextX;
     state.y = WORLD.ground;
     state.vy = 0;
     state.grounded = true;
     followCamera(state);
-    if (state.x >= state.length - 64 || state.exitWalk <= 0) {
-      state.x = Math.min(state.x, state.length - 48);
+    if (state.exitWalk <= 0) {
       state.won = true;
       state.vx = 0;
       state.exitWalk = 0;
@@ -1075,6 +1092,7 @@ export function stepRun(state: RunState) {
   state.x += state.vx * dt;
   const wind = swimming ? 0 : windAt(state.room, state.t);
   if (wind !== 0) state.x += wind * dt;
+  if (state.boss?.alive && state.x >= arenaStart(state.length) + 12) state.arena = true;
   if (state.boss?.alive && !state.fight) {
     if (state.bossIntro <= 0 && state.x >= state.boss.x - 150) {
       state.bossIntro = 3;
@@ -1086,7 +1104,10 @@ export function stepRun(state: RunState) {
       state.x = state.safeX;
       state.left = false;
       state.right = false;
-      if (state.bossIntro <= 0) state.fight = true;
+      if (state.bossIntro <= 0) {
+        state.fight = true;
+        state.arena = true;
+      }
     }
   }
   clampPlayer(state);
@@ -1287,17 +1308,9 @@ export function stepRun(state: RunState) {
       boss.hurt = Math.max(0, boss.hurt - dt);
       boss.lift = 0;
       boss.vy = 0;
-      if (boss.hurt <= 0 && boss.hits >= 3) {
-        boss.alive = false;
-        state.score += 40;
-        state.exitWalk = 4.2;
-        state.bossCheer = 0;
-      }
+      if (boss.hurt <= 0 && boss.hits >= 3) beginBossExit(state);
     } else if (boss.hits >= 3) {
-      boss.alive = false;
-      state.score += 40;
-      state.exitWalk = 4.2;
-      state.bossCheer = 0;
+      beginBossExit(state);
     } else {
       const sizeNow = bossSize(state.room);
       const left = arenaStart(state.length) + 18;
@@ -1459,7 +1472,7 @@ export function cleanInputs(raw: unknown): RunInput[] | null {
     const row = item as { t?: unknown; key?: unknown; down?: unknown };
     const t = Math.floor(Number(row.t));
     const key = row.key;
-    if (!Number.isFinite(t) || t < 0 || t > ROOM_MS + 800) return null;
+    if (!Number.isFinite(t) || t < 0 || t > ROOM_MS + 12000) return null;
     if (key !== "left" && key !== "right" && key !== "jump" && key !== "down" && key !== "dash") return null;
     if (typeof row.down !== "boolean") return null;
     if (inputs.length > 0 && t < inputs[inputs.length - 1].t) return null;

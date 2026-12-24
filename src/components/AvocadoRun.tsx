@@ -2935,7 +2935,7 @@ function drawRun(
   ctx.restore();
   const facing = state.slide > 0 || state.celebrate > 0 || state.bossCheer > 0 || state.face >= 0 ? 1 : -1;
   const wingX = x + (state.slide > 0 ? 10 : 0);
-  const tilt = state.pound ? state.t * 16 : inWater(state.room, state.x) ? Math.sin(state.t * 8) * 0.18 : state.fall > 0 ? Math.min(0.8, (2 - state.fall) * 0.5) : wave;
+  const tilt = inWater(state.room, state.x) ? Math.sin(state.t * 8) * 0.18 : state.fall > 0 ? Math.min(0.8, (2 - state.fall) * 0.5) : wave;
   const steadyWings = state.slide > 0 || state.celebrate > 0 || state.bossCheer > 0;
   if (state.fly?.taken && state.fall <= 0) {
     ctx.save();
@@ -3238,7 +3238,7 @@ export function AvocadoRun({
         juiceRef.current.scene = Math.min(1, (now - started) / 4200);
         sceneAcc += Math.min(100, now - lastScene);
         lastScene = now;
-        while (sceneAcc >= STEP_MS && run.state.won && (run.state.slide > 0 || run.state.celebrate > 0)) {
+        while (sceneAcc >= STEP_MS && ((run.state.won && (run.state.slide > 0 || run.state.celebrate > 0)) || run.state.exitWalk > 0)) {
           stepRun(run.state);
           sceneAcc -= STEP_MS;
         }
@@ -3247,9 +3247,9 @@ export function AvocadoRun({
           sfx("cheer");
         }
         paint();
-        const bossExit = Boolean(run.state.boss) || run.state.exitWalk > 0;
+        const walkingOut = run.state.exitWalk > 0;
         const animating = run.state.slide > 0 || run.state.celebrate > 0;
-        if (!bossExit && (animating || now - started < 3200)) frame = requestAnimationFrame(tickScene);
+        if (walkingOut || animating || now - started < 3200) frame = requestAnimationFrame(tickScene);
         else {
           stopLevelSong();
           if (levelOf(room) === 10 && room !== DAILY_ROOM_ID) setPhase("short");
@@ -3469,7 +3469,7 @@ export function AvocadoRun({
         shown = { score: state.score, coins: state.coins, hearts: state.hearts };
         setHud(shown);
       }
-      if (!state.alive || state.won || state.t * 1000 >= ROOM_MS) {
+      if (!state.alive || state.won || (state.t * 1000 >= ROOM_MS && state.exitWalk <= 0 && state.bossCheer <= 0)) {
         alive = false;
         juice.scene = state.won ? Math.max(juice.scene, state.slide > 0 ? 0 : 0.01) : 0;
         if (!state.won) stopLevelSong();
@@ -3491,7 +3491,7 @@ export function AvocadoRun({
             setNote(done.error);
             if (levelOf(room) === 5) setPhase("clear");
           } else if (done.won && room !== DAILY_ROOM_ID && levelOf(room) === 5) {
-            void begin(room + 1);
+            window.setTimeout(() => { void begin(room + 1); }, 700);
           } else if (levelOf(room) === 5) {
             setPhase("clear");
           }
