@@ -1,10 +1,10 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { cardSerial } from "./card-piece";
-import { ALBUM_FRAME, ALBUM_TITLE, CARD_SETS, CARDS, SHOP, collectionTitle, ownedFrame, ownedInk } from "./data";
+import { ALBUM_FRAME, ALBUM_TITLE, CARD_SETS, CARDS, FRUIT_CARDS, SHOP, cardById, collectionTitle, ownedFrame, ownedInk } from "./data";
 import { canonicalBuildId, portwatchBoard } from "./portwatch";
 import { watchAnswersMatch, watchCheckpoint, watchCheckpointMatch, watchQuestions, type WatchQuestion } from "./watch-quiz";
 import { sql } from "./db";
-import { DAILY_PRIZE, DAILY_ROOM_ID, LAST_ROOM, cleanInputs, entryCost, guacForRun, lossCost, simulateRoom } from "./run";
+import { DAILY_PRIZE, DAILY_ROOM_ID, LAST_ROOM, LEVELS_PER_WORLD, cleanInputs, entryCost, guacForRun, lossCost, levelOf, simulateRoom, worldOf } from "./run";
 import { romeToday, romeWeek } from "./time";
 import { youtubeVideoIsPublic } from "./youtube";
 
@@ -33,6 +33,7 @@ export type PlayerRow = {
   play_best: number;
   play_paid: number;
   play_cleared: number;
+  play_door_coins: number;
   daily_run_day: string | null;
   equipped_frame: string | null;
   equipped_ink: string | null;
@@ -65,6 +66,7 @@ export type PublicPlayer = {
   playBest: number;
   playPaid: number;
   playCleared: number;
+  playDoorCoins: number;
   dailyRunDone: boolean;
   equippedFrame: string | null;
   equippedInk: string | null;
@@ -114,6 +116,7 @@ function toPublic(row: PlayerRow): PublicPlayer {
     playBest: dateOnly(row.play_day) === today ? row.play_best : 0,
     playPaid: dateOnly(row.play_day) === today ? row.play_paid : 0,
     playCleared: Math.max(0, Math.min(LAST_ROOM, Number(row.play_cleared) || 0)),
+    playDoorCoins: Math.max(0, Math.min(LEVELS_PER_WORLD, Number(row.play_door_coins) || 0)),
     dailyRunDone: dateOnly(row.daily_run_day) === today,
     equippedFrame: row.equipped_frame,
     equippedInk: row.equipped_ink,
@@ -167,6 +170,7 @@ async function readPlayer(id: string): Promise<PlayerRow | null> {
             play_best,
             play_paid,
             play_cleared,
+            play_door_coins,
             daily_run_day::text as daily_run_day,
             equipped_frame,
             equipped_ink
@@ -231,7 +235,7 @@ async function ensureCaptures(row: PlayerRow): Promise<PlayerRow> {
   const missing = owned.filter((cardId) => !captures[cardId]);
   if (missing.length === 0) return row;
   for (const cardId of missing) {
-    const card = CARDS.find((item) => item.id === cardId);
+    const card = cardById(cardId);
     const ledger = card
       ? await sql<{ created_at: string | Date }>(
           "select created_at from ledger where player_id = $1 and reason = $2 order by created_at asc limit 1",
@@ -256,9 +260,20 @@ export async function getPlayer(id: string): Promise<PublicPlayer | null> {
   await settlePrediction(id);
   await ensurePlayerCode(id);
   await grantSetRewards(id);
+  await syncDoorCoins(id);
   const row = await readPlayer(id);
   if (!row) return null;
   return toPublic(await ensureCaptures(row));
+}
+
+async function syncDoorCoins(id: string) {
+  const row = await readPlayer(id);
+  if (!row) return;
+  const cleared = Math.max(0, Math.min(LAST_ROOM, Number(row.play_cleared) || 0));
+  const expected = Math.min(LEVELS_PER_WORLD, Math.floor(cleared / LEVELS_PER_WORLD));
+  const have = Math.max(0, Math.min(LEVELS_PER_WORLD, Number(row.play_door_coins) || 0));
+  if (have >= expected) return;
+  await sql("update players set play_door_coins = $2 where id = $1 and play_door_coins < $2", [id, expected]);
 }
 
 async function grantSetRewards(id: string) {
@@ -716,12 +731,13 @@ export async function finishRun(
   id: string,
   token: string,
   rawInputs: unknown,
-): Promise<{ player: PublicPlayer | null; score: number; gained: number; lost: number; best: number; coins: number; survivedMs: number; won: boolean; cleared: number; error?: string }> {
+): Promise<{ player: PublicPlayer | null; score: number; gained: number; lost: number; best: number; coins: number; survivedMs: number; won: boolean; cleared: number; doorCoins: number; doorOpened: boolean; fruitCard: string | null; worldsReset: boolean; error?: string }> {
+  const emptyDoor = { doorCoins: 0, doorOpened: false, fruitCard: null as string | null, worldsReset: false };
   const row = await readPlayer(id);
-  if (!row) return { player: null, score: 0, gained: 0, lost: 0, best: 0, coins: 0, survivedMs: 0, won: false, cleared: 0, error: "Giocatore non trovato" };
+  if (!row) return { player: null, score: 0, gained: 0, lost: 0, best: 0, coins: 0, survivedMs: 0, won: false, cleared: 0, ...emptyDoor, error: "Giocatore non trovato" };
   const inputs = cleanInputs(rawInputs);
   if (!inputs || !/^[A-Za-z0-9_-]{20,64}$/.test(token)) {
-    return { player: toPublic(row), score: 0, gained: 0, lost: 0, best: 0, coins: 0, survivedMs: 0, won: false, cleared: Number(row.play_cleared) || 0, error: "Partita non valida" };
+    return { player: toPublic(row), score: 0, gained: 0, lost: 0, best: 0, coins: 0, survivedMs: 0, won: false, cleared: Number(row.play_cleared) || 0, ...emptyDoor, doorCoins: Number(row.play_door_coins) || 0, error: "Partita non valida" };
   }
   const claimed = await sql<{ play_seed: string; play_started_at: string | Date; play_room: number | null }>(
     `update players
@@ -731,7 +747,7 @@ export async function finishRun(
     [id, token],
   );
   if (!claimed[0]?.play_seed) {
-    return { player: (await getPlayer(id))!, score: 0, gained: 0, lost: 0, best: 0, coins: 0, survivedMs: 0, won: false, cleared: Number(row.play_cleared) || 0, error: "Partita scaduta. Riprova." };
+    return { player: (await getPlayer(id))!, score: 0, gained: 0, lost: 0, best: 0, coins: 0, survivedMs: 0, won: false, cleared: Number(row.play_cleared) || 0, ...emptyDoor, doorCoins: Number(row.play_door_coins) || 0, error: "Partita scaduta. Riprova." };
   }
   const room = Number(claimed[0].play_room) || 1;
   await sql(
@@ -742,7 +758,7 @@ export async function finishRun(
   const wallMs = Math.max(0, Date.now() - started);
   const result = simulateRoom(claimed[0].play_seed, room, inputs, wallMs + 1200);
   if (result.won && result.survivedMs < 2500) {
-    return { player: (await getPlayer(id))!, score: 0, gained: 0, lost: 0, best: 0, coins: 0, survivedMs: result.survivedMs, won: false, cleared: Number(row.play_cleared) || 0, error: "Partita troppo corta" };
+    return { player: (await getPlayer(id))!, score: 0, gained: 0, lost: 0, best: 0, coins: 0, survivedMs: result.survivedMs, won: false, cleared: Number(row.play_cleared) || 0, ...emptyDoor, doorCoins: Number(row.play_door_coins) || 0, error: "Partita troppo corta" };
   }
   if (result.won && room !== DAILY_ROOM_ID) {
     await sql(
@@ -750,6 +766,7 @@ export async function finishRun(
       [id, room],
     );
   }
+  const door = await settleWorldDoor(id, room, result.won);
   const settled = room === DAILY_ROOM_ID
     ? result.won
       ? await settleDailyReward(id, result.score)
@@ -768,7 +785,56 @@ export async function finishRun(
     survivedMs: result.survivedMs,
     won: result.won,
     cleared: Math.max(0, Math.min(LAST_ROOM, Number(fresh?.play_cleared) || 0)),
+    doorCoins: door.doorCoins,
+    doorOpened: door.doorOpened,
+    fruitCard: door.fruitCard,
+    worldsReset: door.worldsReset,
   };
+}
+
+async function settleWorldDoor(id: string, room: number, won: boolean) {
+  const row = await readPlayer(id);
+  const current = Math.max(0, Math.min(LEVELS_PER_WORLD, Number(row?.play_door_coins) || 0));
+  if (!row || !won || room === DAILY_ROOM_ID || levelOf(room) !== 10) {
+    return { doorCoins: current, doorOpened: false, fruitCard: null as string | null, worldsReset: false };
+  }
+  await syncDoorCoins(id);
+  const synced = await readPlayer(id);
+  const world = worldOf(room);
+  const before = Math.max(0, Math.min(LEVELS_PER_WORLD, Number(synced?.play_door_coins) || 0));
+  const doorCoins = Math.max(before, world);
+  if (doorCoins !== before) {
+    await sql("update players set play_door_coins = $2 where id = $1", [id, doorCoins]);
+  }
+  if (room !== LAST_ROOM || doorCoins < LEVELS_PER_WORLD) {
+    return { doorCoins, doorOpened: false, fruitCard: null as string | null, worldsReset: false };
+  }
+  const owned = asCards((await readPlayer(id))?.cards);
+  const prize = FRUIT_CARDS.find((card) => !owned.includes(card.id)) ?? null;
+  if (prize) await grantFruitCard(id, prize.id, prize.title);
+  await sql("update players set play_cleared = 0, play_door_coins = 0 where id = $1", [id]);
+  return { doorCoins: LEVELS_PER_WORLD, doorOpened: true, fruitCard: prize?.id ?? null, worldsReset: true };
+}
+
+async function grantFruitCard(id: string, cardId: string, title: string) {
+  const row = await readPlayer(id);
+  if (!row) return;
+  const claimed = await sql<{ id: string }>(
+    `update players
+     set cards = cards || jsonb_build_array($2::text)
+     where id = $1 and not (cards ? $2)
+     returning id`,
+    [id, cardId],
+  );
+  if (!claimed[0]) return;
+  await sql("insert into ledger (player_id, amount, reason) values ($1, $2, $3)", [id, 0, `Carta ${title}`]);
+  const capture = { serial: cardSerial(row.name, cardId), capturedAt: new Date().toISOString() };
+  await sql(
+    `update players
+     set card_captures = coalesce(card_captures, '{}'::jsonb) || jsonb_build_object($2::text, $3::jsonb)
+     where id = $1`,
+    [id, cardId, JSON.stringify(capture)],
+  );
 }
 
 async function settleDailyReward(id: string, score: number) {

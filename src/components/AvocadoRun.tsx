@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AvocadoLogo } from "./Avocado";
 import { calmTap } from "@/lib/haptic";
-import { pauseLevelSong, sfx, startLevelSong, stopLevelSong, unlockAudio } from "@/lib/chiptune";
+import { pauseLevelSong, sfx, startDoorSong, startLevelSong, stopLevelSong, unlockAudio } from "@/lib/chiptune";
+import { cardById } from "@/lib/data";
 import {
   DAILY_ROOM_ID,
   POLE_H,
@@ -31,10 +32,9 @@ import {
   FRUIT_COUNT,
 } from "@/lib/run";
 
-type Phase = "map" | "story" | "count" | "play" | "scene" | "clear" | "over";
+type Phase = "map" | "story" | "count" | "play" | "scene" | "short" | "clear" | "over";
 
 type Juice = {
-  trail: { x: number; y: number; face: number }[];
   bursts: { x: number; y: number; life: number }[];
   squash: number;
   grounded: boolean;
@@ -56,6 +56,10 @@ export type RunFinish = {
   coins: number;
   won?: boolean;
   cleared?: number;
+  doorCoins?: number;
+  doorOpened?: boolean;
+  fruitCard?: string | null;
+  worldsReset?: boolean;
   error?: string;
 };
 
@@ -1495,20 +1499,6 @@ function drawRun(
   }
 
   if (juice) {
-    for (const ghost of (state.crouch && state.grounded) || state.won || state.slide > 0 ? [] : juice.trail) {
-      const gx = ghost.x - state.camera - WORLD.playerW / 2;
-      const gy = ghost.y - WORLD.playerH;
-      ctx.save();
-      ctx.globalAlpha = 0.18;
-      if (ghost.face < 0) {
-        ctx.translate(gx + WORLD.playerW, gy);
-        ctx.scale(-1, 1);
-        if (logo && logo.complete && logo.naturalWidth > 0) ctx.drawImage(logo, 0, 0, WORLD.playerW, WORLD.playerH);
-      } else if (logo && logo.complete && logo.naturalWidth > 0) {
-        ctx.drawImage(logo, gx, gy, WORLD.playerW, WORLD.playerH);
-      }
-      ctx.restore();
-    }
     for (const burst of juice.bursts) {
       const bx = burst.x - state.camera;
       ctx.save();
@@ -1563,9 +1553,9 @@ function drawRun(
     ctx.font = "700 18px Fredoka, sans-serif";
     ctx.textAlign = "center";
     const line = state.room === LAST_ROOM
-      ? "Tutti i mondi sono salvi. Guacha torna a casa."
+      ? "L'ultimo mondo è salvo. Ora la porta."
       : levelOf(state.room) === 10
-        ? "Questo mondo è salvo."
+        ? "Questo mondo è salvo. Ora la porta."
         : levelOf(state.room) === 5
           ? "Il guardiano lascia passare Guacha."
         : state.room === DAILY_ROOM_ID
@@ -1578,9 +1568,112 @@ function drawRun(
   }
 }
 
+function drawDoorShort(
+  ctx: CanvasRenderingContext2D,
+  logo: HTMLImageElement | null,
+  fruit: HTMLImageElement | null,
+  time: number,
+  coins: number,
+  opened: boolean,
+  waiting: boolean,
+  world: number,
+) {
+  const filled = Math.max(0, Math.min(10, coins));
+  const slot = Math.max(0, Math.min(9, world - 1));
+  ctx.imageSmoothingEnabled = false;
+  ctx.fillStyle = "#07040f";
+  ctx.fillRect(0, 0, WORLD.width, WORLD.height);
+  ctx.fillStyle = "#140c22";
+  ctx.fillRect(0, 332, WORLD.width, 108);
+  for (let x = 0; x < WORLD.width; x += 16) {
+    ctx.fillStyle = (x / 16) % 2 === 0 ? "#1d1230" : "#160e26";
+    ctx.fillRect(x, 332, 16, 16);
+  }
+  for (let i = 0; i < 18; i += 1) {
+    ctx.fillStyle = i % 3 === 0 ? "#3a1848" : "#241433";
+    ctx.fillRect(12 + i * 19, 18 + (i % 4) * 7, 3, 3);
+  }
+  ctx.fillStyle = "#f4e9ff";
+  ctx.font = "700 13px Fredoka, sans-serif";
+  ctx.textAlign = "left";
+  ctx.fillText(`Porta ${filled}/10`, 24, 28);
+  const doorX = 214;
+  const doorY = 118;
+  const doorW = 108;
+  const doorH = 214;
+  const swing = opened && time > 5.5 ? Math.min(1, (time - 5.5) / 1.2) : 0;
+  const shake = !opened && time > 4.6 && time < 6.2 ? Math.round(Math.sin(time * 28) * 2) : 0;
+  const slotAt = (index: number) => ({
+    x: doorX + 22 + (index % 2) * 36 + shake,
+    y: doorY + 28 + Math.floor(index / 2) * 32,
+  });
+  ctx.fillStyle = "#3a2414";
+  ctx.fillRect(doorX - 8 + shake, doorY - 10, doorW + 16, doorH + 18);
+  ctx.fillStyle = swing > 0 ? "#f7ee00" : "#09060e";
+  ctx.globalAlpha = swing > 0 ? 0.35 + swing * 0.5 : 1;
+  ctx.fillRect(doorX + shake, doorY, doorW, doorH);
+  ctx.globalAlpha = 1;
+  const leaf = Math.max(12, Math.round(doorW * (1 - swing * 0.78)));
+  ctx.fillStyle = "#5a3218";
+  ctx.fillRect(doorX + shake, doorY, leaf, doorH);
+  ctx.fillStyle = "#2a160c";
+  ctx.fillRect(doorX + 8 + shake, doorY + 12, Math.max(0, leaf - 16), doorH - 24);
+  if (swing < 0.2) {
+    for (let i = 0; i < 10; i += 1) {
+      const spot = slotAt(i);
+      const seated = i < filled && !(i === slot && time < 4.4 && !waiting);
+      ctx.fillStyle = "#1a1020";
+      ctx.fillRect(spot.x, spot.y, 16, 16);
+      ctx.fillStyle = "#6a4a28";
+      ctx.fillRect(spot.x + 2, spot.y + 2, 12, 12);
+      if (seated) {
+        ctx.fillStyle = "#f7ee00";
+        ctx.fillRect(spot.x + 4, spot.y + 4, 8, 8);
+      }
+    }
+  }
+  ctx.fillStyle = "#c4a06a";
+  ctx.fillRect(doorX + Math.max(4, leaf - 16) + shake, doorY + 168, 6, 6);
+  if (logo && logo.complete && logo.naturalWidth > 0) {
+    ctx.drawImage(logo, 42, 248, WORLD.playerW, WORLD.playerH);
+  }
+  if (!waiting && filled > 0 && time < 4.4) {
+    const p = Math.min(1, Math.max(0, (time - 1.05) / 3.2));
+    const target = slotAt(slot);
+    const tx = target.x + 8;
+    const ty = target.y + 8;
+    const cx = 78 + (tx - 78) * p;
+    const cy = 246 - Math.sin(p * Math.PI) * 70 + (ty - 246) * p;
+    ctx.fillStyle = "#f7ee00";
+    ctx.fillRect(Math.round(cx) - 5, Math.round(cy) - 5, 10, 10);
+    ctx.fillStyle = "#fff6b0";
+    ctx.fillRect(Math.round(cx) - 2, Math.round(cy) - 3, 3, 3);
+  }
+  if (opened && fruit && fruit.complete && fruit.naturalWidth > 0 && time > 6.5) {
+    const rise = Math.min(1, (time - 6.5) / 0.9);
+    ctx.drawImage(fruit, 148, 214 - rise * 36, 58, 68);
+  }
+  ctx.fillStyle = "#f7ee00";
+  ctx.font = "700 15px Fredoka, sans-serif";
+  ctx.textAlign = "center";
+  const line = waiting
+    ? "La moneta aspetta il salvataggio."
+    : opened && time > 6.3
+      ? fruit
+        ? "La porta si apre. Esce una carta."
+        : "La porta si apre. I frutti sono già tuoi."
+      : time > 4.5
+        ? opened
+          ? "Le dieci monete sono nella porta."
+          : `La porta resta chiusa. ${filled}/10`
+        : "Una moneta esce dal boss.";
+  ctx.fillText(line, WORLD.width / 2, 404);
+}
+
 export function AvocadoRun({
   best,
   cleared,
+  doorCoins,
   guac,
   dailyDone,
   onClose,
@@ -1589,6 +1682,7 @@ export function AvocadoRun({
 }: {
   best: number;
   cleared: number;
+  doorCoins: number;
   guac: number;
   dailyDone: boolean;
   onClose: () => void;
@@ -1600,16 +1694,23 @@ export function AvocadoRun({
   const fruitArtRef = useRef<HTMLImageElement[] | null>(null);
   const finishRef = useRef(onFinish);
   finishRef.current = onFinish;
+  const resultRef = useRef<RunFinish | null>(null);
+  const busyRef = useRef(false);
+  const doorHaveRef = useRef(doorCoins);
   const [phase, setPhase] = useState<Phase>("map");
   const [cursor, setCursor] = useState(Math.min(LAST_ROOM, cleared + 1));
   const [mapWorld, setMapWorld] = useState<number | null>(null);
   const [worldPick, setWorldPick] = useState(worldOf(Math.min(LAST_ROOM, Math.max(1, cleared + 1))));
   const [openRooms, setOpenRooms] = useState(cleared);
+  const [doorHave, setDoorHave] = useState(doorCoins);
   const [room, setRoom] = useState(1);
   const [count, setCount] = useState(3);
   const [hud, setHud] = useState({ score: 0, coins: 0, hearts: 1 });
   const [result, setResult] = useState<RunFinish | null>(null);
   const [busy, setBusy] = useState(false);
+  resultRef.current = result;
+  busyRef.current = busy;
+  doorHaveRef.current = doorHave;
   const [note, setNote] = useState("");
   const [paid, setPaid] = useState<number | null>(null);
   const [paused, setPaused] = useState(false);
@@ -1617,7 +1718,7 @@ export function AvocadoRun({
   pausedRef.current = paused;
   const runRef = useRef<{ token: string; seed: string; inputs: RunInput[]; taken: number; state: RunState } | null>(null);
   const held = useRef({ left: false, right: false });
-  const juiceRef = useRef<Juice>({ trail: [], bursts: [], squash: 0, grounded: true, coins: 0, hearts: 1, hits: 0, fly: false, scene: 0, bell: false, breaks: 0, fall: 0 });
+  const juiceRef = useRef<Juice>({ bursts: [], squash: 0, grounded: true, coins: 0, hearts: 1, hits: 0, fly: false, scene: 0, bell: false, breaks: 0, fall: 0 });
 
   useEffect(() => {
     unlockAudio();
@@ -1687,7 +1788,7 @@ export function AvocadoRun({
   }, [phase]);
 
   useEffect(() => {
-    if (phase !== "count" && phase !== "play" && phase !== "scene") return;
+    if (phase !== "count" && phase !== "play" && phase !== "scene" && phase !== "short") return;
     const canvas = canvasRef.current;
     const run = runRef.current;
     if (!canvas || !run) return;
@@ -1718,13 +1819,50 @@ export function AvocadoRun({
         if (now - started < 3800) frame = requestAnimationFrame(tickScene);
         else {
           stopLevelSong();
-          setPhase("clear");
+          setPhase(levelOf(room) === 10 && room !== DAILY_ROOM_ID ? "short" : "clear");
         }
       };
       frame = requestAnimationFrame(tickScene);
       return () => {
         alive = false;
         cancelAnimationFrame(frame);
+      };
+    }
+    if (phase === "short") {
+      let frame = 0;
+      let alive = true;
+      let playFrom = 0;
+      startDoorSong();
+      const tickShort = (now: number) => {
+        if (!alive) return;
+        const done = resultRef.current;
+        const waiting = busyRef.current || !done;
+        if (!waiting && playFrom === 0) playFrom = now;
+        const fruitId = done?.fruitCard ? cardById(done.fruitCard)?.fruit : undefined;
+        const fruitIndex = fruitId === "lemon" ? 0 : fruitId === "grape" ? 3 : fruitId === "cherry" ? 5 : -1;
+        const fruit = fruitIndex >= 0 ? fruitArtRef.current?.[fruitIndex] ?? null : null;
+        drawDoorShort(
+          ctx,
+          logoRef.current,
+          fruit,
+          playFrom ? (now - playFrom) / 1000 : 0,
+          done?.doorCoins ?? doorHaveRef.current,
+          done?.doorOpened === true,
+          waiting,
+          worldOf(room),
+        );
+        const ready = !waiting && playFrom > 0 && now - playFrom > (done?.error ? 1200 : 9200);
+        if (!ready) frame = requestAnimationFrame(tickShort);
+        else {
+          stopLevelSong();
+          setPhase("clear");
+        }
+      };
+      frame = requestAnimationFrame(tickShort);
+      return () => {
+        alive = false;
+        cancelAnimationFrame(frame);
+        stopLevelSong();
       };
     }
     if (phase !== "play") return;
@@ -1819,8 +1957,6 @@ export function AvocadoRun({
       juice.grounded = state.grounded;
       juice.squash *= 0.82;
       if (Math.abs(juice.squash) < 0.04) juice.squash = 0;
-      juice.trail.push({ x: state.x, y: state.y, face: state.face });
-      if (juice.trail.length > 7) juice.trail.shift();
       if (state.coins > juice.coins) {
         juice.bursts.push({ x: state.x, y: state.y - WORLD.playerH * 0.45, life: 1 });
         juice.coins = state.coins;
@@ -1875,6 +2011,14 @@ export function AvocadoRun({
           setBusy(false);
           setResult(done);
           if (typeof done.cleared === "number") setOpenRooms(done.cleared);
+          if (done.worldsReset) {
+            setDoorHave(0);
+            setCursor(1);
+            setWorldPick(1);
+            setMapWorld(null);
+          } else if (typeof done.doorCoins === "number") {
+            setDoorHave(done.doorCoins);
+          }
           if (done.error) setNote(done.error);
         }).catch(() => {
           setBusy(false);
@@ -1940,7 +2084,7 @@ export function AvocadoRun({
     held.current = { left: false, right: false };
     setPaused(false);
     runRef.current = { token: started.token, seed: started.seed, inputs: [], taken: 0, state: createRun(started.seed, room) };
-    juiceRef.current = { trail: [], bursts: [], squash: 0, grounded: true, coins: 0, hearts: 1, hits: 0, fly: false, scene: 0, bell: false, breaks: 0, fall: 0 };
+    juiceRef.current = { bursts: [], squash: 0, grounded: true, coins: 0, hearts: 1, hits: 0, fly: false, scene: 0, bell: false, breaks: 0, fall: 0 };
     setHud({ score: 0, coins: 0, hearts: 1 });
     setPaid(Number(started.paid) || 0);
     unlockAudio();
@@ -1951,7 +2095,7 @@ export function AvocadoRun({
   const info = roomInfo(room);
   const sheet = (
     <div className="run-sheet" role="dialog" aria-label="Salto di Guacha">
-      <div className={`run-panel${phase === "map" || phase === "count" || phase === "play" || phase === "scene" ? " tight" : ""}`}>
+      <div className={`run-panel${phase === "map" || phase === "count" || phase === "play" || phase === "scene" || phase === "short" ? " tight" : ""}`}>
         <div className="run-top">
           <div>
             <p className="kicker">Storia degli avocado</p>
@@ -2035,7 +2179,7 @@ export function AvocadoRun({
                 />
               </div>
             )}
-            <p className="note">{mapWorld === null ? WORLDS[worldPick - 1]?.name : cursor === DAILY_ROOM_ID ? "Stanza del giorno" : roomInfo(cursor).name}. Record {best}. Entrata {mapWorld === null || cursor === DAILY_ROOM_ID ? 0 : entryCost(cursor)} Guac.</p>
+            <p className="note">{mapWorld === null ? WORLDS[worldPick - 1]?.name : cursor === DAILY_ROOM_ID ? "Stanza del giorno" : roomInfo(cursor).name}. Record {best}. Entrata {mapWorld === null || cursor === DAILY_ROOM_ID ? 0 : entryCost(cursor)} Guac. Porta {doorHave}/10.</p>
             {mapWorld !== null ? <button className="btn ghost" type="button" onClick={() => { setMapWorld(null); setNote(""); }}>Mondi</button> : null}
             <GamePad
               play={false}
@@ -2069,7 +2213,8 @@ export function AvocadoRun({
           <div className="run-ready">
             <AvocadoLogo className={`logo-img run-logo ${phase === "clear" ? "happy-hop" : ""}`} alt="" />
             <p className="run-score">{result?.score ?? hud.score}</p>
-            <p>{phase === "clear" ? (room === LAST_ROOM ? "Tutti i mondi sono salvi. Guacha fa un saltino felice." : levelOf(room) === 10 ? "Mondo finito. Guacha fa un saltino felice." : room === DAILY_ROOM_ID ? "Stanza del giorno finita." : "Stanza finita.") : room === DAILY_ROOM_ID ? "Guacha è caduto. La stanza del giorno si può rifare." : "Guacha è caduto."}</p>
+            <p>{phase === "clear" ? (result?.worldsReset ? "La porta si è aperta. I mondi ripartono dall'orto." : result?.doorOpened ? "La porta si è aperta." : levelOf(room) === 10 && room !== DAILY_ROOM_ID ? `Mondo finito. La moneta è nella porta. ${result?.doorCoins ?? doorHave}/10.` : room === DAILY_ROOM_ID ? "Stanza del giorno finita." : "Stanza finita.") : room === DAILY_ROOM_ID ? "Guacha è caduto. La stanza del giorno si può rifare." : "Guacha è caduto."}</p>
+            {result?.fruitCard && cardById(result.fruitCard) ? <p>Hai ottenuto {cardById(result.fruitCard)?.title}.</p> : null}
             {result?.gained ? <p>Hai guadagnato {result.gained} Guac</p> : null}
             {result?.lost ? <p>Hai perso {result.lost} Guac</p> : null}
             {note ? <p className="err">{note}</p> : null}
@@ -2080,7 +2225,7 @@ export function AvocadoRun({
           </div>
         ) : null}
 
-        {phase === "count" || phase === "play" || phase === "scene" ? (
+        {phase === "count" || phase === "play" || phase === "scene" || phase === "short" ? (
           <div className="run-play">
             <div className="run-hud">
               <span><b>{hud.score}</b> punti</span>
@@ -2088,7 +2233,7 @@ export function AvocadoRun({
               <span><b>{hud.hearts > 0 ? "♥" : "♡"}</b> cuore</span>
               <span><b>{room === DAILY_ROOM_ID ? "Oggi" : `${worldOf(room)}-${levelOf(room)}`}</b> stanza</span>
             </div>
-            <p className="run-rule">{info.rule}</p>
+            {phase === "short" ? null : <p className="run-rule">{info.rule}</p>}
             <div className="run-stage">
               <canvas ref={canvasRef} className="run-canvas" width={WORLD.width} height={WORLD.height} />
               {phase === "count" ? <div className="run-count">{count}</div> : null}
@@ -2097,7 +2242,7 @@ export function AvocadoRun({
                 <p className="run-paid">{paid > 0 ? `Hai pagato ${paid} Guac. Ti restano ${guac}.` : "Sei entrato senza pagare Guac."}</p>
               ) : null}
             </div>
-            {phase !== "scene" ? (
+            {phase !== "scene" && phase !== "short" ? (
               <GamePad
                 play
                 onLeft={(down) => { if (!pausedRef.current) pushHold("left", down); }}

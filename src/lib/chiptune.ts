@@ -3,6 +3,16 @@ type Song = {
   lead: number[];
   harmony: number[];
   bass: number[];
+  horror?: boolean;
+};
+
+const DOOR_SONG = 200;
+const HORROR: Song = {
+  bpm: 52,
+  horror: true,
+  lead: [69, 68, 69, 0, 72, 71, 70, 0, 69, 0, 65, 64, 63, 0, 62, 0, 61, 62, 63, 0, 64, 63, 62, 0, 58, 0, 57, 0, 56, 0, 0, 0],
+  harmony: [63, 0, 0, 0, 62, 0, 0, 0, 61, 0, 0, 0, 58, 0, 0, 0, 57, 0, 0, 0, 56, 0, 0, 0, 55, 0, 0, 0, 51, 0, 0, 0],
+  bass: [33, 0, 33, 0, 32, 0, 0, 0, 31, 0, 31, 0, 28, 0, 0, 0, 29, 0, 29, 0, 27, 0, 0, 0, 26, 0, 25, 0, 24, 0, 0, 0],
 };
 
 const SONGS: Record<number, Song> = {
@@ -80,6 +90,7 @@ function shiftSong(song: Song, steps: number, bpm: number): Song {
 }
 
 function songFor(room: number): Song {
+  if (room === DOOR_SONG) return HORROR;
   if (SONGS[room]) return SONGS[room];
   const world = Math.max(1, Math.ceil(room / 10));
   const level = ((room - 1) % 10) + 1;
@@ -154,6 +165,13 @@ function playStep(song: Song, step: number, when: number) {
   const harmony = song.harmony[step % song.harmony.length];
   const bass = song.bass[step % song.bass.length];
   const beat = 60 / song.bpm / 2;
+  if (song.horror) {
+    if (lead) tone(midiHz(lead), beat * 1.35, "square", 0.034, musicGain, when);
+    if (harmony) tone(midiHz(harmony), beat * 1.8, "square", 0.016, musicGain, when);
+    if (bass) tone(midiHz(bass), beat * 2.2, "sawtooth", 0.028, musicGain, when);
+    if (step % 4 === 0) tone(midiHz(bass || 28), beat * 0.4, "square", 0.02, musicGain, when, -18);
+    return;
+  }
   if (lead) tone(midiHz(lead), beat * 1.7, "triangle", 0.05, musicGain, when);
   if (harmony) tone(midiHz(harmony), beat * 2.1, "sine", 0.022, musicGain, when);
   if (bass) tone(midiHz(bass), beat * 2.4, "triangle", 0.045, musicGain, when);
@@ -227,6 +245,10 @@ export function sfx(kind: "jump" | "coin" | "hit" | "stomp" | "fly" | "bell" | "
     return;
   }
   tone(kind === "ui" ? 520 : 440, 0.05, "square", 0.1, sfxGain, now);
+}
+
+export function startDoorSong() {
+  startLevelSong(DOOR_SONG);
 }
 
 export function startLevelSong(room: number) {

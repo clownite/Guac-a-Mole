@@ -67,7 +67,8 @@ export function CollectibleCard({
   onFlip: () => void;
   showcase?: boolean;
 }) {
-  const look = LOOKS[card.id] ?? { material: "Avocado", stamp: "GUACHA" };
+  const look = LOOKS[card.id] ?? (card.fruit ? { material: "Frutto", stamp: card.fruit === "lemon" ? "LIMONE" : card.fruit === "cherry" ? "CILIEGIA" : "UVA" } : { material: "Avocado", stamp: "GUACHA" });
+  const portrait = card.fruit ? `/game/foe-${card.fruit}.png` : "";
   const captured = capture ? formatCaptureDate(capture.capturedAt) : "";
   const className = `collectible look-${card.id} rarity-${card.rarity} ${owned ? "owned" : "locked flat"} ${flipped || showcase ? "flipped" : ""} ${showcase ? "showcase" : ""}`;
   const style = { "--glow": card.glow, "--hue": `${card.hue}deg` } as CSSProperties;
@@ -77,9 +78,9 @@ export function CollectibleCard({
           <span className="collectible-clip">
             <span className="glare" aria-hidden="true" />
             <span className="glare late" aria-hidden="true" />
-            <AvocadoLogo className="collectible-avo" alt="" />
+            {portrait ? <img className="collectible-avo" src={portrait} alt="" /> : <AvocadoLogo className="collectible-avo" alt="" />}
             <b>{owned ? card.title : "Carta mancante"}</b>
-            <em>{owned ? "Tocca per girare" : "Guarda il video"}</em>
+            <em>{owned ? "Tocca per girare" : card.fruit ? "Finisci i 10 mondi" : "Guarda il video"}</em>
           </span>
         </span>
         {owned ? (
@@ -90,7 +91,7 @@ export function CollectibleCard({
               <span className="glare late" aria-hidden="true" />
               <small>{capture ? `#${capture.serial} · ${RARITY[card.rarity]}` : RARITY[card.rarity]}</small>
               <span className="collectible-avo-wrap">
-                <TintedAvocado color={card.glow} />
+                {portrait ? <img className="collectible-avo" src={portrait} alt="" /> : <TintedAvocado color={card.glow} />}
               </span>
               <b>{card.title}</b>
               <span className="card-lore">{card.lore}</span>
@@ -118,7 +119,7 @@ export function CollectibleCard({
       type="button"
       style={style}
       onClick={onFlip}
-      aria-label={owned ? `${card.title}, tocca per girare` : `Carta mancante, guarda il video`}
+      aria-label={owned ? `${card.title}, tocca per girare` : card.fruit ? `Carta mancante, finisci i 10 mondi` : `Carta mancante, guarda il video`}
     >
       {face}
     </button>

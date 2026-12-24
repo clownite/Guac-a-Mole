@@ -12,6 +12,9 @@ const STAMPS: Record<string, string> = {
   tes: "TOMES",
   fallout: "VAULT",
   online: "SERVER",
+  "fruit-lemon": "LIMONE",
+  "fruit-cherry": "CILIEGIA",
+  "fruit-grape": "UVA",
 };
 
 const RARITY: Record<Card["rarity"], string> = {
@@ -23,13 +26,17 @@ const RARITY: Record<Card["rarity"], string> = {
 export const SHARE_WIDTH = 720;
 export const SHARE_HEIGHT = 1080;
 
-function loadLogo() {
+function loadImage(src: string) {
   return new Promise<HTMLImageElement>((resolve, reject) => {
     const image = new Image();
     image.onload = () => resolve(image);
     image.onerror = () => reject(new Error("logo"));
-    image.src = "/logo.png";
+    image.src = src;
   });
+}
+
+function loadLogo() {
+  return loadImage("/logo.png");
 }
 
 function tintedLogo(logo: HTMLImageElement, color: string) {
@@ -68,7 +75,7 @@ export async function renderCardShare(
   capture?: { serial: string; capturedAt: string },
 ): Promise<{ image: Blob; thumb: Blob }> {
   await document.fonts.ready;
-  const logo = await loadLogo();
+  const logo = card.fruit ? await loadImage(`/game/foe-${card.fruit}.png`) : await loadLogo();
   const canvas = document.createElement("canvas");
   canvas.width = SHARE_WIDTH;
   canvas.height = SHARE_HEIGHT;
@@ -97,10 +104,10 @@ export async function renderCardShare(
   const serial = capture ? `#${capture.serial} · ${RARITY[card.rarity]}` : RARITY[card.rarity];
   ctx.fillText(serial, 360, 110);
 
-  const tinted = tintedLogo(logo, glow);
+  const portrait = card.fruit ? logo : tintedLogo(logo, glow);
   const logoHeight = 430;
   const logoWidth = (logo.naturalWidth / logo.naturalHeight) * logoHeight;
-  ctx.drawImage(tinted, (SHARE_WIDTH - logoWidth) / 2, 150, logoWidth, logoHeight);
+  ctx.drawImage(portrait, (SHARE_WIDTH - logoWidth) / 2, 150, logoWidth, logoHeight);
 
   ctx.fillStyle = "#ffffff";
   ctx.font = "64px 'Titan One', sans-serif";

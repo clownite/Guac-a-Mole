@@ -1551,6 +1551,37 @@ h2 {
   box-shadow: 0 10px 18px #0008, 0 0 22px color-mix(in srgb, var(--glow) 80%, transparent), inset 0 0 0 1px #fff6;
 }
 
+.look-fruit-lemon .collectible-face, .look-fruit-cherry .collectible-face, .look-fruit-grape .collectible-face { border-color: var(--glow); }
+.look-fruit-lemon .collectible-front .collectible-clip, .look-fruit-cherry .collectible-front .collectible-clip, .look-fruit-grape .collectible-front .collectible-clip {
+  background:
+    linear-gradient(#ffffff14 1px, transparent 1px) 0 0 / 12px 12px,
+    linear-gradient(90deg, #ffffff14 1px, transparent 1px) 0 0 / 12px 12px,
+    radial-gradient(circle at 50% 36%, color-mix(in srgb, var(--glow) 45%, transparent), transparent 52%),
+    linear-gradient(165deg, #241433, #090314 72%);
+}
+.look-fruit-lemon .collectible-back .collectible-clip, .look-fruit-cherry .collectible-back .collectible-clip, .look-fruit-grape .collectible-back .collectible-clip {
+  background:
+    repeating-linear-gradient(90deg, #ffffff18 0 2px, transparent 2px 9px),
+    linear-gradient(180deg, #1a1028, #090314);
+}
+.fruit-head { margin-top: 18px; }
+.collectible.locked.look-fruit-lemon .collectible-avo,
+.collectible.locked.look-fruit-cherry .collectible-avo,
+.collectible.locked.look-fruit-grape .collectible-avo {
+  opacity: 0.88;
+  filter: none;
+}
+.collectible.locked.look-fruit-lemon .collectible-front .collectible-clip,
+.collectible.locked.look-fruit-cherry .collectible-front .collectible-clip,
+.collectible.locked.look-fruit-grape .collectible-front .collectible-clip {
+  filter: none;
+  background:
+    linear-gradient(#ffffff14 1px, transparent 1px) 0 0 / 12px 12px,
+    linear-gradient(90deg, #ffffff14 1px, transparent 1px) 0 0 / 12px 12px,
+    radial-gradient(circle at 50% 36%, color-mix(in srgb, var(--glow) 38%, transparent), transparent 52%),
+    linear-gradient(165deg, #241433, #090314 72%);
+}
+
 .look-ps3 .collectible-face { border-color: #ff4de0; color: #ffd6f6; }
 .look-ps3 .collectible-front .collectible-clip {
   background:

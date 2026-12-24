@@ -30,6 +30,7 @@ export type Card = {
   lore: string;
   atk: number;
   def: number;
+  fruit?: "lemon" | "cherry" | "grape";
 };
 
 export const CARDS: Card[] = [
@@ -44,6 +45,21 @@ export const CARDS: Card[] = [
   { id: "fallout", title: "Fallout", blurb: "Dal primo gioco alla serie TV", rarity: "comune", youtube: "https://www.youtube.com/watch?v=KmmQZDXUfQ8", youtubeId: "KmmQZDXUfQ8", seconds: 733, hue: 78, glow: "#d6ff4a", lore: "Dal primo rifugio alla serie TV.", atk: 1600, def: 2100 },
   { id: "online", title: "Ultimi guerrieri", blurb: "Quando spengono i server", rarity: "leggendaria", youtube: "https://www.youtube.com/watch?v=zE_Hu_IWnJE", youtubeId: "zE_Hu_IWnJE", seconds: 558, hue: 176, glow: "#00e7ed", lore: "I server si spengono, loro restano.", atk: 2200, def: 2400 },
 ];
+
+export const FRUIT_CARDS: Card[] = [
+  { id: "fruit-lemon", title: "Limone della porta", blurb: "Il primo frutto dietro la porta", rarity: "rara", youtube: "", youtubeId: "", seconds: 0, hue: 52, glow: "#f7ee00", lore: "Il limone esce quando la porta si apre.", atk: 1800, def: 1600, fruit: "lemon" },
+  { id: "fruit-cherry", title: "Ciliegia della porta", blurb: "Il secondo frutto dietro la porta", rarity: "rara", youtube: "", youtubeId: "", seconds: 0, hue: 350, glow: "#ff4d6d", lore: "La ciliegia aspetta il secondo giro dei mondi.", atk: 1900, def: 1700, fruit: "cherry" },
+  { id: "fruit-grape", title: "Uva della porta", blurb: "L'ultimo frutto dietro la porta", rarity: "leggendaria", youtube: "", youtubeId: "", seconds: 0, hue: 286, glow: "#c084fc", lore: "L'uva chiude la porta dopo il terzo giro.", atk: 2200, def: 2000, fruit: "grape" },
+];
+
+export function cardById(id: string) {
+  return CARDS.find((card) => card.id === id) ?? FRUIT_CARDS.find((card) => card.id === id);
+}
+
+export function documentaryCount(owned: string[]) {
+  const have = new Set(owned);
+  return CARDS.filter((card) => have.has(card.id)).length;
+}
 
 export type ShopItem = {
   id: string;

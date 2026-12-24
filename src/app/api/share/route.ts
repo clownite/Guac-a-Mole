@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { formatCaptureDate } from "@/lib/card-piece";
-import { CARDS } from "@/lib/data";
+import { cardById } from "@/lib/data";
 import { getPlayer } from "@/lib/game";
 import { json, requirePlayer } from "@/lib/http";
 import { sql } from "@/lib/db";
@@ -67,7 +67,7 @@ export async function POST(request: Request) {
   if (typeof body.image === "string") imageText = body.image;
   if (typeof body.thumb === "string") thumbText = body.thumb;
 
-  const card = CARDS.find((item) => item.id === cardId);
+  const card = cardById(cardId);
   const player = await getPlayer(auth.player.id);
   if (!card || !player?.cards.includes(cardId)) return json({ error: "Questa carta non è tua" }, 400);
 

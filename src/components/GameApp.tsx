@@ -9,7 +9,7 @@ import { CollectibleCard } from "./CollectibleCard";
 import { WatchPlayer } from "./WatchPlayer";
 import { formatCaptureDate } from "@/lib/card-piece";
 import { blobToBase64, renderCardShare } from "@/lib/card-share";
-import { CARD_SETS, CARDS, LINKS, SHOP, ownedFrame, ownedInk } from "@/lib/data";
+import { CARD_SETS, CARDS, FRUIT_CARDS, LINKS, SHOP, documentaryCount, ownedFrame, ownedInk } from "@/lib/data";
 import { calmTap } from "@/lib/haptic";
 import type { Card } from "@/lib/data";
 
@@ -31,6 +31,7 @@ type Player = {
   playBest: number;
   playPaid: number;
   playCleared: number;
+  playDoorCoins: number;
   dailyRunDone: boolean;
   equippedFrame: string | null;
   equippedInk: string | null;
@@ -510,7 +511,7 @@ export function GameApp() {
               </button>
               <button className="tile" type="button" onClick={() => setTab("carte")}>
                 <b>Carte</b>
-                <span>{player.cards.length}/{CARDS.length} documentari</span>
+                <span>{documentaryCount(player.cards)}/{CARDS.length} documentari</span>
               </button>
             </div>
           </section>
@@ -582,9 +583,9 @@ export function GameApp() {
               <p className="kicker">Documentari</p>
               <h2>Collezione</h2>
             </div>
-            <b className="count">{player.cards.length}/{CARDS.length}</b>
+            <b className="count">{documentaryCount(player.cards)}/{CARDS.length}</b>
           </div>
-          <p className="muted">Tocca una carta ottenuta per girarla. Dietro trovi descrizione, Attacco, Difesa, numero e data. L&apos;avocado prende il colore della carta. Poi puoi mostrarla. Le carte mancanti restano in ombra. Quando esce un video nuovo, la carta entra qui con lo stesso percorso: guarda, rispondi, sblocca.</p>
+          <p className="muted">Tocca una carta ottenuta per girarla. Dietro trovi descrizione, Attacco, Difesa, numero e data. L&apos;avocado prende il colore della carta. Poi puoi mostrarla. Le carte mancanti restano in ombra. Quando esce un video nuovo, la carta entra qui con lo stesso percorso: guarda, rispondi, sblocca. Le carte frutto escono solo quando finisci i 10 mondi.</p>
           <div className="card-sets">
             {CARD_SETS.map((set) => {
               const have = set.cards.filter((id) => owned.has(id)).length;
@@ -596,9 +597,13 @@ export function GameApp() {
                 </p>
               );
             })}
-            <p className={player.cards.length >= CARDS.length ? "set-done" : ""}>
+            <p className={documentaryCount(player.cards) >= CARDS.length ? "set-done" : ""}>
               <b>Album completo</b>
-              <span>{player.cards.length}/{CARDS.length}{player.cards.length >= CARDS.length ? " · bordo e titolo" : " · bordo in classifica"}</span>
+              <span>{documentaryCount(player.cards)}/{CARDS.length}{documentaryCount(player.cards) >= CARDS.length ? " · bordo e titolo" : " · bordo in classifica"}</span>
+            </p>
+            <p className={FRUIT_CARDS.every((card) => owned.has(card.id)) ? "set-done" : ""}>
+              <b>Frutti dei mondi</b>
+              <span>{FRUIT_CARDS.filter((card) => owned.has(card.id)).length}/{FRUIT_CARDS.length}</span>
             </p>
           </div>
           <div className="cards">
@@ -644,6 +649,41 @@ export function GameApp() {
                     Mostra la carta
                   </button>
                 ) : null}
+                </div>
+              );
+            })}
+          </div>
+          <div className="page-head fruit-head">
+            <div>
+              <p className="kicker">Mondi</p>
+              <h2>Frutti della porta</h2>
+            </div>
+            <b className="count">{FRUIT_CARDS.filter((card) => owned.has(card.id)).length}/{FRUIT_CARDS.length}</b>
+          </div>
+          <p className="muted">Ogni volta che finisci i 10 mondi, la porta si apre e esce un frutto che non hai ancora. Dopo tre giri hai limone, ciliegia e uva. Al posto dell&apos;avocado c&apos;è il frutto.</p>
+          <div className="cards">
+            {FRUIT_CARDS.map((card) => {
+              const have = owned.has(card.id);
+              return (
+                <div className="card-slot" key={card.id}>
+                  <CollectibleCard
+                    card={card}
+                    owned={have}
+                    flipped={flipped === card.id}
+                    capture={player.captures?.[card.id]}
+                    onFlip={() => {
+                      if (have) {
+                        setFlipped((current) => (current === card.id ? null : card.id));
+                        return;
+                      }
+                      setError("Questa carta esce quando finisci i 10 mondi.");
+                    }}
+                  />
+                  {have && flipped === card.id ? (
+                    <button className="btn card-show" type="button" onClick={() => setShowing(card)}>
+                      Mostra la carta
+                    </button>
+                  ) : null}
                 </div>
               );
             })}
@@ -1136,6 +1176,7 @@ export function GameApp() {
         <AvocadoRun
           best={player.playBest}
           cleared={player.playCleared ?? 0}
+          doorCoins={player.playDoorCoins ?? 0}
           guac={player.guac}
           dailyDone={Boolean(player.dailyRunDone)}
           onClose={() => setPlay("menu")}
@@ -1157,6 +1198,10 @@ export function GameApp() {
               coins: Number(data.coins ?? 0),
               won: data.won === true,
               cleared: Number(data.cleared ?? player.playCleared ?? 0),
+              doorCoins: Number(data.doorCoins ?? player.playDoorCoins ?? 0),
+              doorOpened: data.doorOpened === true,
+              fruitCard: typeof data.fruitCard === "string" ? data.fruitCard : null,
+              worldsReset: data.worldsReset === true,
               error: typeof data.error === "string" ? data.error : undefined,
             };
           }}
