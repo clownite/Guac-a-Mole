@@ -1312,8 +1312,8 @@ export function GameApp() {
           ["gioca", "Gioca"],
           ["carte", "Carte"],
           ["classifica", "Classifica"],
-          ["guac", "Guac"],
           ["pvp", "PVP"],
+          ["guac", "Guac"],
         ] as [Tab, string][]).map(([id, label]) => (
           <button key={id} className={`${tab === id ? "on" : ""} ${id === "pvp" ? "locked" : ""}`} type="button" onClick={() => { setTab(id); setError(""); if (id === "gioca") setPlay("menu"); setTelegramOpen(false); setProfile(null); }}>
             {id === "pvp" ? (

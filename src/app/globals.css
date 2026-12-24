@@ -161,7 +161,8 @@ body:has(.run-sheet) .calm-sky {
   .sky-wash,
   .sky-blob,
   .sky-guac,
-  .mascot {
+  .mascot,
+  .wallet-hero .coin {
     animation: none;
   }
 }
@@ -2242,6 +2243,7 @@ h2 {
   height: 96px;
   margin: 0 auto 8px;
   display: block;
+  animation: mascot-bob 3.8s ease-in-out infinite;
 }
 
 .wallet-hero {
