@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AvocadoLogo } from "./Avocado";
+import { DAILY_SPOT, ROOM_PATH, RoomAtlas, WORLD_SPOTS } from "./WorldAtlas";
 import { calmTap } from "@/lib/haptic";
 import { pauseLevelSong, sfx, startDoorSong, startLevelSong, stopLevelSong, unlockAudio } from "@/lib/chiptune";
 import { cardById } from "@/lib/data";
@@ -63,74 +64,7 @@ export type RunFinish = {
   error?: string;
 };
 
-const PATH = [
-  { id: 1, x: 11.9, y: 87.9 },
-  { id: 2, x: 26.1, y: 80 },
-  { id: 3, x: 40, y: 86.1 },
-  { id: 4, x: 53.9, y: 73.9 },
-  { id: 5, x: 71.9, y: 66.1 },
-  { id: 6, x: 83.9, y: 52.1 },
-  { id: 7, x: 63.9, y: 43.9 },
-  { id: 8, x: 40, y: 37.9 },
-  { id: 9, x: 23.9, y: 26.1 },
-  { id: 10, x: 48.1, y: 16.1 },
-];
-function WorldPath({ daily = false }: { daily?: boolean }) {
-  return (
-      <svg className="world-map" viewBox="0 0 360 280" preserveAspectRatio="none" aria-hidden="true">
-      <polyline
-        points="43,246 94,224 144,241 194,207 259,185 302,146 230,123 144,106 86,73 173,45"
-        fill="none"
-        stroke="#5a3a14"
-        strokeWidth="14"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        opacity="0.45"
-      />
-      <polyline
-        points="43,246 94,224 144,241 194,207 259,185 302,146 230,123 144,106 86,73 173,45"
-        fill="none"
-        stroke="#f0c27a"
-        strokeWidth="11"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <polyline
-        points="43,246 94,224 144,241 194,207 259,185 302,146 230,123 144,106 86,73 173,45"
-        fill="none"
-        stroke="#fff1c4"
-        strokeWidth="3"
-        strokeDasharray="7 8"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      {daily ? (
-        <>
-          <polyline points="173,45 302,67" fill="none" stroke="#5a3a14" strokeWidth="10" strokeLinecap="round" opacity="0.4" />
-          <polyline points="173,45 302,67" fill="none" stroke="#f0c27a" strokeWidth="7" strokeLinecap="round" />
-          <polyline points="173,45 302,67" fill="none" stroke="#7ad7ff" strokeWidth="2.5" strokeDasharray="6 7" strokeLinecap="round" />
-        </>
-      ) : null}
-      </svg>
-  );
-}
-
-function WorldMap({ world = 1 }: { world?: number }) {
-  if (world !== 1) {
-    return (
-      <>
-        <div className={`world-map world-theme world-${world}`} aria-hidden="true" />
-        <WorldPath />
-      </>
-    );
-  }
-  return (
-    <>
-      <img className="world-map world-paint" src="/game/world-map.jpg" alt="" />
-      <WorldPath daily />
-    </>
-  );
-}
+const PATH = ROOM_PATH;
 
 function GamePad({
   play,
@@ -1741,12 +1675,12 @@ export function AvocadoRun({
     if (phase !== "map") return;
     const onKey = (event: KeyboardEvent) => {
       if (mapWorld === null) {
-        if (event.code === "ArrowRight" || event.code === "ArrowDown") {
+        if (event.code === "ArrowRight" || event.code === "ArrowUp") {
           event.preventDefault();
           setNote("");
           setWorldPick((value) => Math.min(10, value + 1));
         }
-        if (event.code === "ArrowLeft" || event.code === "ArrowUp") {
+        if (event.code === "ArrowLeft" || event.code === "ArrowDown") {
           event.preventDefault();
           setNote("");
           setWorldPick((value) => Math.max(1, value - 1));
@@ -2110,15 +2044,19 @@ export function AvocadoRun({
             <p>{mapWorld === null ? "Scegli un mondo" : "Scegli una stanza"}</p>
             <p className="err run-map-err">{note || "\u00a0"}</p>
             {mapWorld === null ? (
-              <div className="world-list" aria-label="Mondi">
+              <div className="path-map overworld" aria-label="Mappa dei mondi">
+                <img className="world-map world-paint" src="/game/overworld.jpg" alt="" />
                 {WORLDS.map((item) => {
+                  const spot = WORLD_SPOTS[item.id - 1];
                   const locked = item.id > 1 && openRooms < (item.id - 1) * 10;
                   const done = openRooms >= item.id * 10;
                   return (
                     <button
                       key={item.id}
-                      className={`world-pick ${worldPick === item.id ? "cursor" : ""} ${locked ? "locked" : ""} ${done ? "done" : ""}`}
+                      className={`path-node world-node ${worldPick === item.id ? "cursor" : ""} ${locked ? "locked" : ""} ${done ? "done" : ""}`}
                       type="button"
+                      style={{ left: `${spot.x}%`, top: `${spot.y}%` }}
+                      aria-label={item.name}
                       onClick={() => {
                         setWorldPick(item.id);
                         setNote("");
@@ -2127,25 +2065,34 @@ export function AvocadoRun({
                       }}
                     >
                       <b>{item.id}</b>
-                      <span>{item.name}</span>
                     </button>
                   );
                 })}
                 <button
-                  className={`world-pick daily ${dailyDone ? "done" : ""}`}
+                  className={`path-node world-node daily ${dailyDone ? "done" : ""}`}
                   type="button"
+                  style={{ left: `${DAILY_SPOT.x}%`, top: `${DAILY_SPOT.y}%` }}
+                  aria-label="Stanza del giorno"
                   onClick={() => {
                     beep(420, 0.04);
                     choose(DAILY_ROOM_ID);
                   }}
                 >
                   <b>★</b>
-                  <span>Oggi</span>
                 </button>
+                <img
+                  className="path-walker"
+                  src="/logo.png"
+                  alt=""
+                  style={{
+                    left: `${WORLD_SPOTS[worldPick - 1].x}%`,
+                    top: `${WORLD_SPOTS[worldPick - 1].y}%`,
+                  }}
+                />
               </div>
             ) : (
               <div className="path-map" aria-label="Mappa delle stanze">
-                <WorldMap world={mapWorld} />
+                <RoomAtlas world={mapWorld} />
                 {Array.from({ length: 10 }, (_, index) => {
                   const id = roomId(mapWorld, index + 1);
                   const spot = PATH[index];
@@ -2185,8 +2132,8 @@ export function AvocadoRun({
               play={false}
               onLeft={(down) => { if (down) { setNote(""); if (mapWorld === null) setWorldPick((value) => Math.max(1, value - 1)); else setCursor((value) => stepCursor(value, -1)); beep(360, 0.04); } }}
               onRight={(down) => { if (down) { setNote(""); if (mapWorld === null) setWorldPick((value) => Math.min(10, value + 1)); else setCursor((value) => stepCursor(value, 1)); beep(360, 0.04); } }}
-              onUp={(down) => { if (down) { setNote(""); if (mapWorld === null) setWorldPick((value) => Math.max(1, value - 1)); else setCursor((value) => stepCursor(value, 1)); beep(360, 0.04); } }}
-              onDown={(down) => { if (down) { setNote(""); if (mapWorld === null) setWorldPick((value) => Math.min(10, value + 1)); else setCursor((value) => stepCursor(value, -1)); beep(360, 0.04); } }}
+              onUp={(down) => { if (down) { setNote(""); if (mapWorld === null) setWorldPick((value) => Math.min(10, value + 1)); else setCursor((value) => stepCursor(value, 1)); beep(360, 0.04); } }}
+              onDown={(down) => { if (down) { setNote(""); if (mapWorld === null) setWorldPick((value) => Math.max(1, value - 1)); else setCursor((value) => stepCursor(value, -1)); beep(360, 0.04); } }}
               onGreen={(down) => { if (down) { beep(520, 0.06); if (mapWorld === null) openWorld(worldPick); else choose(cursor); } }}
               onRed={() => { if (mapWorld !== null) setMapWorld(null); else setNote(""); }}
               onSelect={() => { choose(DAILY_ROOM_ID); beep(420, 0.05); }}
