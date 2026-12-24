@@ -53,13 +53,28 @@ export type HeartDrop = { x: number; y: number; taken: boolean };
 export type Fly = { x: number; y: number; taken: boolean };
 export const MAX_HEARTS = 3;
 export type Shot = { x: number; y: number; vx: number; vy: number; alive: boolean };
-export type Foe = { x: number; dir: number; min: number; max: number; alive: boolean; awake: boolean; w: number; h: number; kind: number };
+export type Foe = { x: number; dir: number; min: number; max: number; alive: boolean; awake: boolean; w: number; h: number; kind: number; behavior: number; cool: number; hidden: boolean };
 export type Stone = { x: number; w: number; stood: number; sink: number };
 export type Block = { x: number; y: number; w: number; h: number; broken: boolean; brokenAt: number; prize: boolean };
 export type RunInput = { t: number; key: "left" | "right" | "jump" | "down" | "dash"; down: boolean };
 export const FOE_W = 42;
 export const FOE_H = 50;
-export const FRUIT_COUNT = 6;
+export const FRUIT_FILES = ["lemon", "strawberry", "orange", "grape", "banana", "cherry", "pear", "peach", "watermelon", "pineapple", "apple", "kiwi", "mango", "plum", "coconut", "blueberry", "melon", "apricot", "fig", "pomegranate"] as const;
+export const FRUIT_COUNT = FRUIT_FILES.length;
+export const FRUIT_GLOW = ["#f2d24a", "#ff5d7a", "#ff9a2e", "#c58cff", "#ffe08a", "#ff4d6d", "#b6e04a", "#ffb08a", "#ff4d5a", "#f0d24a", "#ff3b3b", "#c4a06a", "#ffc14a", "#b06cff", "#c9844a", "#4d6dff", "#f0c27a", "#ffb04a", "#b04dff", "#ff3d5a"];
+const BOSS_FRUITS: [number, number][] = [
+  [2, 3],
+  [0, 5],
+  [4, 1],
+  [6, 7],
+  [8, 9],
+  [10, 11],
+  [12, 13],
+  [14, 15],
+  [16, 17],
+  [18, 19],
+];
+const BOSS_NAMES = ["Limone", "Fragola", "Arancia", "Uva", "Banana", "Ciliegia", "Pera", "Pesca", "Anguria", "Ananas", "Mela", "Kiwi", "Mango", "Prugna", "Cocco", "Mirtillo", "Melone", "Albicocca", "Fico", "Melograno"];
 export const POLE_H = 188;
 
 export function poleX(length: number) {
@@ -91,6 +106,7 @@ export type RunState = {
   heartDrops: HeartDrop[];
   heartsTaken: number;
   foes: Foe[];
+  foeShots: Shot[];
   stones: Stone[];
   fly: Fly | null;
   blocks: Block[];
@@ -106,6 +122,9 @@ export type RunState = {
   bell: boolean;
   flagDrop: number;
   arena: boolean;
+  bossIntro: number;
+  fight: boolean;
+  bossCheer: number;
   boss: {
     x: number;
     dir: number;
@@ -182,37 +201,37 @@ const WORLD_LEVELS: Record<number, { names: string[]; rule: string; bosses: [str
   4: {
     names: ["Neve bassa", "Pini", "Lago gelato", "Salita", "Guardiano della neve", "Tormenta", "Ghiaccio", "Cima", "Baita", "Re del gelo"],
     rule: "Sulla neve il vento spinge Guacha, piano.",
-    bosses: ["Fragola", "Banana"],
+    bosses: ["Pera", "Pesca"],
   },
   5: {
     names: ["Sabbia", "Oasi", "Duna alta", "Rovine", "Guardiano del deserto", "Caldo", "Canyon", "Tempesta", "Porta", "Re del sole"],
     rule: "Nel deserto i frutti camminano più svelti.",
-    bosses: ["Arancia", "Limone"],
+    bosses: ["Anguria", "Ananas"],
   },
   6: {
     names: ["Radura", "Felci", "Ruscello", "Querce", "Guardiano del bosco", "Ombra", "Ponte", "Tana", "Sentiero", "Re delle foglie"],
     rule: "Nel bosco i frutti restano fermi finché Guacha non si avvicina.",
-    bosses: ["Uva", "Ciliegia"],
+    bosses: ["Mela", "Kiwi"],
   },
   7: {
     names: ["Pendio", "Cenere", "Lava", "Pietre", "Guardiano del vulcano", "Fumo", "Cratere", "Colata", "Porta", "Re del fuoco"],
     rule: "Sul vulcano le pietre affondano se Guacha ci resta sopra.",
-    bosses: ["Ciliegia", "Arancia"],
+    bosses: ["Mango", "Prugna"],
   },
   8: {
     names: ["Nuvola bassa", "Vento", "Arcobaleno", "Salto", "Guardiano delle nuvole", "Temporale", "Ponte d'aria", "Cima", "Porta", "Re del cielo"],
     rule: "Sulle nuvole Guacha resta un attimo in più dopo il bordo.",
-    bosses: ["Limone", "Uva"],
+    bosses: ["Cocco", "Mirtillo"],
   },
   9: {
     names: ["Polvere", "Cratere", "Ombra", "Salita", "Guardiano della luna", "Notte", "Pietre", "Faro", "Porta", "Re della luna"],
     rule: "Sulla luna il vento spinge Guacha, avanti e indietro.",
-    bosses: ["Banana", "Uva"],
+    bosses: ["Melone", "Albicocca"],
   },
   10: {
     names: ["Portone", "Cortile", "Mura", "Torre", "Guardiano del castello", "Sala", "Ponte", "Prigione", "Trono", "Re del castello"],
     rule: "Nel castello i frutti arrivano a coppie.",
-    bosses: ["Fragola", "Arancia"],
+    bosses: ["Fico", "Melograno"],
   },
 };
 
@@ -302,14 +321,36 @@ export function bossHurt() {
 }
 
 export function bossFruit(room: number) {
-  if (worldOf(room) === 1) return levelOf(room) >= 10 ? 3 : 2;
-  const fruits: Record<string, number> = { Limone: 0, Fragola: 1, Arancia: 2, Uva: 3, Banana: 4, Ciliegia: 5 };
-  const boss = roomInfo(room).boss;
-  return boss && boss in fruits ? fruits[boss] : 2;
+  const pair = BOSS_FRUITS[Math.max(0, worldOf(room) - 1)] ?? BOSS_FRUITS[0];
+  return levelOf(room) >= 10 && room !== DAILY_ROOM_ID ? pair[1] : pair[0];
+}
+
+export function bossFruitName(room: number) {
+  return BOSS_NAMES[bossFruit(room)] ?? "Frutto";
+}
+
+function fruitFor(room: number, index: number) {
+  return (worldOf(room) * 3 + levelOf(room) * 2 + index * 5) % FRUIT_COUNT;
+}
+
+function behaviorFor(room: number, index: number, total: number) {
+  if (room === 1 || total < 2) return 0;
+  if (index === total - 1) return (worldOf(room) + levelOf(room)) % 2 === 0 ? 2 : 1;
+  if (index === 1 && levelOf(room) >= 4) return worldOf(room) % 2 === 0 ? 1 : 2;
+  return 0;
+}
+
+function dressFoes(room: number, foes: Foe[]) {
+  foes.forEach((item, index) => {
+    item.kind = fruitFor(room, index);
+    item.behavior = behaviorFor(room, index, foes.length);
+    item.cool = 0.7 + (index % 3) * 0.3;
+    item.hidden = false;
+  });
 }
 
 function foe(x: number, min: number, max: number, awake: boolean, kind: number): Foe {
-  return { x, dir: 1, min, max, alive: true, awake, w: FOE_W, h: FOE_H, kind: kind % FRUIT_COUNT };
+  return { x, dir: 1, min, max, alive: true, awake, w: FOE_W, h: FOE_H, kind: kind % FRUIT_COUNT, behavior: 0, cool: 1, hidden: false };
 }
 
 const FOE_EDGE = 8;
@@ -533,6 +574,7 @@ function courseFromPlan(seed: string, room: number, plan: CoursePlan, boss: bool
     keepFoeOnGround(plan.length, gaps, made);
     return made;
   });
+  dressFoes(room, foes);
   const pickups = plan.coins.map(([x, lift]) => ({
     x: Math.round(x + jitter(rand, 10)),
     y: WORLD.ground - lift,
@@ -568,6 +610,7 @@ function buildDaily(seed: string) {
   ];
   const foes: Foe[] = [foe(150, 128, 176, true, 0), foe(340, 320, 372, false, 3), foe(760, 736, 790, true, 5)];
   for (const item of foes) keepFoeOnGround(length, gaps, item);
+  dressFoes(DAILY_ROOM_ID, foes);
   return { length, gaps, pickups, foes, stones: stonesFor(gaps), fly: { x: 430, y: WORLD.ground - 78, taken: false }, blocks: blocksFor(DAILY_ROOM_ID, length, gaps), heartDrops: heartsFor(seed, DAILY_ROOM_ID, length, gaps), boss: null };
 }
 
@@ -606,7 +649,7 @@ function blocksFor(room: number, length: number, gaps: Gap[]): Block[] {
     ];
   const blocks: Block[] = [];
   for (const group of groups) {
-    if (group.x > length - 280) continue;
+    if (group.x > length - 460) continue;
     for (let i = 0; i < group.count; i += 1) {
       const x = group.x + i * 30;
       if (gaps.some((gap) => x + 28 > gap.x - 18 && x < gap.x + gap.w + 18)) continue;
@@ -694,6 +737,7 @@ export function createRun(seed: string, room: number): RunState {
     heartDrops: course.heartDrops,
     heartsTaken: 0,
     foes: course.foes,
+    foeShots: [],
     stones: course.stones,
     fly: course.fly,
     blocks: course.blocks,
@@ -709,6 +753,9 @@ export function createRun(seed: string, room: number): RunState {
     bell: false,
     flagDrop: 0,
     arena: false,
+    bossIntro: 0,
+    fight: false,
+    bossCheer: 0,
     boss: course.boss,
   };
 }
@@ -758,16 +805,17 @@ function startFall(state: RunState) {
 }
 
 function hurt(state: RunState) {
-  if (state.invuln > 0 || state.fall > 0) return;
+  if (state.invuln > 0 || state.fall > 0) return false;
   if (state.fly) state.fly.taken = false;
   if (state.hearts > 1) {
     state.hearts -= 1;
     state.invuln = 1.5;
     recover(state);
-    return;
+    return true;
   }
   state.hearts = 0;
   startFall(state);
+  return true;
 }
 
 function stoneUnder(state: RunState, worldX: number) {
@@ -871,7 +919,7 @@ export function stepRun(state: RunState) {
     state.flagDrop = Math.min(1, done);
     if (state.slide <= 0) {
       state.y = WORLD.ground;
-      state.celebrate = 1.7;
+      state.celebrate = 3;
       state.flagDrop = 1;
     }
     followCamera(state);
@@ -884,6 +932,14 @@ export function stepRun(state: RunState) {
     return;
   }
   if (state.won) return;
+
+  if (state.bossCheer > 0) {
+    state.bossCheer = Math.max(0, state.bossCheer - dt);
+    state.y = WORLD.ground - Math.abs(Math.sin(state.bossCheer * 9)) * 12;
+    state.vx = 0;
+    followCamera(state);
+    return;
+  }
 
   if (state.fall > 0) {
     state.fall = Math.max(0, state.fall - dt);
@@ -903,7 +959,20 @@ export function stepRun(state: RunState) {
   state.x += state.vx * dt;
   const wind = windAt(state.room, state.t);
   if (wind !== 0) state.x += wind * dt;
-  if (state.boss?.alive && state.x >= arenaStart(state.length) + 12) state.arena = true;
+  if (state.boss?.alive && !state.fight) {
+    if (state.bossIntro <= 0 && state.x >= state.boss.x - 150) {
+      state.bossIntro = 3;
+      state.safeX = Math.min(state.x, state.boss.x - 78);
+    }
+    if (state.bossIntro > 0) {
+      state.bossIntro = Math.max(0, state.bossIntro - dt);
+      state.vx = 0;
+      state.x = state.safeX;
+      state.left = false;
+      state.right = false;
+      if (state.bossIntro <= 0) state.fight = true;
+    }
+  }
   clampPlayer(state);
 
   const crouchedNow = state.crouch && state.grounded;
@@ -961,22 +1030,49 @@ export function stepRun(state: RunState) {
     }
     const sees = Math.abs(state.x - (foe.x + foe.w / 2)) < 168 && state.fall <= 0 && state.y < WORLD.ground + 8;
     const reach = state.x - (foe.x + foe.w / 2);
-    if (sees && Math.abs(reach) > 8) foe.dir = reach < 0 ? -1 : 1;
-    const next = foe.x + foe.dir * foeSpeed(state.room) * (sees ? 1.15 : 1) * dt;
-    const holding = (sees && Math.abs(reach) <= 8) || (!sees && foe.max - foe.min < 2);
-    if (!holding && !sees) {
-      let target = next;
-      if (target < foe.min) {
-        target = foe.min;
-        foe.dir = 1;
-      } else if (target > foe.max) {
-        target = foe.max;
-        foe.dir = -1;
+    const introHold = state.bossIntro > 0 && !state.fight;
+    if (introHold) {
+      foe.hidden = false;
+    } else if (foe.behavior === 2) {
+      const looking = (foe.x + foe.w / 2 - state.x) * state.face > 8;
+      foe.hidden = !looking;
+      if (!looking) {
+        foe.dir = state.x < foe.x + foe.w / 2 ? -1 : 1;
+        const next = foe.x + foe.dir * foeSpeed(state.room) * 1.05 * dt;
+        if (foeFits(state.length, state.gaps, foe, next)) foe.x = next;
       }
-      if (foeFits(state.length, state.gaps, foe, target)) foe.x = target;
-      else foe.dir *= -1;
-    } else if (!holding && foeFits(state.length, state.gaps, foe, next)) {
-      foe.x = next;
+    } else {
+      if (sees && Math.abs(reach) > 8) foe.dir = reach < 0 ? -1 : 1;
+      const next = foe.x + foe.dir * foeSpeed(state.room) * (sees ? 1.15 : 1) * dt;
+      const holding = (sees && Math.abs(reach) <= 8) || (!sees && foe.max - foe.min < 2);
+      if (!holding && !sees) {
+        let target = next;
+        if (target < foe.min) {
+          target = foe.min;
+          foe.dir = 1;
+        } else if (target > foe.max) {
+          target = foe.max;
+          foe.dir = -1;
+        }
+        if (foeFits(state.length, state.gaps, foe, target)) foe.x = target;
+        else foe.dir *= -1;
+      } else if (!holding && foeFits(state.length, state.gaps, foe, next)) {
+        foe.x = next;
+      }
+      if (foe.behavior === 1) {
+        foe.cool -= dt;
+        if (foe.cool <= 0 && Math.abs(state.x - (foe.x + foe.w / 2)) < 240) {
+          const dir = state.x < foe.x + foe.w / 2 ? -1 : 1;
+          state.foeShots.push({
+            x: foe.x + foe.w / 2,
+            y: WORLD.ground - foe.h * 0.62,
+            vx: dir * 148,
+            vy: -30,
+            alive: true,
+          });
+          foe.cool = 1.8;
+        }
+      }
     }
     if (foeOverGap(state, foe)) keepFoeOnGround(state.length, state.gaps, foe);
     const hit = overlaps(bodyX, bodyY, WORLD.playerW * 0.7, bodyH, foe.x, WORLD.ground - foe.h, foe.w, foe.h);
@@ -988,12 +1084,30 @@ export function stepRun(state: RunState) {
       state.y = Math.min(state.y, WORLD.ground - foe.h);
       state.score += 15;
     } else {
-      hurt(state);
-      return;
+      if (hurt(state)) return;
     }
   }
 
-  if (state.boss?.alive) {
+  for (const shot of state.foeShots) {
+    if (!shot.alive) continue;
+    shot.vy += WORLD.gravity * 0.15 * dt;
+    shot.x += shot.vx * dt;
+    shot.y += shot.vy * dt;
+    if (shot.y > WORLD.ground + 8 || shot.x < 8 || shot.x > state.length - 8) shot.alive = false;
+    const shotHit = overlaps(bodyX, bodyY, WORLD.playerW * 0.7, bodyH, shot.x - 8, shot.y - 8, 16, 16);
+    if (!shotHit) continue;
+    if (state.vy > 0 && state.y < shot.y + 12) {
+      shot.alive = false;
+      state.vy = WORLD.jump * 0.35;
+      state.grounded = false;
+      state.score += 8;
+    } else {
+      shot.alive = false;
+      if (hurt(state)) return;
+    }
+  }
+
+  if (state.boss?.alive && state.fight) {
     const boss = state.boss;
     if (boss.hurt > 0) {
       boss.hurt = Math.max(0, boss.hurt - dt);
@@ -1002,10 +1116,12 @@ export function stepRun(state: RunState) {
       if (boss.hurt <= 0 && boss.hits >= 3) {
         boss.alive = false;
         state.score += 40;
+        state.bossCheer = 3;
       }
     } else if (boss.hits >= 3) {
       boss.alive = false;
       state.score += 40;
+      state.bossCheer = 3;
     } else {
       boss.wait -= dt;
       if (boss.wait <= 0) boss.wait = boss.hits >= 2 ? 0.55 : boss.hits >= 1 ? 0.8 : 1.15;
@@ -1061,8 +1177,7 @@ export function stepRun(state: RunState) {
           state.grounded = false;
           state.score += 25;
         } else {
-          hurt(state);
-          return;
+          if (hurt(state)) return;
         }
       }
       if (boss.hurt <= 0) {
@@ -1081,8 +1196,7 @@ export function stepRun(state: RunState) {
             state.score += 12;
           } else {
             shot.alive = false;
-            hurt(state);
-            return;
+            if (hurt(state)) return;
           }
         }
       }
@@ -1124,7 +1238,7 @@ export function stepRun(state: RunState) {
   if (state.grounded && solidUnder(state, state.x)) state.safeX = state.x;
 
   const pole = poleX(state.length);
-  const bossBlocking = Boolean(state.boss?.alive);
+  const bossBlocking = Boolean(state.boss?.alive) || state.bossCheer > 0;
   if (!bossBlocking && Math.abs(state.x - pole) < 18 && state.y <= WORLD.ground + 2 && state.y >= WORLD.ground - POLE_H - 10) {
     const height = WORLD.ground - state.y;
     state.grabY = Math.min(WORLD.ground, state.y);
@@ -1166,7 +1280,7 @@ export function simulateRoom(seed: string, room: number, inputs: RunInput[], lim
   const state = createRun(seed, room);
   const cap = Math.max(0, Math.min(ROOM_MS, limitMs));
   let index = 0;
-  while (state.alive && !state.won && state.t * 1000 < cap) {
+  while (state.alive && !state.won && (state.t * 1000 < cap || state.bossCheer > 0)) {
     const now = state.t * 1000;
     while (index < inputs.length && inputs[index].t <= now + 0.6) {
       applyInput(state, inputs[index]);
@@ -1174,7 +1288,7 @@ export function simulateRoom(seed: string, room: number, inputs: RunInput[], lim
     }
     stepRun(state);
   }
-  while (state.won && (state.slide > 0 || state.celebrate > 0) && state.t * 1000 < cap + 5000) stepRun(state);
+  while (state.won && (state.slide > 0 || state.celebrate > 0) && state.t * 1000 < cap + 8000) stepRun(state);
   return {
     score: state.score,
     survivedMs: Math.round(state.t * 1000),

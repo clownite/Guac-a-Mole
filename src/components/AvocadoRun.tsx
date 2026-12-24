@@ -31,6 +31,8 @@ import {
   type RunInput,
   type RunState,
   FRUIT_COUNT,
+  FRUIT_FILES,
+  FRUIT_GLOW,
 } from "@/lib/run";
 
 type Phase = "map" | "story" | "count" | "play" | "scene" | "short" | "clear" | "over";
@@ -49,6 +51,8 @@ type Juice = {
   breaks: number;
   fall: number;
   foes: number;
+  intro: boolean;
+  cheer: boolean;
 };
 
 export type RunFinish = {
@@ -1198,8 +1202,8 @@ function drawBackdrop(ctx: CanvasRenderingContext2D, room: number, camera: numbe
   }
 }
 
-function drawWings(ctx: CanvasRenderingContext2D, x: number, y: number, time: number, face: number) {
-  const flap = Math.sin(time * 9) > 0 ? 0 : 1;
+function drawWings(ctx: CanvasRenderingContext2D, x: number, y: number, time: number, face: number, steady = false) {
+  const flap = steady ? 0 : Math.sin(time * 9) > 0 ? 0 : 1;
   const wing = [
     [0, 1], [1, 0], [2, 0], [3, 0], [4, 1], [5, 1],
     [0, 2], [1, 1], [2, 1], [3, 1], [4, 2], [5, 2], [6, 2],
@@ -1469,6 +1473,7 @@ function drawRun(
     const drawW = 52;
     const drawX = x + foe.w / 2 - drawW / 2;
     const drawY = WORLD.ground - drawH;
+    if (foe.hidden) continue;
     const art = fruits?.[foe.kind % FRUIT_COUNT];
     ctx.save();
     if (!foe.awake) ctx.globalAlpha = 0.72;
@@ -1495,7 +1500,7 @@ function drawRun(
     const lift = squashed ? 0 : state.boss.lift;
     const drawX = x + (size.w - drawW) / 2;
     const fruit = fruits?.[bossFruit(state.room)];
-    const glow = ["#f2d24a", "#ff5d7a", "#ff9a2e", "#c58cff", "#ffe08a", "#ff4d6d"][bossFruit(state.room)] ?? "#ff9a2e";
+    const glow = FRUIT_GLOW[bossFruit(state.room)] ?? "#ff9a2e";
     const pulse = squashed ? 1 + Math.sin(time * 12) * 0.12 : 1;
     const glowR = size.w * (squashed ? 1.25 : 0.85) * pulse;
     ctx.save();
@@ -1525,7 +1530,21 @@ function drawRun(
     }
   }
 
-  if (!state.boss?.alive) {
+  for (const shot of state.foeShots) {
+    if (!shot.alive) continue;
+    const sx = shot.x - state.camera;
+    if (sx < -16 || sx > WORLD.width + 16) continue;
+    ctx.fillStyle = "#ff7a2e";
+    ctx.beginPath();
+    ctx.arc(sx, shot.y, 7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#ffe08a";
+    ctx.beginPath();
+    ctx.arc(sx - 1, shot.y - 1, 3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  if (!state.boss?.alive && state.bossCheer <= 0) {
     drawFlagpole(ctx, state, time);
   }
 
@@ -1549,7 +1568,7 @@ function drawRun(
   const bob = standing && !crouched && state.grounded && state.alive && !state.won && bobPhase < 0.46
     ? Math.sin((bobPhase / 0.46) * Math.PI) * 5
     : 0;
-  const wave = state.celebrate > 0 ? Math.sin(state.celebrate * 10) * 0.18 : 0;
+  const wave = state.celebrate > 0 || state.bossCheer > 0 ? Math.sin((state.celebrate || state.bossCheer) * 10) * 0.18 : 0;
   const drawW = crouched ? WORLD.playerW * 1.08 : WORLD.playerW;
   const drawH = crouched ? WORLD.playerH * 0.62 : WORLD.playerH;
   const squash = juice?.squash ?? 0;
@@ -1563,12 +1582,23 @@ function drawRun(
   ctx.ellipse(x, Math.min(WORLD.ground + 4, y + 3), 16, 5, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
-  if (state.fly?.taken && state.fall <= 0) drawWings(ctx, x, y - drawH * 0.62, time, state.face);
+  const facing = state.slide > 0 || state.celebrate > 0 || state.bossCheer > 0 || state.face >= 0 ? 1 : -1;
+  const wingX = x + (state.slide > 0 ? 10 : 0);
+  const tilt = state.fall > 0 ? Math.min(0.8, (2 - state.fall) * 0.5) : wave;
+  const steadyWings = state.slide > 0 || state.celebrate > 0 || state.bossCheer > 0;
+  if (state.fly?.taken && state.fall <= 0) {
+    ctx.save();
+    ctx.translate(wingX, y);
+    ctx.rotate(tilt);
+    ctx.scale(facing, 1);
+    drawWings(ctx, 0, -drawH * 0.62, time, 1, steadyWings);
+    ctx.restore();
+  }
   ctx.save();
   if (state.invuln > 0 && Math.floor(time * 14) % 2 === 0) ctx.globalAlpha = 0.35;
-  ctx.translate(x + (state.slide > 0 ? 10 : 0), y);
-  ctx.rotate(state.fall > 0 ? Math.min(0.8, (2 - state.fall) * 0.5) : wave);
-  ctx.scale(state.slide > 0 || state.face >= 0 ? scaleX : -scaleX, scaleY);
+  ctx.translate(wingX, y);
+  ctx.rotate(tilt);
+  ctx.scale(facing >= 0 ? scaleX : -scaleX, scaleY);
   if (logo && logo.complete && logo.naturalWidth > 0) ctx.drawImage(logo, -drawW / 2, -drawH, drawW, drawH);
   ctx.restore();
 
@@ -1579,26 +1609,6 @@ function drawRun(
     ctx.fillText(i < state.hearts ? "♥" : "♡", 12 + i * 16, 24);
   }
 
-  if (juice && juice.scene > 0 && state.slide <= 0) {
-    ctx.fillStyle = "#120628cc";
-    ctx.fillRect(24, 36, WORLD.width - 48, 78);
-    ctx.fillStyle = "#f7ee00";
-    ctx.font = "700 18px Fredoka, sans-serif";
-    ctx.textAlign = "center";
-    const line = state.room === LAST_ROOM
-      ? "L'ultimo mondo è salvo. Ora la porta."
-      : levelOf(state.room) === 10
-        ? "Questo mondo è salvo. Ora la porta."
-        : levelOf(state.room) === 5
-          ? "Il guardiano lascia passare Guacha."
-        : state.room === DAILY_ROOM_ID
-          ? "La stanza del giorno è finita."
-          : "Guacha scende dal palo e saluta.";
-    ctx.fillText(line, WORLD.width / 2, 68);
-    ctx.fillStyle = "#ffffff";
-    ctx.font = "600 13px Fredoka, sans-serif";
-    ctx.fillText(state.bell ? "Campanella! Poi la mappa." : "Un saluto, poi la mappa.", WORLD.width / 2, 92);
-  }
 }
 
 function drawDoorShort(
@@ -1860,7 +1870,7 @@ export function AvocadoRun({
   pausedRef.current = paused;
   const runRef = useRef<{ token: string; seed: string; inputs: RunInput[]; taken: number; state: RunState } | null>(null);
   const held = useRef({ left: false, right: false });
-  const juiceRef = useRef<Juice>({ bursts: [], squash: 0, grounded: true, coins: 0, hearts: 1, heartsTaken: 0, hits: 0, fly: false, scene: 0, bell: false, breaks: 0, fall: 0, foes: 0 });
+  const juiceRef = useRef<Juice>({ bursts: [], squash: 0, grounded: true, coins: 0, hearts: 1, heartsTaken: 0, hits: 0, fly: false, scene: 0, bell: false, breaks: 0, fall: 0, foes: 0, intro: false, cheer: false });
 
   useEffect(() => {
     unlockAudio();
@@ -1869,7 +1879,7 @@ export function AvocadoRun({
     image.src = "/logo.png";
     image.decoding = "async";
     logoRef.current = image;
-    const fruits = ["lemon", "strawberry", "orange", "grape", "banana", "cherry"].map((name) => {
+    const fruits = FRUIT_FILES.map((name) => {
       const fruit = new Image();
       fruit.decoding = "async";
       fruit.src = `/game/foe-${name}.png`;
@@ -1951,15 +1961,20 @@ export function AvocadoRun({
       let sceneAcc = 0;
       const tickScene = (now: number) => {
         if (!alive) return;
-        juiceRef.current.scene = Math.min(1, (now - started) / 3800);
+        juiceRef.current.scene = Math.min(1, (now - started) / 4200);
         sceneAcc += Math.min(100, now - lastScene);
         lastScene = now;
         while (sceneAcc >= STEP_MS && run.state.won && (run.state.slide > 0 || run.state.celebrate > 0)) {
           stepRun(run.state);
           sceneAcc -= STEP_MS;
         }
+        if (run.state.celebrate > 0 && !juiceRef.current.cheer) {
+          juiceRef.current.cheer = true;
+          sfx("cheer");
+        }
         paint();
-        if (now - started < 3800) frame = requestAnimationFrame(tickScene);
+        const animating = run.state.slide > 0 || run.state.celebrate > 0;
+        if (animating || now - started < 3200) frame = requestAnimationFrame(tickScene);
         else {
           stopLevelSong();
           setPhase(levelOf(room) === 10 && room !== DAILY_ROOM_ID ? "short" : "clear");
@@ -2084,7 +2099,7 @@ export function AvocadoRun({
       acc += Math.min(100, now - last);
       last = now;
       const state = run.state;
-      while (acc >= STEP_MS && state.alive && !state.won && state.t * 1000 < ROOM_MS) {
+      while (acc >= STEP_MS && state.alive && !state.won && (state.t * 1000 < ROOM_MS || state.bossCheer > 0)) {
         const time = state.t * 1000;
         while (run.taken < run.inputs.length && run.inputs[run.taken].t <= time + 0.6) {
           applyInput(state, run.inputs[run.taken]);
@@ -2147,6 +2162,16 @@ export function AvocadoRun({
         juice.bell = true;
         sfx("bell");
       }
+      if (state.bossIntro > 0 && !juice.intro) {
+        juice.intro = true;
+        sfx("boss");
+      }
+      if (state.bossCheer > 0 && !juice.cheer) {
+        juice.cheer = true;
+        sfx("cheer");
+      } else if (state.bossCheer <= 0 && !state.won) {
+        juice.cheer = false;
+      }
       juice.bursts = juice.bursts.map((burst) => ({ ...burst, life: burst.life - 0.06 })).filter((burst) => burst.life > 0);
       paint();
       if (shown.score !== state.score || shown.coins !== state.coins || shown.hearts !== state.hearts) {
@@ -2156,8 +2181,7 @@ export function AvocadoRun({
       if (!state.alive || state.won || state.t * 1000 >= ROOM_MS) {
         alive = false;
         juice.scene = state.won ? Math.max(juice.scene, state.slide > 0 ? 0 : 0.01) : 0;
-        if (state.won) sfx("win");
-        else stopLevelSong();
+        if (!state.won) stopLevelSong();
         setPhase(state.won ? "scene" : "over");
         setBusy(true);
         finishRef.current(run.token, run.inputs).then((done) => {
@@ -2237,7 +2261,7 @@ export function AvocadoRun({
     held.current = { left: false, right: false };
     setPaused(false);
     runRef.current = { token: started.token, seed: started.seed, inputs: [], taken: 0, state: createRun(started.seed, room) };
-    juiceRef.current = { bursts: [], squash: 0, grounded: true, coins: 0, hearts: 1, heartsTaken: 0, hits: 0, fly: false, scene: 0, bell: false, breaks: 0, fall: 0, foes: runRef.current.state.foes.length };
+    juiceRef.current = { bursts: [], squash: 0, grounded: true, coins: 0, hearts: 1, heartsTaken: 0, hits: 0, fly: false, scene: 0, bell: false, breaks: 0, fall: 0, foes: runRef.current.state.foes.length, intro: false, cheer: false };
     setHud({ score: 0, coins: 0, hearts: 1 });
     setPaid(Number(started.paid) || 0);
     unlockAudio();

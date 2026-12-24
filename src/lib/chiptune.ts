@@ -193,7 +193,7 @@ export function unlockAudio() {
   audio();
 }
 
-export function sfx(kind: "jump" | "coin" | "hit" | "stomp" | "fly" | "bell" | "win" | "ui" | "pause" | "break") {
+export function sfx(kind: "jump" | "coin" | "hit" | "stomp" | "fly" | "bell" | "win" | "ui" | "pause" | "break" | "boss" | "cheer") {
   const context = audio();
   if (!context || !sfxGain) return;
   const now = context.currentTime;
@@ -239,6 +239,23 @@ export function sfx(kind: "jump" | "coin" | "hit" | "stomp" | "fly" | "bell" | "
     tone(659, 0.12, "square", 0.14, sfxGain, now + 0.12);
     tone(784, 0.12, "square", 0.14, sfxGain, now + 0.24);
     tone(1046, 0.28, "triangle", 0.16, sfxGain, now + 0.36);
+    return;
+  }
+  if (kind === "boss") {
+    tone(196, 0.16, "square", 0.16, sfxGain, now, -40);
+    tone(185, 0.16, "square", 0.16, sfxGain, now + 0.18, -30);
+    tone(147, 0.28, "square", 0.18, sfxGain, now + 0.38, -50);
+    tone(110, 0.42, "triangle", 0.12, sfxGain, now + 0.7);
+    return;
+  }
+  if (kind === "cheer") {
+    tone(523, 0.1, "square", 0.14, sfxGain, now);
+    tone(659, 0.1, "square", 0.14, sfxGain, now + 0.12);
+    tone(784, 0.1, "square", 0.14, sfxGain, now + 0.24);
+    tone(1046, 0.16, "square", 0.14, sfxGain, now + 0.36);
+    tone(784, 0.1, "triangle", 0.12, sfxGain, now + 0.56);
+    tone(1046, 0.1, "square", 0.14, sfxGain, now + 0.7);
+    tone(1318, 0.28, "triangle", 0.16, sfxGain, now + 0.84);
     return;
   }
   if (kind === "pause") {
