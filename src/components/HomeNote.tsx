@@ -4,8 +4,6 @@ import { useEffect, useRef, useState } from "react";
 import { HOME_NOTES } from "@/lib/notes";
 
 const FOLD_MS = 620;
-const SHUT_MS = 640;
-const AWAY_MS = 70_000;
 
 function pickNote(except: string) {
   if (HOME_NOTES.length < 2) return HOME_NOTES[0] ?? "";
@@ -14,7 +12,7 @@ function pickNote(except: string) {
   return next;
 }
 
-type Phase = "open" | "fold-left" | "fold-right" | "shutting" | "away" | "opening";
+type Phase = "open" | "fold-left" | "fold-right" | "shut" | "opening";
 
 export function HomeNote({ name }: { name: string }) {
   const [note, setNote] = useState("");
@@ -33,20 +31,7 @@ export function HomeNote({ name }: { name: string }) {
       return () => window.clearTimeout(timer);
     }
     if (phase === "fold-right") {
-      const timer = window.setTimeout(() => setPhase("shutting"), FOLD_MS);
-      return () => window.clearTimeout(timer);
-    }
-    if (phase === "shutting") {
-      const timer = window.setTimeout(() => setPhase("away"), SHUT_MS);
-      return () => window.clearTimeout(timer);
-    }
-    if (phase === "away") {
-      const timer = window.setTimeout(() => {
-        const next = pickNote(noteRef.current);
-        noteRef.current = next;
-        setNote(next);
-        setPhase("opening");
-      }, AWAY_MS);
+      const timer = window.setTimeout(() => setPhase("shut"), FOLD_MS);
       return () => window.clearTimeout(timer);
     }
     if (phase === "opening") {
@@ -55,26 +40,31 @@ export function HomeNote({ name }: { name: string }) {
     }
   }, [phase]);
 
+  const closed = phase === "fold-left" || phase === "fold-right" || phase === "shut";
+
   return (
-    <div className={`note-slot ${phase === "away" || phase === "shutting" ? "away" : ""}`}>
+    <div className="note-slot">
       <div className="note-slot-inner">
-        {phase === "away" || !note ? null : (
+        {note ? (
           <button
             className={`bubble note-card ${phase}`}
             type="button"
-            aria-label="Chiudi il messaggio"
+            aria-label={phase === "shut" ? "Apri la cartolina" : "Chiudi la cartolina"}
             onClick={() => {
               if (phase === "open") setPhase("fold-left");
+              if (phase === "shut") setPhase("opening");
             }}
           >
             <span className="note-copy">
               <b>Ciao {name}</b>
               {note}
             </span>
-            <span className={`note-flap left ${phase === "fold-left" || phase === "fold-right" || phase === "shutting" ? "shut" : ""}`} aria-hidden="true" />
-            <span className={`note-flap right ${phase === "fold-right" || phase === "shutting" ? "shut" : ""}`} aria-hidden="true" />
+            <span className={`note-flap left ${closed || phase === "opening" ? "shut" : ""}`} aria-hidden="true" />
+            <span className={`note-flap right ${phase === "fold-right" || phase === "shut" || phase === "opening" ? "shut" : ""}`} aria-hidden="true" />
+            <span className={`note-crease ${phase === "shut" ? "show" : ""}`} aria-hidden="true" />
+            <span className={`note-stamp ${phase === "shut" ? "show" : ""}`} aria-hidden="true" />
           </button>
-        )}
+        ) : null}
       </div>
     </div>
   );

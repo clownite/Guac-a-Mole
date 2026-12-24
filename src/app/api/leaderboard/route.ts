@@ -25,6 +25,7 @@ export async function GET(request: Request) {
   const [freshLive, freshCollection] = await Promise.all([leaderboard(), cardLeaderboard()]);
   return json({
     live: freshLive.map((row) => ({
+      id: row.id,
       name: row.name,
       frame: frameOf(row.cosmetics, row.equipped_frame),
       ink: inkOf(row.cosmetics, row.equipped_ink),
@@ -33,6 +34,7 @@ export async function GET(request: Request) {
       you: Boolean(me && me.id === row.id),
     })),
     collection: freshCollection.map((row) => ({
+      id: row.id,
       name: row.name,
       frame: frameOf(row.cosmetics, row.equipped_frame),
       ink: inkOf(row.cosmetics, row.equipped_ink),

@@ -9,7 +9,7 @@ import { CollectibleCard } from "./CollectibleCard";
 import { WatchPlayer } from "./WatchPlayer";
 import { formatCaptureDate } from "@/lib/card-piece";
 import { blobToBase64, renderCardShare } from "@/lib/card-share";
-import { CARD_SETS, CARDS, FRUIT_CARDS, LINKS, SHOP, documentaryCount, ownedFrame, ownedInk } from "@/lib/data";
+import { CARD_SETS, CARDS, DECK_SIZE, FRUIT_CARDS, LINKS, SHOP, cardById, documentaryCount, ownedFrame, ownedInk } from "@/lib/data";
 import { calmTap } from "@/lib/haptic";
 import type { Card } from "@/lib/data";
 
@@ -35,9 +35,20 @@ type Player = {
   dailyRunDone: boolean;
   equippedFrame: string | null;
   equippedInk: string | null;
+  createdAt?: string;
+  favoriteDeck?: string[];
 };
 
-type Tab = "home" | "gioca" | "carte" | "classifica" | "guac";
+type Tab = "home" | "gioca" | "carte" | "classifica" | "guac" | "pvp";
+type PublicProfile = {
+  id: string;
+  name: string;
+  title: string | null;
+  createdAt: string;
+  cards: number;
+  deck: string[];
+  photo?: string | null;
+};
 type PlayMode = "menu" | "run" | "predict";
 
 function telegramInitData() {
@@ -110,8 +121,9 @@ export function GameApp() {
   const [toast, setToast] = useState("");
   const [error, setError] = useState("");
   const mascotTimer = useRef(0);
-  const [board, setBoard] = useState<{ name: string; frame: string; ink?: string; week: number; photo?: string | null; sample?: boolean; you?: boolean }[]>([]);
-  const [cardBoard, setCardBoard] = useState<{ name: string; frame: string; ink?: string; cards: number; photo?: string | null; you?: boolean }[]>([]);
+  const [board, setBoard] = useState<{ id?: string; name: string; frame: string; ink?: string; week: number; photo?: string | null; sample?: boolean; you?: boolean }[]>([]);
+  const [cardBoard, setCardBoard] = useState<{ id?: string; name: string; frame: string; ink?: string; cards: number; photo?: string | null; you?: boolean }[]>([]);
+  const [profile, setProfile] = useState<PublicProfile | null>(null);
   const [showing, setShowing] = useState<Card | null>(null);
   const [shareBusy, setShareBusy] = useState(false);
   const [ledger, setLedger] = useState<{ amount: number; reason: string }[]>([]);
@@ -327,8 +339,8 @@ export function GameApp() {
   useEffect(() => {
     if (tab !== "classifica") return;
     api("/api/leaderboard").then(({ data }) => {
-      const live = (data.live ?? []) as { name: string; frame: string; week: number; photo?: string | null; you?: boolean }[];
-      const collection = (data.collection ?? []) as { name: string; frame: string; cards: number; photo?: string | null; you?: boolean }[];
+      const live = (data.live ?? []) as { id?: string; name: string; frame: string; week: number; photo?: string | null; you?: boolean }[];
+      const collection = (data.collection ?? []) as { id?: string; name: string; frame: string; cards: number; photo?: string | null; you?: boolean }[];
       setBoard([...live].sort((a, b) => b.week - a.week));
       setCardBoard([...collection].sort((a, b) => b.cards - a.cards || a.name.localeCompare(b.name)));
     });
@@ -426,7 +438,7 @@ export function GameApp() {
         <section className="panel">
           <AvocadoLogo className="logo-img gate-logo" alt="Logo avocado di Guach a Mole" />
           <h2>Guacha League</h2>
-          <p className="muted">Accedi con Telegram. L&apos;app carica il profilo collegato, anche dal PC.</p>
+          <p className="muted">Accedi con Telegram</p>
           {error ? <p className="err">{error}</p> : null}
           <TelegramConnect onLinked={() => { void boot(""); }} />
         </section>
@@ -444,6 +456,34 @@ export function GameApp() {
     if (state.data.ledger) setLedger(state.data.ledger);
     setSaved(Boolean(state.data.player));
     return data;
+  }
+
+  async function saveFavorite(cards: string[]) {
+    const data = await act("/api/deck", { cards });
+    if (!data.error) flash("Deck salvato");
+  }
+
+  async function toggleDeck(cardId: string) {
+    const current = player?.favoriteDeck ?? [];
+    if (current.includes(cardId)) {
+      await saveFavorite(current.filter((item) => item !== cardId));
+      return;
+    }
+    if (current.length >= DECK_SIZE) {
+      setError("Il deck ha 3 carte");
+      return;
+    }
+    await saveFavorite([...current, cardId]);
+  }
+
+  async function openProfile(id: string) {
+    setError("");
+    const { ok, data } = await api(`/api/profile/${encodeURIComponent(id)}`);
+    if (!ok || !data.profile) {
+      setError(typeof data.error === "string" ? data.error : "Profilo non trovato");
+      return;
+    }
+    setProfile(data.profile as PublicProfile);
   }
 
   return (
@@ -483,7 +523,6 @@ export function GameApp() {
               <span><b>{player.streak}</b> giorni di serie</span>
               <span><b>{player.weekEarned}</b> Guac in settimana</span>
             </div>
-            <p className="note">{saved ? "Progressi salvati e sincronizzati." : "Sto sincronizzando i progressi…"}</p>
             <button
               className="btn"
               type="button"
@@ -523,13 +562,12 @@ export function GameApp() {
             <>
               <p className="kicker">Ogni giorno</p>
               <h2>Gioca</h2>
-              <p className="muted">Attraversa le stanze di Guacha, poi fai il pronostico del giorno.</p>
               <div className="play-list">
                 <button className="play-card featured" type="button" onClick={() => { setPlay("run"); setError(""); }}>
                   <AvocadoLogo className="logo-img play-logo" alt="" />
                   <span>
                     <b>Salto di Guacha</b>
-                    <span>{player.playCleared > 0 ? `Stanze finite ${player.playCleared}/100` : "Dieci mondi, cento stanze"}. Entrata 2 Guac, 3 nell'ultima stanza di ogni mondo. {player.dailyRunDone ? "Stanza del giorno già fatta." : "C'è anche la stanza del giorno."}</span>
+                    <span>{player.playCleared}/100</span>
                   </span>
                 </button>
                 <button className="play-card" type="button" onClick={() => setPlay("predict")}>
@@ -544,14 +582,7 @@ export function GameApp() {
             <>
               <p className="kicker">Oggi</p>
               <h2>Pronostico</h2>
-              <p className="muted">
-                {race?.live
-                  ? `Classifica PortWatch aggiornata il ${race.label}. Scegli chi pensi sarà in testa. Se domani è ancora primo, prendi 8 Guac.`
-                  : race
-                    ? `Classifica PortWatch del ${race.label}. Il sito non risponde, quindi uso questo snapshot. Se domani è ancora primo, prendi 8 Guac.`
-                    : "Carico la classifica PortWatch…"}
-                {" "}Il link porta alla classifica pubblica, non ai download.
-              </p>
+              <p className="muted">{race ? "Scegli chi sarà in testa. Se indovini, 8 Guac." : "Carico…"}</p>
               {(race?.builds ?? []).map((b) => (
                 <button
                   key={b.id}
@@ -560,7 +591,7 @@ export function GameApp() {
                   disabled={Boolean(player.prediction)}
                   onClick={async () => {
                     const data = await act("/api/predict", { buildId: b.id });
-                    if (!data.error) flash("Pronostico salvato. I Guac arrivano domani se indovini.");
+                    if (!data.error) flash("Pronostico salvato");
                   }}
                 >
                   {b.name} · {b.score}% · {b.fps} fps
@@ -585,7 +616,31 @@ export function GameApp() {
             </div>
             <b className="count">{documentaryCount(player.cards)}/{CARDS.length}</b>
           </div>
-          <p className="muted">Tocca una carta ottenuta per girarla. Dietro trovi descrizione, Attacco, Difesa, numero e data. L&apos;avocado prende il colore della carta. Poi puoi mostrarla. Le carte mancanti restano in ombra. Quando esce un video nuovo, la carta entra qui con lo stesso percorso: guarda, rispondi, sblocca. Le carte frutto escono solo quando finisci i 10 mondi.</p>
+          <div className="deck-box" aria-label="Deck preferito">
+            {Array.from({ length: DECK_SIZE }, (_, index) => {
+              const id = (player.favoriteDeck ?? [])[index];
+              const card = id ? cardById(id) : undefined;
+              return (
+                <button
+                  key={`deck-${index}`}
+                  className={`deck-slot ${card ? "filled" : ""}`}
+                  type="button"
+                  style={card ? { ["--glow" as string]: card.glow } : undefined}
+                  onClick={() => {
+                    if (!id) return;
+                    void saveFavorite((player.favoriteDeck ?? []).filter((item) => item !== id));
+                  }}
+                >
+                  {card ? (
+                    <>
+                      {card.fruit ? <img src={`/game/foe-${card.fruit}.png`} alt="" /> : <img src="/logo.png" alt="" />}
+                      <span>{card.title}</span>
+                    </>
+                  ) : "Deck"}
+                </button>
+              );
+            })}
+          </div>
           <div className="card-sets">
             {CARD_SETS.map((set) => {
               const have = set.cards.filter((id) => owned.has(id)).length;
@@ -649,6 +704,11 @@ export function GameApp() {
                     Mostra la carta
                   </button>
                 ) : null}
+                {have ? (
+                  <button className="btn ghost card-deck" type="button" onClick={() => { void toggleDeck(card.id); }}>
+                    {(player.favoriteDeck ?? []).includes(card.id) ? "Nel deck" : "Deck"}
+                  </button>
+                ) : null}
                 </div>
               );
             })}
@@ -660,7 +720,6 @@ export function GameApp() {
             </div>
             <b className="count">{FRUIT_CARDS.filter((card) => owned.has(card.id)).length}/{FRUIT_CARDS.length}</b>
           </div>
-          <p className="muted">Ogni volta che finisci i 10 mondi, la porta si apre e esce un frutto che non hai ancora. Dopo tre giri hai limone, ciliegia e uva. Al posto dell&apos;avocado c&apos;è il frutto.</p>
           <div className="cards">
             {FRUIT_CARDS.map((card) => {
               const have = owned.has(card.id);
@@ -682,6 +741,11 @@ export function GameApp() {
                   {have && flipped === card.id ? (
                     <button className="btn card-show" type="button" onClick={() => setShowing(card)}>
                       Mostra la carta
+                    </button>
+                  ) : null}
+                  {have ? (
+                    <button className="btn ghost card-deck" type="button" onClick={() => { void toggleDeck(card.id); }}>
+                      {(player.favoriteDeck ?? []).includes(card.id) ? "Nel deck" : "Deck"}
                     </button>
                   ) : null}
                 </div>
@@ -843,11 +907,10 @@ export function GameApp() {
           <section className="panel">
             <p className="kicker">Questa settimana</p>
             <h2>Avocadi</h2>
-            <p className="muted">Guac guadagnati da lunedì. Tu ne hai {player.weekEarned}.</p>
-            {board.length === 0 ? <p className="muted">Ancora nessuno in classifica questa settimana.</p> : null}
+            {board.length === 0 ? <p className="muted">Nessuno ancora</p> : null}
             <div className="board">
               {board.map((row, i) => (
-                <div className={`board-row ${i < 3 ? "top" : ""} ${row.you ? "you" : ""} ${row.frame ? `frame-${row.frame}` : ""}`} key={`week-${row.name}-${i}`}>
+                <button className={`board-row pick ${i < 3 ? "top" : ""} ${row.you ? "you" : ""} ${row.frame ? `frame-${row.frame}` : ""}`} key={`week-${row.id ?? row.name}-${i}`} type="button" onClick={() => { if (row.id) void openProfile(row.id); }}>
                   <span className="rank">{i + 1}</span>
                   <BoardPhoto photo={row.photo} />
                   <span className={`board-name ${row.ink ? `ink-${row.ink}` : ""}`}>
@@ -855,18 +918,17 @@ export function GameApp() {
                     {row.you ? " · tu" : ""}
                   </span>
                   <b>{row.week}</b>
-                </div>
+                </button>
               ))}
             </div>
           </section>
           <section className="panel">
             <p className="kicker">Collezione</p>
             <h2>Carte</h2>
-            <p className="muted">Chi ha più carte. Tu ne hai {player.cards.length}.</p>
-            {cardBoard.length === 0 ? <p className="muted">Ancora nessuno ha una carta.</p> : null}
+            {cardBoard.length === 0 ? <p className="muted">Nessuno ancora</p> : null}
             <div className="board">
               {cardBoard.map((row, i) => (
-                <div className={`board-row ${i < 3 ? "top" : ""} ${row.you ? "you" : ""} ${row.frame ? `frame-${row.frame}` : ""}`} key={`cards-${row.name}-${i}`}>
+                <button className={`board-row pick ${i < 3 ? "top" : ""} ${row.you ? "you" : ""} ${row.frame ? `frame-${row.frame}` : ""}`} key={`cards-${row.id ?? row.name}-${i}`} type="button" onClick={() => { if (row.id) void openProfile(row.id); }}>
                   <span className="rank">{i + 1}</span>
                   <BoardPhoto photo={row.photo} />
                   <span className={`board-name ${row.ink ? `ink-${row.ink}` : ""}`}>
@@ -874,9 +936,20 @@ export function GameApp() {
                     {row.you ? " · tu" : ""}
                   </span>
                   <b>{row.cards}</b>
-                </div>
+                </button>
               ))}
             </div>
+          </section>
+        </div>
+      ) : null}
+
+      {tab === "pvp" ? (
+        <div className="page">
+          <section className="panel pvp-lock">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M8 10V8a4 4 0 0 1 8 0v2h1a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zm2 0h4V8a2 2 0 0 0-4 0z" />
+            </svg>
+            <h2>PVP</h2>
           </section>
         </div>
       ) : null}
@@ -902,17 +975,11 @@ export function GameApp() {
             <div className="wallet-hero">
               <AvocadoCoin className="coin" />
               <div className="big">{player.guac}</div>
-              <p className="muted">Guac, la valuta avocado della League</p>
             </div>
-            <p className="note">
-              I Guac si guadagnano giocando e si spendono nei bordi. Le carte si ottengono guardando i video. I Guac sono punti di gioco: non sono un token, non si comprano e non si convertono in denaro.
-            </p>
-            {player.telegramId ? <p className="muted">ID Telegram {player.telegramId}</p> : null}
             {player.playerCode ? (
               <div className="player-code">
                 <p className="kicker">Codice giocatore</p>
                 <p className="big-code">{player.playerCode}</p>
-                <p className="muted">Questo codice resta sul profilo. Serve a riconoscerti quando arrivano i Guac.</p>
                 <button
                   className="btn ghost"
                   type="button"
@@ -924,18 +991,11 @@ export function GameApp() {
                   Copia il codice
                 </button>
               </div>
-            ) : player.telegramLinked ? (
-              <p className="muted">Il codice del profilo arriva al prossimo aggiornamento.</p>
-            ) : (
-              <p className="muted">Collega Telegram per ricevere il codice del tuo profilo.</p>
-            )}
+            ) : null}
           </section>
           <section className="panel">
             <p className="kicker">Profilo</p>
             <h2>Codice di recupero</h2>
-            <p className="muted">
-              Crealo quando vuoi riaprire questo profilo su un altro dispositivo. Si vede solo qui, in questo momento. Un codice nuovo spegne quello precedente.
-            </p>
             {recoveryCode ? <p className="big-code">{recoveryCode}</p> : null}
             <button
               className="btn"
@@ -986,13 +1046,10 @@ export function GameApp() {
           <section className="panel">
             <p className="kicker">Spendi Guac</p>
             <h2>Bottega</h2>
-            <p className="muted">I bordi e i colori del nome restano tuoi. Dopo l&apos;acquisto scegli quale usare in classifica.</p>
             {player.cosmetics.includes("frame-album") ? (
               <div className="row">
                 <span>
                   <b>Bordo album</b>
-                  <br />
-                  <small className="muted">Il bordo dell&apos;album completo. In classifica ha un glow lento.</small>
                 </span>
                 <button
                   className="btn shop-buy"
@@ -1016,8 +1073,6 @@ export function GameApp() {
               <div className="row" key={item.id}>
                 <span>
                   <b>{item.name}</b>
-                  <br />
-                  <small className="muted">{item.blurb}</small>
                 </span>
                 <button
                   className="btn shop-buy"
@@ -1134,6 +1189,33 @@ export function GameApp() {
         </div>
       ) : null}
 
+      {profile ? (
+        <div className="watch-sheet" role="dialog" aria-modal="true" aria-labelledby="profile-title">
+          <div className="watch-panel profile-card">
+            <BoardPhoto photo={profile.photo} />
+            <h2 id="profile-title">{profile.name}</h2>
+            {profile.title ? <p className="muted">{profile.title}</p> : null}
+            <p className="muted">Dal {formatCaptureDate(profile.createdAt)}</p>
+            <div className="deck-row">
+              {Array.from({ length: DECK_SIZE }, (_, index) => {
+                const card = profile.deck[index] ? cardById(profile.deck[index]) : undefined;
+                return (
+                  <div key={`profile-deck-${index}`} className={`deck-slot ${card ? "filled" : ""}`} style={card ? { ["--glow" as string]: card.glow } : undefined}>
+                    {card ? (
+                      <>
+                        {card.fruit ? <img src={`/game/foe-${card.fruit}.png`} alt="" /> : <img src="/logo.png" alt="" />}
+                        <span>{card.title}</span>
+                      </>
+                    ) : "Deck"}
+                  </div>
+                );
+              })}
+            </div>
+            <button className="btn ghost" type="button" onClick={() => setProfile(null)}>Chiudi</button>
+          </div>
+        </div>
+      ) : null}
+
       {telegramOpen ? (
         <div className="watch-sheet" role="dialog" aria-modal="true" aria-labelledby="telegram-title">
           <div className="watch-panel telegram-popup">
@@ -1141,7 +1223,6 @@ export function GameApp() {
             <h2 id="telegram-title">Telegram</h2>
             {player.telegramLinked ? (
               <>
-                <p className="muted">Il profilo è collegato. Dal telefono e dal PC ritrovi gli stessi Guac e le stesse carte.</p>
                 <button
                   className="btn ghost"
                   type="button"
@@ -1157,7 +1238,6 @@ export function GameApp() {
               </>
             ) : (
               <>
-                <p className="muted">Collega Telegram per aprire lo stesso profilo anche dal PC.</p>
                 <TelegramConnect
                   onLinked={(linked) => {
                     setPlayer(linked);
@@ -1217,9 +1297,17 @@ export function GameApp() {
           ["carte", "Carte"],
           ["classifica", "Classifica"],
           ["guac", "Guac"],
+          ["pvp", "PVP"],
         ] as [Tab, string][]).map(([id, label]) => (
-          <button key={id} className={tab === id ? "on" : ""} type="button" onClick={() => { setTab(id); setError(""); if (id === "gioca") setPlay("menu"); setTelegramOpen(false); }}>
-            <NavIcon id={id} />
+          <button key={id} className={`${tab === id ? "on" : ""} ${id === "pvp" ? "locked" : ""}`} type="button" onClick={() => { setTab(id); setError(""); if (id === "gioca") setPlay("menu"); setTelegramOpen(false); setProfile(null); }}>
+            {id === "pvp" ? (
+              <span className="nav-lock">
+                <NavIcon id={id} />
+                <svg className="lock" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M8 10V8a4 4 0 0 1 8 0v2h1a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zm2 0h4V8a2 2 0 0 0-4 0z" />
+                </svg>
+              </span>
+            ) : <NavIcon id={id} />}
             <span>{label}</span>
           </button>
         ))}
@@ -1235,6 +1323,7 @@ function NavIcon({ id }: { id: Tab }) {
     gioca: "M8 6.5v11l9-5.5z",
     carte: "M7 5h9a2 2 0 0 1 2 2v12H9a2 2 0 0 1-2-2zm-2 3h1v11a1 1 0 0 0 1 1h9v1H7a2 2 0 0 1-2-2z",
     classifica: "M8 20V10h3v10zm5 0V4h3v16zM3 20v-6h3v6z",
+    pvp: "M4 7h7v3H8v7H4zm9 0h7v10h-4v-7h-3z",
   };
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true">

@@ -2107,7 +2107,7 @@ export function AvocadoRun({
 
         {phase === "map" ? (
           <div className="run-map">
-            <p>{mapWorld === null ? "Scegli un mondo e premi il tasto verde." : "Muovi Guacha sul sentiero e premi il tasto verde per entrare."}</p>
+            <p>{mapWorld === null ? "Scegli un mondo" : "Scegli una stanza"}</p>
             <p className="err run-map-err">{note || "\u00a0"}</p>
             {mapWorld === null ? (
               <div className="world-list" aria-label="Mondi">
@@ -2179,7 +2179,7 @@ export function AvocadoRun({
                 />
               </div>
             )}
-            <p className="note">{mapWorld === null ? WORLDS[worldPick - 1]?.name : cursor === DAILY_ROOM_ID ? "Stanza del giorno" : roomInfo(cursor).name}. Record {best}. Entrata {mapWorld === null || cursor === DAILY_ROOM_ID ? 0 : entryCost(cursor)} Guac. Porta {doorHave}/10.</p>
+            <p className="note">{mapWorld === null ? WORLDS[worldPick - 1]?.name : cursor === DAILY_ROOM_ID ? "Stanza del giorno" : roomInfo(cursor).name} · Porta {doorHave}/10</p>
             {mapWorld !== null ? <button className="btn ghost" type="button" onClick={() => { setMapWorld(null); setNote(""); }}>Mondi</button> : null}
             <GamePad
               play={false}
@@ -2202,7 +2202,7 @@ export function AvocadoRun({
             <h3>{info.name}</h3>
             <p>{info.story}</p>
             <p className="note">{info.rule}</p>
-            <p className="note">{room === DAILY_ROOM_ID ? "La stanza del giorno è gratis. Se cadi, non perdi Guac e puoi rifarla. La prima vittoria di oggi dà 4 Guac." : `Per entrare paghi ${entryCost(room)} Guac. ${guac <= 0 ? "Con 0 Guac entri lo stesso." : guac < entryCost(room) ? `Ora ne hai ${guac}, quindi paghi ${guac}.` : `Ora ne hai ${guac}.`} Croce per muoverti, giù per abbassarti, tasto verde per saltare. Tieni il tasto verde in aria, dopo la foglia, per planare e cadere piano. Start mette in pausa. Hai un cuore: il primo colpo ti riporta indietro. Sopra un frutto, il salto lo ferma. Se un frutto ti prende, perdi il volo. Nel buco Guacha cade per 2 secondi e la stanza riparte dall'inizio. I cubi si rompono se li colpisci con la testa da sotto. Il boss è un frutto grande: saltagli in testa, resta schiacciato 2 secondi, poi riparte più svelto. Al terzo colpo si ferma. Alla fine c'è un palo: se lo tocchi in alto suona la campanella, poi Guacha scende e saluta. Se un frutto ti prende senza cuore, perdi 2 Guac, e 3 nell'ultima stanza di ogni mondo. Al massimo 8 Guac al giorno per questi colpi.`}</p>
+            <p className="note">{room === DAILY_ROOM_ID ? "Gratis" : `Entrata ${entryCost(room)} Guac`}</p>
             {note ? <p className="err">{note}</p> : null}
             <button className="btn" type="button" disabled={busy} onClick={() => { void begin(); }}>Entra</button>
             <button className="btn ghost" type="button" onClick={() => setPhase("map")}>Mappa</button>

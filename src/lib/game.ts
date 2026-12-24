@@ -1,6 +1,6 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { cardSerial } from "./card-piece";
-import { ALBUM_FRAME, ALBUM_TITLE, CARD_SETS, CARDS, FRUIT_CARDS, SHOP, cardById, collectionTitle, ownedFrame, ownedInk } from "./data";
+import { ALBUM_FRAME, ALBUM_TITLE, CARD_SETS, CARDS, DECK_SIZE, FRUIT_CARDS, SHOP, cardById, collectionTitle, ownedFrame, ownedInk } from "./data";
 import { canonicalBuildId, portwatchBoard } from "./portwatch";
 import { watchAnswersMatch, watchCheckpoint, watchCheckpointMatch, watchQuestions, type WatchQuestion } from "./watch-quiz";
 import { sql } from "./db";
@@ -37,6 +37,7 @@ export type PlayerRow = {
   daily_run_day: string | null;
   equipped_frame: string | null;
   equipped_ink: string | null;
+  favorite_deck: unknown;
 };
 
 export type CardCapture = {
@@ -70,6 +71,8 @@ export type PublicPlayer = {
   dailyRunDone: boolean;
   equippedFrame: string | null;
   equippedInk: string | null;
+  createdAt: string;
+  favoriteDeck: string[];
 };
 
 function asCards(value: unknown): string[] {
@@ -120,7 +123,15 @@ function toPublic(row: PlayerRow): PublicPlayer {
     dailyRunDone: dateOnly(row.daily_run_day) === today,
     equippedFrame: row.equipped_frame,
     equippedInk: row.equipped_ink,
+    createdAt: new Date(row.created_at).toISOString(),
+    favoriteDeck: asDeck(row.favorite_deck, asCards(row.cards)),
   };
+}
+
+function asDeck(value: unknown, owned: string[]) {
+  const have = new Set(owned);
+  const ids = asCards(value).filter((id) => have.has(id) && cardById(id));
+  return [...new Set(ids)].slice(0, DECK_SIZE);
 }
 
 const PLAYER_CODE_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
@@ -173,7 +184,8 @@ async function readPlayer(id: string): Promise<PlayerRow | null> {
             play_door_coins,
             daily_run_day::text as daily_run_day,
             equipped_frame,
-            equipped_ink
+            equipped_ink,
+            favorite_deck
      from players where id = $1`,
     [id],
   );
@@ -972,6 +984,53 @@ export async function ledgerFor(id: string) {
     "select amount, reason, created_at from ledger where player_id = $1 order by created_at desc limit 20",
     [id],
   );
+}
+
+export async function saveDeck(id: string, raw: unknown): Promise<{ player: PublicPlayer; error?: string }> {
+  const row = await readPlayer(id);
+  if (!row) return { player: null as unknown as PublicPlayer, error: "Giocatore non trovato" };
+  if (!Array.isArray(raw) || raw.length > DECK_SIZE || raw.some((item) => typeof item !== "string")) {
+    return { player: toPublic(row), error: "Il deck ha 3 carte" };
+  }
+  const owned = new Set(asCards(row.cards));
+  const deck = [...new Set(raw as string[])];
+  if (deck.length !== raw.length || deck.some((cardId) => !owned.has(cardId) || !cardById(cardId))) {
+    return { player: toPublic(row), error: "Puoi mettere solo carte tue" };
+  }
+  await sql("update players set favorite_deck = $2::jsonb where id = $1", [id, JSON.stringify(deck)]);
+  return { player: (await getPlayer(id))! };
+}
+
+export async function publicProfile(id: string) {
+  if (!/^[A-Za-z0-9_-]{8,80}$/.test(id)) return null;
+  const rows = await sql<{
+    id: string;
+    name: string;
+    title: string | null;
+    created_at: string | Date;
+    cards: unknown;
+    favorite_deck: unknown;
+    has_photo: boolean;
+    photo_at: Date | string | null;
+  }>(
+    `select id, name, title, created_at, cards, favorite_deck,
+            (telegram_photo is not null) as has_photo, telegram_photo_at as photo_at
+     from players where id = $1`,
+    [id],
+  );
+  const row = rows[0];
+  if (!row) return null;
+  const owned = asCards(row.cards);
+  return {
+    id: row.id,
+    name: row.name,
+    title: row.title,
+    createdAt: new Date(row.created_at).toISOString(),
+    cards: owned.length,
+    deck: asDeck(row.favorite_deck, owned),
+    hasPhoto: row.has_photo,
+    photoAt: row.photo_at,
+  };
 }
 
 export async function leaderboard() {

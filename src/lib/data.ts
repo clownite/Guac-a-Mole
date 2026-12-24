@@ -84,6 +84,8 @@ export const CARD_SETS: CardSet[] = [
   { id: "leggende", title: "Custode delle leggende", cards: ["ac", "online"] },
 ];
 
+export const DECK_SIZE = 3;
+
 export const ALBUM_TITLE = "Custode dell'album";
 export const ALBUM_FRAME = "frame-album";
 
