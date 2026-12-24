@@ -503,6 +503,15 @@ function artReady(image: HTMLImageElement | undefined): image is HTMLImageElemen
   return Boolean(image && image.complete && image.naturalWidth > 0);
 }
 
+function overGap(gaps: readonly { x: number; w: number }[], camera: number, screenX: number, pad = 14) {
+  if (gaps.length === 0) return false;
+  const worldX = screenX + camera;
+  for (const gap of gaps) {
+    if (worldX > gap.x - pad && worldX < gap.x + gap.w + pad) return true;
+  }
+  return false;
+}
+
 function orchardReady() {
   return artReady(orchardArt.far) && artReady(orchardArt.ground) && artReady(orchardArt.tree) && artReady(orchardArt.fern) && artReady(orchardArt.grass);
 }
@@ -546,7 +555,7 @@ function drawSprite(ctx: CanvasRenderingContext2D, image: HTMLImageElement, x: n
   ctx.restore();
 }
 
-function drawPaintedOrchard(ctx: CanvasRenderingContext2D, camera: number, time: number) {
+function drawPaintedOrchard(ctx: CanvasRenderingContext2D, camera: number, time: number, gaps: readonly { x: number; w: number }[] = []) {
   const far = orchardArt.far!;
   const ground = orchardArt.ground!;
   drawPlate(ctx, far, camera, 0.18, -12, WORLD.ground + 28);
@@ -570,7 +579,7 @@ function drawPaintedOrchard(ctx: CanvasRenderingContext2D, camera: number, time:
   if (artReady(orchardArt.tree)) {
     for (let i = 0; i < 14; i += 1) {
       const x = i * 230 + 70 - camera;
-      if (x < -80 || x > WORLD.width + 80) continue;
+      if (x < -80 || x > WORLD.width + 80 || overGap(gaps, camera, x, 28)) continue;
       drawSprite(ctx, orchardArt.tree, x, WORLD.ground + 4, 96 + (i % 2) * 8, 0);
     }
   }
@@ -580,7 +589,7 @@ function drawPaintedOrchard(ctx: CanvasRenderingContext2D, camera: number, time:
   if (artReady(orchardArt.fern)) {
     for (let i = 0; i < 24; i += 1) {
       const x = i * 140 + 24 - camera;
-      if (x < -50 || x > WORLD.width + 50) continue;
+      if (x < -50 || x > WORLD.width + 50 || overGap(gaps, camera, x)) continue;
       drawSprite(ctx, orchardArt.fern, x, WORLD.ground + 8, 40, 0);
     }
   }
@@ -588,21 +597,21 @@ function drawPaintedOrchard(ctx: CanvasRenderingContext2D, camera: number, time:
   if (artReady(orchardArt.grass)) {
     for (let i = 0; i < 42; i += 1) {
       const x = i * 78 - camera;
-      if (x < -40 || x > WORLD.width + 40) continue;
+      if (x < -40 || x > WORLD.width + 40 || overGap(gaps, camera, x)) continue;
       drawSprite(ctx, orchardArt.grass, x, WORLD.ground + 10, 22 + (i % 3) * 3, 0);
     }
   }
   if (artReady(orchardArt.daisies)) {
     for (let i = 0; i < 26; i += 1) {
       const x = i * 130 + 48 - camera;
-      if (x < -40 || x > WORLD.width + 40) continue;
+      if (x < -40 || x > WORLD.width + 40 || overGap(gaps, camera, x)) continue;
       drawSprite(ctx, orchardArt.daisies, x, WORLD.ground + 8, 22, 0);
     }
   }
   if (artReady(orchardArt.goldflowers)) {
     for (let i = 0; i < 18; i += 1) {
       const x = i * 180 + 90 - camera;
-      if (x < -40 || x > WORLD.width + 40) continue;
+      if (x < -40 || x > WORLD.width + 40 || overGap(gaps, camera, x)) continue;
       drawSprite(ctx, orchardArt.goldflowers, x, WORLD.ground + 8, 20, 0);
     }
   }
@@ -623,9 +632,9 @@ function drawPaintedOrchard(ctx: CanvasRenderingContext2D, camera: number, time:
   ctx.fillRect(160, 0, 200, 180);
 }
 
-function drawPaintedRoom(ctx: CanvasRenderingContext2D, room: number, camera: number, time: number) {
+function drawPaintedRoom(ctx: CanvasRenderingContext2D, room: number, camera: number, time: number, gaps: readonly { x: number; w: number }[] = []) {
   if (room === 1 && orchardReady()) {
-    drawPaintedOrchard(ctx, camera, time);
+    drawPaintedOrchard(ctx, camera, time, gaps);
     return;
   }
   const art = roomArt[room] ?? roomArt[1];
@@ -1130,7 +1139,7 @@ function drawWorldParticles(ctx: CanvasRenderingContext2D, world: number, camera
   }
 }
 
-function drawPaintedWorld(ctx: CanvasRenderingContext2D, room: number, camera: number, time: number) {
+function drawPaintedWorld(ctx: CanvasRenderingContext2D, room: number, camera: number, time: number, gaps: readonly { x: number; w: number }[] = []) {
   const world = worldOf(room);
   const level = levelOf(room);
   const art = worldArt[world];
@@ -1153,7 +1162,7 @@ function drawPaintedWorld(ctx: CanvasRenderingContext2D, room: number, camera: n
     const count = Math.ceil((WORLD.width + 160) / look.spacing) + 4;
     for (let i = 0; i < count; i += 1) {
       const x = i * look.spacing + (level % 3) * 18 - camera;
-      if (x < -90 || x > WORLD.width + 90) continue;
+      if (x < -90 || x > WORLD.width + 90 || overGap(gaps, camera, x, 22)) continue;
       const height = look.propH + (i % 2) * 6;
       const sway = look.sway ? Math.sin(time * 1.3 + i) * look.sway : 0;
       drawSprite(ctx, prop, x, WORLD.ground + 4, height, sway);
@@ -1164,7 +1173,7 @@ function drawPaintedWorld(ctx: CanvasRenderingContext2D, room: number, camera: n
     ctx.globalAlpha = 0.78;
     for (let i = 0; i < 10; i += 1) {
       const x = i * 190 + 50 - camera;
-      if (x < -80 || x > WORLD.width + 80) continue;
+      if (x < -80 || x > WORLD.width + 80 || overGap(gaps, camera, x, 24)) continue;
       drawSprite(ctx, orchardArt.bush, x, WORLD.ground - 18, 48, 0);
     }
     ctx.restore();
@@ -1176,7 +1185,7 @@ function drawPaintedWorld(ctx: CanvasRenderingContext2D, room: number, camera: n
   if (world === 6 && artReady(orchardArt.grass)) {
     for (let i = 0; i < 28; i += 1) {
       const x = i * 86 - camera;
-      if (x < -40 || x > WORLD.width + 40) continue;
+      if (x < -40 || x > WORLD.width + 40 || overGap(gaps, camera, x)) continue;
       drawSprite(ctx, orchardArt.grass, x, WORLD.ground + 10, 20 + (i % 3) * 3, Math.sin(time * 1.6 + i) * 0.04);
     }
   } else if (artReady(prop) && world !== 10) {
@@ -1184,7 +1193,7 @@ function drawPaintedWorld(ctx: CanvasRenderingContext2D, room: number, camera: n
     ctx.globalAlpha = 0.92;
     for (let i = 0; i < 8; i += 1) {
       const x = i * (look.spacing * 0.72) + 36 - camera;
-      if (x < -60 || x > WORLD.width + 60) continue;
+      if (x < -60 || x > WORLD.width + 60 || overGap(gaps, camera, x)) continue;
       drawSprite(ctx, prop, x, WORLD.ground + 10, look.propH * 0.42, look.sway ? Math.sin(time * 1.5 + i) * look.sway : 0);
     }
     ctx.restore();
@@ -1249,20 +1258,20 @@ function drawDailyBeach(ctx: CanvasRenderingContext2D, camera: number, time: num
   }
 }
 
-function drawBackdrop(ctx: CanvasRenderingContext2D, room: number, camera: number, time: number) {
+function drawBackdrop(ctx: CanvasRenderingContext2D, room: number, camera: number, time: number, gaps: readonly { x: number; w: number }[] = []) {
   if (room === DAILY_ROOM_ID) {
     drawDailyBeach(ctx, camera, time);
     return;
   }
   if (room > 10 && room !== DAILY_ROOM_ID) {
     const world = worldOf(room);
-    if (worldReady(world)) drawPaintedWorld(ctx, room, camera, time);
+    if (worldReady(world)) drawPaintedWorld(ctx, room, camera, time, gaps);
     else drawWorldScene(ctx, room, camera, time);
     return;
   }
   const painted = room === DAILY_ROOM_ID ? 1 : room;
   if ((painted === 1 && orchardReady()) || roomReady(painted)) {
-    drawPaintedRoom(ctx, painted, camera, time);
+    drawPaintedRoom(ctx, painted, camera, time, gaps);
     return;
   }
   const scene = SCENES[Math.max(0, Math.min(SCENES.length - 1, room - 1))];
@@ -1648,6 +1657,968 @@ function drawPixelFish(ctx: CanvasRenderingContext2D, x: number, y: number, dir:
   ctx.restore();
 }
 
+type PitKind = "earth" | "sand" | "shore" | "water" | "crystal" | "snow" | "lava" | "cloud" | "moon" | "stone" | "night" | "wood" | "forest";
+
+function pitKind(room: number): PitKind {
+  if (room <= 10) {
+    if (room === 4) return "wood";
+    if (room === 7) return "water";
+    if (room === 3) return "crystal";
+    if (room === 6) return "night";
+    if (room === 10) return "stone";
+    return "earth";
+  }
+  const world = worldOf(room);
+  if (world === 2) return "shore";
+  if (world === 5) return "sand";
+  if (world === 3) return "crystal";
+  if (world === 4) return "snow";
+  if (world === 6) return "forest";
+  if (world === 7) return "lava";
+  if (world === 8) return "cloud";
+  if (world === 9) return "moon";
+  if (world === 10) return "stone";
+  return "earth";
+}
+
+function pitFloor(kind: PitKind): [string, string, string] {
+  if (kind === "sand") return ["#c4924e", "#8a5428", "#3e2410"];
+  if (kind === "shore") return ["#c4a066", "#7a542c", "#3a2410"];
+  if (kind === "water" || kind === "wood") return ["#2a7898", "#0e4868", "#041820"];
+  if (kind === "crystal") return ["#2a2048", "#140e28", "#06040e"];
+  if (kind === "snow") return ["#8eb4cc", "#4a7494", "#1c3850"];
+  if (kind === "lava") return ["#ff8a30", "#c43810", "#4a1008"];
+  if (kind === "cloud") return ["#d8f0ff", "#8ec4e8", "#5a9ccc"];
+  if (kind === "moon") return ["#7a808c", "#3e4450", "#16181e"];
+  if (kind === "stone") return ["#6a5c4c", "#3a3028", "#16120e"];
+  if (kind === "night") return ["#2a3830", "#141c18", "#080c0a"];
+  if (kind === "forest") return ["#8a9a52", "#5c6e32", "#2c3a1a"];
+  return ["#5a3c24", "#2c1c10", "#120c08"];
+}
+
+function pitWallShade(kind: PitKind, side: "left" | "right" | "far") {
+  if (kind === "snow") return side === "right" ? "#1a385888" : side === "far" ? "#2a507066" : "#ffffff33";
+  if (kind === "cloud") return side === "right" ? "#8ab4d033" : side === "far" ? "#ffffff18" : "#ffffff28";
+  if (kind === "lava") return side === "right" ? "#2a080888" : side === "far" ? "#4a100866" : "#ff8a3233";
+  if (kind === "crystal") return side === "right" ? "#08041066" : side === "far" ? "#10081844" : "#ffffff22";
+  if (kind === "night") return side === "right" ? "#00000066" : side === "far" ? "#00000044" : "#ffffff22";
+  if (kind === "moon") return side === "right" ? "#080a1088" : side === "far" ? "#14182066" : "#ffffff33";
+  if (kind === "stone") return side === "right" ? "#00000066" : side === "far" ? "#00000044" : "#f2e2c022";
+  if (kind === "forest") return side === "right" ? "#08140866" : side === "far" ? "#10201044" : "#d8f0a022";
+  if (side === "right") return "#0000004a";
+  if (side === "far") return "#00000028";
+  return "#00000018";
+}
+
+function groundImageFor(room: number) {
+  if (room > 10 && room !== DAILY_ROOM_ID) {
+    const art = worldArt[worldOf(room)];
+    return artReady(art?.ground) ? art.ground : undefined;
+  }
+  if (room === 1) return artReady(orchardArt.ground) ? orchardArt.ground : undefined;
+  const art = roomArt[Math.max(1, Math.min(10, room))];
+  return artReady(art?.ground) ? art.ground : undefined;
+}
+
+function pitNoise(seed: number, step: number) {
+  const n = Math.sin(seed * 0.173 + step * 1.91) * 0.62 + Math.sin(seed * 0.071 + step * 0.83) * 0.38;
+  return n;
+}
+
+function tracePoly(ctx: CanvasRenderingContext2D, points: [number, number][]) {
+  ctx.beginPath();
+  ctx.moveTo(points[0][0], points[0][1]);
+  for (let i = 1; i < points.length; i += 1) ctx.lineTo(points[i][0], points[i][1]);
+  ctx.closePath();
+}
+
+function drawSoilInto(
+  ctx: CanvasRenderingContext2D,
+  image: HTMLImageElement,
+  camera: number,
+  destX: number,
+  destY: number,
+  destW: number,
+  destH: number,
+  band: "lip" | "face" | "full" = "full",
+) {
+  if (destW <= 0 || destH <= 0) return;
+  const plateH = WORLD.height - WORLD.ground + 26;
+  const plateW = plateH * (image.naturalWidth / image.naturalHeight);
+  const sy = band === "face" ? image.naturalHeight * 0.34 : 0;
+  const sh = band === "lip" ? image.naturalHeight * 0.4 : band === "face" ? image.naturalHeight * 0.66 : image.naturalHeight;
+  const worldLeft = destX + camera;
+  let drawn = 0;
+  while (drawn < destW - 0.2) {
+    const worldX = worldLeft + drawn;
+    const tile = Math.floor(worldX / plateW);
+    const local = worldX - tile * plateW;
+    const take = Math.min(destW - drawn, Math.max(0.5, plateW - local));
+    const sx = (local / plateW) * image.naturalWidth;
+    const sw = Math.max(1, (take / plateW) * image.naturalWidth);
+    const flip = ((tile % 2) + 2) % 2 !== 0;
+    if (flip) {
+      ctx.save();
+      ctx.translate(destX + drawn + take, destY);
+      ctx.scale(-1, 1);
+      ctx.drawImage(image, image.naturalWidth - sx - sw, sy, sw, sh, 0, 0, take, destH);
+      ctx.restore();
+    } else {
+      ctx.drawImage(image, sx, sy, sw, sh, destX + drawn, destY, take, destH);
+    }
+    drawn += take;
+  }
+}
+
+function drawPitWall(
+  ctx: CanvasRenderingContext2D,
+  soil: HTMLImageElement | undefined,
+  camera: number,
+  points: [number, number][],
+  shade: string,
+  band: "lip" | "face" = "face",
+  falloff: [string, string] = ["#00000010", "#00000066"],
+) {
+  let minX = points[0][0];
+  let maxX = points[0][0];
+  let minY = points[0][1];
+  let maxY = points[0][1];
+  for (const [px, py] of points) {
+    minX = Math.min(minX, px);
+    maxX = Math.max(maxX, px);
+    minY = Math.min(minY, py);
+    maxY = Math.max(maxY, py);
+  }
+  ctx.save();
+  tracePoly(ctx, points);
+  ctx.clip();
+  if (soil) drawSoilInto(ctx, soil, camera, minX, minY, maxX - minX, maxY - minY, band);
+  else {
+    ctx.fillStyle = "#d8eef8";
+    ctx.fillRect(minX, minY, maxX - minX, maxY - minY);
+  }
+  const fall = ctx.createLinearGradient(0, minY, 0, maxY);
+  fall.addColorStop(0, falloff[0]);
+  fall.addColorStop(1, falloff[1]);
+  ctx.fillStyle = fall;
+  ctx.fillRect(minX, minY, maxX - minX, maxY - minY);
+  ctx.fillStyle = shade;
+  ctx.fillRect(minX, minY, maxX - minX, maxY - minY);
+  ctx.restore();
+}
+
+function pitMouth(seed: number, x: number, w: number): [number, number][] {
+  const g = WORLD.ground;
+  const h = WORLD.height;
+  const leftBite = 14 + Math.abs(pitNoise(seed, 1)) * 8;
+  const rightBite = 14 + Math.abs(pitNoise(seed, 2)) * 8;
+  const points: [number, number][] = [[x - leftBite, g - 3]];
+  const steps = Math.max(14, Math.round(w / 4.4));
+  for (let i = 0; i <= steps; i += 1) {
+    const px = x + (w * i) / steps;
+    const jag = pitNoise(seed, 8 + i);
+    const chip = i % 3 === 0 ? 2.4 : i % 2 === 0 ? 1.1 : 0;
+    points.push([px + jag * 3.4, g - 3.4 + Math.abs(jag) * 7.2 + chip]);
+  }
+  points.push([x + w + rightBite, g - 3]);
+  points.push([x + w + rightBite - 2 + pitNoise(seed, 3) * 3, g + 8]);
+  points.push([x + w + 2 + pitNoise(seed, 13) * 4, g + 20]);
+  points.push([x + w - 4 + pitNoise(seed, 17) * 3.5, g + 34]);
+  points.push([x + w - 2 + pitNoise(seed, 15) * 3, g + 48]);
+  points.push([x + w - 8 + pitNoise(seed, 19) * 3, g + 62]);
+  points.push([x + w - 16, h + 3]);
+  points.push([x + w * 0.72, h + 1 + pitNoise(seed, 21) * 1.4]);
+  points.push([x + w * 0.46, h + 2]);
+  points.push([x + w * 0.22, h + 1 + pitNoise(seed, 22) * 1.4]);
+  points.push([x + 16, h + 3]);
+  points.push([x + 8 + pitNoise(seed, 20) * 3, g + 62]);
+  points.push([x + 2 + pitNoise(seed, 16) * 3, g + 48]);
+  points.push([x + 4 + pitNoise(seed, 18) * 3.5, g + 34]);
+  points.push([x - 2 + pitNoise(seed, 14) * 4, g + 20]);
+  points.push([x - leftBite + 2 + pitNoise(seed, 4) * 3, g + 8]);
+  return points;
+}
+
+function drawPitFloor(ctx: CanvasRenderingContext2D, kind: PitKind, x: number, w: number, seed: number, time: number) {
+  const [top, mid, deep] = pitFloor(kind);
+  const floorY = WORLD.height - 28;
+  const floor = ctx.createLinearGradient(0, floorY - 10, 0, WORLD.height);
+  floor.addColorStop(0, top);
+  floor.addColorStop(0.45, mid);
+  floor.addColorStop(1, deep);
+  ctx.fillStyle = floor;
+  ctx.beginPath();
+  ctx.moveTo(x - 10, WORLD.height + 2);
+  ctx.lineTo(x - 8, floorY + 6);
+  ctx.quadraticCurveTo(x + w * 0.28, floorY - 2 + pitNoise(seed, 50) * 2, x + w * 0.52, floorY + 1);
+  ctx.quadraticCurveTo(x + w * 0.78, floorY + 5, x + w + 8, floorY + 4);
+  ctx.lineTo(x + w + 10, WORLD.height + 2);
+  ctx.closePath();
+  ctx.fill();
+
+  if (kind === "water" || kind === "wood" || kind === "shore") {
+    const waterTop = kind === "shore" ? WORLD.height - 24 : WORLD.height - 32;
+    const water = ctx.createLinearGradient(0, waterTop, 0, WORLD.height);
+    water.addColorStop(0, kind === "shore" ? "#8ad8f0cc" : "#7ad4eecc");
+    water.addColorStop(0.28, "#2a8ab0");
+    water.addColorStop(1, "#063044");
+    ctx.fillStyle = water;
+    ctx.beginPath();
+    ctx.moveTo(x - 12, WORLD.height + 2);
+    ctx.lineTo(x - 12, waterTop + 5);
+    for (let px = x - 12; px <= x + w + 12; px += 4) {
+      ctx.lineTo(px, waterTop + Math.sin(time * 3.6 + px * 0.11 + seed) * 2.4);
+    }
+    ctx.lineTo(x + w + 12, WORLD.height + 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = "#f4fdffcc";
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    for (let px = x - 6; px <= x + w + 6; px += 4) {
+      const py = waterTop + 1.5 + Math.sin(time * 3.6 + px * 0.11 + seed) * 2.4;
+      if (px === x - 6) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+    ctx.fillStyle = "#ffffff99";
+    ctx.beginPath();
+    ctx.ellipse(x + w * 0.32, waterTop + 9 + Math.sin(time * 2.2 + seed) * 1.1, 8, 1.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(x + w * 0.68, waterTop + 13 + Math.cos(time * 1.8 + seed) * 1.1, 6, 1.3, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  if (kind === "lava") {
+    const pulse = 0.62 + Math.sin(time * 5.2 + seed * 0.02) * 0.2;
+    const lavaTop = WORLD.height - 26;
+    const glow = ctx.createRadialGradient(x + w * 0.5, WORLD.height - 6, 4, x + w * 0.5, WORLD.height - 4, w * 0.72);
+    glow.addColorStop(0, `rgba(255, 220, 90, ${pulse})`);
+    glow.addColorStop(0.5, `rgba(255, 90, 20, ${0.78 * pulse})`);
+    glow.addColorStop(1, "rgba(80, 12, 4, 0)");
+    ctx.fillStyle = glow;
+    ctx.fillRect(x - 8, lavaTop - 18, w + 16, 48);
+    ctx.fillStyle = `rgba(255, 118, 24, ${0.94})`;
+    ctx.beginPath();
+    ctx.moveTo(x - 8, WORLD.height + 2);
+    ctx.lineTo(x - 8, lavaTop + 5);
+    for (let px = x - 8; px <= x + w + 8; px += 5) {
+      ctx.lineTo(px, lavaTop + Math.sin(time * 4.4 + px * 0.12 + seed) * 2.4);
+    }
+    ctx.lineTo(x + w + 8, WORLD.height + 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "#ffe7a0";
+    ctx.globalAlpha = 0.5 + pulse * 0.28;
+    ctx.beginPath();
+    ctx.ellipse(x + w * 0.46, lavaTop + 5, Math.max(12, w * 0.28), 2.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    for (let i = 0; i < 4; i += 1) {
+      const bx = x + 12 + ((i * 17 + seed) % Math.max(12, w - 24));
+      const by = lavaTop + 7 + ((time * 16 + i * 6) % 14);
+      ctx.fillStyle = i % 2 ? "#ffd27acc" : "#fff1c0aa";
+      ctx.beginPath();
+      ctx.arc(bx, by, 1.5 + (i % 2), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  if (kind === "cloud") {
+    ctx.fillStyle = "#ffffff";
+    for (let i = 0; i < 4; i += 1) {
+      const cx = x + 6 + i * (w / 3.5) + Math.sin(time * 0.6 + i + seed) * 1.6;
+      const cy = WORLD.height - 10 - (i % 2) * 5;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, 13, 6.2, 0, 0, Math.PI * 2);
+      ctx.ellipse(cx + 8, cy - 3, 8, 4.6, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  if (kind === "crystal") {
+    const gems = ["#d7b6ff", "#7af0ff", "#f0c8ff", "#9dffd8"];
+    for (let i = 0; i < 4; i += 1) {
+      const gx = x + 12 + i * ((w - 22) / 3);
+      const gy = WORLD.height - 13 - (i % 2) * 5;
+      const glow = ctx.createRadialGradient(gx, gy, 1, gx, gy, 13);
+      glow.addColorStop(0, `${gems[i]}cc`);
+      glow.addColorStop(1, `${gems[i]}00`);
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(gx, gy, 13, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = gems[i];
+      ctx.beginPath();
+      ctx.moveTo(gx, gy - 10);
+      ctx.lineTo(gx + 4.6, gy);
+      ctx.lineTo(gx, gy + 6);
+      ctx.lineTo(gx - 4.6, gy);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "#ffffffaa";
+      ctx.fillRect(gx - 1, gy - 6, 1.4, 4);
+    }
+  }
+
+  if (kind === "snow") {
+    ctx.fillStyle = "#d7ebf6";
+    ctx.beginPath();
+    ctx.moveTo(x - 8, WORLD.height + 2);
+    ctx.quadraticCurveTo(x + w * 0.3, WORLD.height - 18, x + w * 0.55, WORLD.height - 13);
+    ctx.quadraticCurveTo(x + w * 0.8, WORLD.height - 20, x + w + 8, WORLD.height - 11);
+    ctx.lineTo(x + w + 8, WORLD.height + 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "#f7fbff";
+    ctx.beginPath();
+    ctx.ellipse(x + w * 0.34, WORLD.height - 16, 10, 3.2, -0.1, 0, Math.PI * 2);
+    ctx.ellipse(x + w * 0.68, WORLD.height - 14, 8, 2.6, 0.15, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#7aa4c0";
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.moveTo(x + 10, WORLD.height - 16);
+    ctx.quadraticCurveTo(x + w * 0.45, WORLD.height - 8, x + w - 12, WORLD.height - 15);
+    ctx.stroke();
+  }
+
+  if (kind === "sand" || kind === "moon" || kind === "stone" || kind === "earth" || kind === "night" || kind === "shore" || kind === "forest") {
+    ctx.fillStyle = kind === "sand" || kind === "shore" ? "#8a5424" : kind === "moon" ? "#6a6e78" : kind === "stone" ? "#5a4c3c" : kind === "night" ? "#1a222c" : kind === "forest" ? "#4a5c28" : "#2a1a10";
+    for (let i = 0; i < 6; i += 1) {
+      const sx = x + 10 + ((i * 17 + seed) % Math.max(14, w - 20));
+      const sy = WORLD.height - 8 - (i % 3) * 4;
+      ctx.beginPath();
+      ctx.ellipse(sx, sy, 3.4 + (i % 2), 1.9, 0.25, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  if (kind === "sand") {
+    ctx.strokeStyle = "#f6d7a088";
+    ctx.lineWidth = 1.2;
+    for (let i = 0; i < 3; i += 1) {
+      const y = WORLD.height - 18 + i * 5;
+      ctx.beginPath();
+      ctx.moveTo(x + 8, y);
+      ctx.quadraticCurveTo(x + w * 0.5, y - 2.4, x + w - 8, y + 1);
+      ctx.stroke();
+    }
+  }
+}
+
+function drawPitDetails(ctx: CanvasRenderingContext2D, kind: PitKind, x: number, w: number, seed: number) {
+  const top = WORLD.ground;
+  if (kind === "earth" || kind === "night" || kind === "wood" || kind === "water" || kind === "forest") {
+    ctx.strokeStyle = kind === "night" ? "#3a4a30" : kind === "forest" ? "#c4a060" : "#3a2414";
+    ctx.lineWidth = kind === "forest" ? 2.1 : 1.6;
+    for (let i = 0; i < 5; i += 1) {
+      const rx = x + 7 + i * (w / 5.1);
+      const len = 14 + Math.abs(pitNoise(seed, 20 + i)) * 16;
+      ctx.beginPath();
+      ctx.moveTo(rx, top + 3);
+      ctx.quadraticCurveTo(rx + 6, top + len * 0.5, rx - 3, top + len);
+      ctx.stroke();
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(rx + 1, top + len * 0.45);
+      ctx.quadraticCurveTo(rx + 7, top + len * 0.7, rx + 4, top + len * 0.85);
+      ctx.stroke();
+      ctx.lineWidth = 1.6;
+    }
+  }
+  if (kind === "crystal" || kind === "stone") {
+    ctx.fillStyle = kind === "crystal" ? "#8a78b0" : "#4a4034";
+    for (let i = 0; i < 4; i += 1) {
+      const sx = x + 10 + i * (w / 4.1);
+      const len = 9 + (i % 2) * 7 + Math.abs(pitNoise(seed, 24 + i)) * 4;
+      ctx.beginPath();
+      ctx.moveTo(sx - 3.2, top + 2);
+      ctx.lineTo(sx + 3.2, top + 2);
+      ctx.lineTo(sx + pitNoise(seed, 28 + i), top + len);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+  if (kind === "snow") {
+    ctx.fillStyle = "#f4fbff";
+    ctx.strokeStyle = "#c5dcec";
+    ctx.lineWidth = 0.8;
+    for (let i = 0; i < 4; i += 1) {
+      const sx = x + 9 + i * (w / 4.2);
+      const len = 11 + (i % 2) * 6;
+      ctx.beginPath();
+      ctx.moveTo(sx - 2.5, top + 2);
+      ctx.lineTo(sx + 2.5, top + 2);
+      ctx.lineTo(sx, top + len);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+  }
+  if (kind === "lava") {
+    ctx.strokeStyle = "#ff7a28cc";
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(x + 7, top + 16);
+    ctx.lineTo(x + 13, top + 32);
+    ctx.lineTo(x + 8, top + 50);
+    ctx.moveTo(x + w - 9, top + 14);
+    ctx.lineTo(x + w - 15, top + 34);
+    ctx.lineTo(x + w - 10, top + 52);
+    ctx.stroke();
+    ctx.fillStyle = "#ffb05055";
+    ctx.fillRect(x + 4, top + 8, 8, WORLD.height - top - 20);
+    ctx.fillRect(x + w - 12, top + 8, 8, WORLD.height - top - 20);
+  }
+  if (kind === "sand" || kind === "shore") {
+    ctx.strokeStyle = "#c4924a66";
+    ctx.lineWidth = 1.1;
+    for (let i = 0; i < 3; i += 1) {
+      const y = top + 18 + i * 14;
+      ctx.beginPath();
+      ctx.moveTo(x + 6, y);
+      ctx.quadraticCurveTo(x + w * 0.5, y + 3, x + w - 6, y - 1);
+      ctx.stroke();
+    }
+  }
+  if (kind === "moon") {
+    ctx.strokeStyle = "#c8ccd488";
+    ctx.lineWidth = 1.2;
+    for (let i = 0; i < 4; i += 1) {
+      const left = i < 2;
+      const sx = left ? x + 10 : x + w - 12;
+      const sy = top + 16 + (i % 2) * 18;
+      ctx.beginPath();
+      ctx.ellipse(sx, sy, 6.2, 2.8, 0.15, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = "#2a2e3888";
+      ctx.beginPath();
+      ctx.ellipse(sx + 1, sy + 1, 3.4, 1.5, 0.15, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  if (kind === "stone") {
+    ctx.fillStyle = "#2a2218";
+    for (let i = 0; i < 3; i += 1) {
+      const sx = x + 12 + i * (w / 3.4);
+      const len = 8 + (i % 2) * 5;
+      ctx.beginPath();
+      ctx.moveTo(sx - 2.4, top + 3);
+      ctx.lineTo(sx + 2.4, top + 3);
+      ctx.lineTo(sx, top + len);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+  if (kind === "forest") {
+    ctx.fillStyle = "#6a8a38";
+    for (let i = 0; i < 5; i += 1) {
+      const sx = i < 3 ? x + 4 + i * 5 : x + w - 8 - (i - 3) * 5;
+      ctx.beginPath();
+      ctx.ellipse(sx, top + 8 + (i % 2) * 3, 4.4, 2.2, 0.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+}
+
+function drawPitLip(ctx: CanvasRenderingContext2D, kind: PitKind, soil: HTMLImageElement | undefined, camera: number, x: number, w: number, seed: number) {
+  const g = WORLD.ground;
+  if (kind === "cloud") {
+    ctx.fillStyle = "#ffffff";
+    for (let i = 0; i < 6; i += 1) {
+      const left = i < 3;
+      const cx = left ? x - 4 + i * 6 : x + w + 4 - (i - 3) * 6;
+      const cy = g - 1 + Math.abs(pitNoise(seed, 30 + i)) * 2.2;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, 9 + (i % 2) * 2.4, 4.6, left ? -0.25 : 0.25, 0, Math.PI * 2);
+      ctx.ellipse(cx + (left ? 5 : -5), cy - 2, 6, 3.6, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = "#ffffff";
+    for (let i = 0; i < 4; i += 1) {
+      const cx = x + 6 + i * (w / 3.6);
+      if (cx > x + w * 0.3 && cx < x + w * 0.7) continue;
+      ctx.beginPath();
+      ctx.ellipse(cx, g + 0.6 + Math.abs(pitNoise(seed, 40 + i)) * 1.8, 9, 3.6, 0, 0, Math.PI * 2);
+      ctx.ellipse(cx + 5, g - 1.4, 6, 3, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    return;
+  }
+
+  const chunks: [number, number][][] = [
+    [
+      [x - 18, g - 7],
+      [x - 4, g - 9 + pitNoise(seed, 11)],
+      [x + 12, g - 2],
+      [x + 9, g + 6],
+      [x + 2, g + 11],
+      [x - 8, g + 8],
+      [x - 18, g + 1],
+    ],
+    [
+      [x - 2, g - 4],
+      [x + 8, g - 7],
+      [x + 16, g - 0.6],
+      [x + 11, g + 6],
+      [x + 1, g + 4],
+    ],
+    [
+      [x + w - 12, g - 2],
+      [x + w + 4, g - 9 + pitNoise(seed, 12)],
+      [x + w + 18, g - 7],
+      [x + w + 18, g + 1],
+      [x + w + 8, g + 8],
+      [x + w - 2, g + 11],
+      [x + w - 9, g + 6],
+    ],
+    [
+      [x + w - 16, g - 0.6],
+      [x + w - 8, g - 7],
+      [x + w + 2, g - 4],
+      [x + w - 1, g + 4],
+      [x + w - 11, g + 6],
+    ],
+  ];
+  if (soil) {
+    for (const chunk of chunks) drawPitWall(ctx, soil, camera, chunk, "#00000010", "lip");
+  }
+
+  if (kind === "stone") {
+    for (let i = 0; i < 6; i += 1) {
+      const left = i < 3;
+      const sx = left ? x - 10 + i * 6 : x + w + 2 + (i - 3) * 6;
+      ctx.fillStyle = i % 2 ? "#8a7864" : "#5c5044";
+      ctx.beginPath();
+      ctx.moveTo(sx - 4.2, g - 1);
+      ctx.lineTo(sx + 1.4, g - 3.4);
+      ctx.lineTo(sx + 4.6, g + 1.2);
+      ctx.lineTo(sx + 0.6, g + 3.6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = "#1c1612aa";
+      ctx.lineWidth = 0.7;
+      ctx.stroke();
+    }
+  }
+  if (kind === "moon") {
+    ctx.fillStyle = "#d0d4dc";
+    for (let i = 0; i < 4; i += 1) {
+      const sx = i < 2 ? x - 4 + i * 8 : x + w - 2 + (i - 2) * 8;
+      ctx.beginPath();
+      ctx.ellipse(sx, g + 1.5, 5.4, 2.4, 0.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  if (kind === "forest") {
+    ctx.fillStyle = "#7aaa3e";
+    for (let i = 0; i < 6; i += 1) {
+      const sx = i < 3 ? x - 6 + i * 5 : x + w + 1 + (i - 3) * 5;
+      ctx.beginPath();
+      ctx.ellipse(sx, g - 0.5, 4.6, 2.1, 0.15, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  ctx.strokeStyle = kind === "snow" ? "#ffffffaa" : kind === "lava" ? "#ff8a4066" : kind === "sand" || kind === "shore" ? "#f0d09088" : "#00000033";
+  ctx.lineWidth = 1.3;
+  ctx.beginPath();
+  ctx.moveTo(x - 8, g - 1);
+  ctx.quadraticCurveTo(x + 2, g + 2.4, x + 10, g + 0.4);
+  ctx.moveTo(x + w - 10, g + 0.4);
+  ctx.quadraticCurveTo(x + w - 2, g + 2.4, x + w + 8, g - 1);
+  ctx.stroke();
+
+  if (kind === "earth" || kind === "night" || kind === "forest") {
+    ctx.strokeStyle = kind === "night" ? "#6a8a48" : kind === "forest" ? "#8fbf4a" : "#7dbe4a";
+    ctx.lineWidth = 1.3;
+    for (let i = 0; i < 5; i += 1) {
+      const gx = i < 3 ? x - 5 + i * 4.5 : x + w + 1 + (i - 3) * 4.5;
+      ctx.beginPath();
+      ctx.moveTo(gx, g + 1);
+      ctx.quadraticCurveTo(gx + 1.5, g - 6, gx - 1, g - 9 - (i % 2) * 2);
+      ctx.stroke();
+    }
+  }
+  if (kind === "snow") {
+    ctx.fillStyle = "#f7fbff";
+    ctx.beginPath();
+    ctx.ellipse(x - 2, g - 1, 7, 2.6, -0.2, 0, Math.PI * 2);
+    ctx.ellipse(x + w + 2, g - 1, 7, 2.6, 0.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawPitMasonry(ctx: CanvasRenderingContext2D, kind: PitKind, x: number, w: number, seed: number) {
+  const top = WORLD.ground;
+  if (kind === "moon") {
+    ctx.fillStyle = "#9aa0aa";
+    for (let i = 0; i < 6; i += 1) {
+      const left = i < 3;
+      const sx = left ? x + 8 + (i % 2) * 3 : x + w - 10 - (i % 2) * 3;
+      const sy = top + 14 + (i % 3) * 16;
+      ctx.beginPath();
+      ctx.ellipse(sx, sy, 5.4, 2.6, 0.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#3a404c";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+    ctx.fillStyle = "#d5d8e0";
+    for (let i = 0; i < 4; i += 1) {
+      const sx = i < 2 ? x + 7 + i * 5 : x + w - 12 + (i - 2) * 5;
+      ctx.beginPath();
+      ctx.moveTo(sx, top + 8 + (i % 2) * 6);
+      ctx.lineTo(sx + 4, top + 14 + (i % 2) * 6);
+      ctx.lineTo(sx - 1, top + 18 + (i % 2) * 6);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+  if (kind === "forest") {
+    ctx.fillStyle = "#7aaa42";
+    for (let i = 0; i < 6; i += 1) {
+      const left = i < 3;
+      const sx = left ? x + 6 + (i % 2) * 4 : x + w - 8 - (i % 2) * 4;
+      ctx.beginPath();
+      ctx.ellipse(sx, top + 10 + i * 8, 5.6, 2.6, left ? 0.3 : -0.3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.strokeStyle = "#c4a06088";
+    ctx.lineWidth = 1.3;
+    for (let i = 0; i < 3; i += 1) {
+      const y = top + 18 + i * 16;
+      ctx.beginPath();
+      ctx.moveTo(x + 5, y);
+      ctx.quadraticCurveTo(x + w * 0.5, y + 3, x + w - 5, y - 1);
+      ctx.stroke();
+    }
+    ctx.fillStyle = "#5a3c22";
+    for (let i = 0; i < 4; i += 1) {
+      const sx = x + 8 + i * (w / 4.2);
+      ctx.beginPath();
+      ctx.ellipse(sx, top + 22 + (i % 2) * 14, 3.2, 1.6, 0.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+}
+
+function drawStoneBricks(
+  ctx: CanvasRenderingContext2D,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  seed: number,
+  lit: boolean,
+) {
+  const rowH = 11;
+  let row = 0;
+  for (let y = y0; y < y1 + 2; y += rowH, row += 1) {
+    const shift = row % 2 === 0 ? 0 : 8;
+    const tone = lit
+      ? row % 3 === 0
+        ? "#c4b094"
+        : row % 2 === 0
+          ? "#9a8870"
+          : "#b09c82"
+      : row % 3 === 0
+        ? "#5a4e42"
+        : row % 2 === 0
+          ? "#3e342c"
+          : "#4c4036";
+    ctx.fillStyle = tone;
+    ctx.fillRect(x0 - 3, y, x1 - x0 + 6, rowH - 1.5);
+    ctx.fillStyle = lit ? "#efe0c866" : "#d8c8ae22";
+    ctx.fillRect(x0 - 3, y, x1 - x0 + 6, 1.4);
+    ctx.strokeStyle = "#16110ecc";
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    ctx.moveTo(x0 - 3, y + rowH - 1.5);
+    ctx.lineTo(x1 + 3, y + rowH - 1.5);
+    for (let bx = x0 - shift - 10; bx < x1 + 12; bx += 17) {
+      const jag = pitNoise(seed, row * 3 + bx) * 0.7;
+      ctx.moveTo(bx, y);
+      ctx.lineTo(bx + jag, y + rowH - 1.5);
+    }
+    ctx.stroke();
+  }
+}
+
+function drawStonePit(
+  ctx: CanvasRenderingContext2D,
+  gap: { x: number; w: number },
+  camera: number,
+  soil: HTMLImageElement | undefined,
+  time: number,
+) {
+  const x = gap.x - camera;
+  const w = gap.w;
+  const top = WORLD.ground - 2;
+  const lip = Math.min(22, Math.max(14, w * 0.22));
+  const mouth = pitMouth(gap.x, x, w);
+
+  ctx.fillStyle = "#0000003a";
+  ctx.beginPath();
+  ctx.ellipse(x - 5, WORLD.ground + 3, 16, 4.2, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.ellipse(x + w + 5, WORLD.ground + 3, 16, 4.2, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.save();
+  tracePoly(ctx, mouth);
+  ctx.clip();
+
+  const shaft = ctx.createLinearGradient(0, top, 0, WORLD.height);
+  shaft.addColorStop(0, "#3a322c");
+  shaft.addColorStop(0.38, "#1c1814");
+  shaft.addColorStop(1, "#070605");
+  ctx.fillStyle = shaft;
+  ctx.fillRect(x - 22, top - 4, w + 44, WORLD.height - top + 8);
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x + lip * 0.55, top + 8, Math.max(8, w - lip * 1.1), WORLD.height - top - 10);
+  ctx.clip();
+  drawStoneBricks(ctx, x + lip * 0.7, top + 12, x + w - lip * 0.7, WORLD.height - 16, gap.x, false);
+  const farShade = ctx.createLinearGradient(0, top, 0, WORLD.height);
+  farShade.addColorStop(0, "#00000055");
+  farShade.addColorStop(1, "#000000cc");
+  ctx.fillStyle = farShade;
+  ctx.fillRect(x, top, w, WORLD.height - top + 2);
+  ctx.restore();
+
+  ctx.save();
+  tracePoly(ctx, [
+    [x - 20, top - 3],
+    [x + lip * 1.05, top + 1],
+    [x + lip * 0.72, top + 16],
+    [x + lip * 0.92, top + 30],
+    [x + lip * 0.5, top + 46],
+    [x + lip * 0.7, top + 62],
+    [x + lip * 0.28, WORLD.height + 2],
+    [x - 20, WORLD.height + 2],
+  ]);
+  ctx.clip();
+  drawStoneBricks(ctx, x - 8, top + 2, x + lip + 4, WORLD.height, gap.x + 3, true);
+  const leftShade = ctx.createLinearGradient(x - 4, 0, x + lip, 0);
+  leftShade.addColorStop(0, "#00000022");
+  leftShade.addColorStop(1, "#00000066");
+  ctx.fillStyle = leftShade;
+  ctx.fillRect(x - 12, top, lip + 16, WORLD.height - top + 2);
+  ctx.restore();
+
+  ctx.save();
+  tracePoly(ctx, [
+    [x + w + 20, top - 3],
+    [x + w - lip * 1.05, top + 1],
+    [x + w - lip * 0.72, top + 16],
+    [x + w - lip * 0.92, top + 30],
+    [x + w - lip * 0.5, top + 46],
+    [x + w - lip * 0.7, top + 62],
+    [x + w - lip * 0.28, WORLD.height + 2],
+    [x + w + 20, WORLD.height + 2],
+  ]);
+  ctx.clip();
+  drawStoneBricks(ctx, x + w - lip - 4, top + 2, x + w + 8, WORLD.height, gap.x + 9, false);
+  const rightShade = ctx.createLinearGradient(x + w - lip, 0, x + w + 4, 0);
+  rightShade.addColorStop(0, "#00000088");
+  rightShade.addColorStop(1, "#00000033");
+  ctx.fillStyle = rightShade;
+  ctx.fillRect(x + w - lip - 8, top, lip + 16, WORLD.height - top + 2);
+  ctx.restore();
+
+  const torch = ctx.createRadialGradient(x + w * 0.5, top + 6, 3, x + w * 0.5, top + 18, w * 0.72);
+  torch.addColorStop(0, "#ffb06038");
+  torch.addColorStop(1, "#ffb06000");
+  ctx.fillStyle = torch;
+  ctx.fillRect(x - 8, top, w + 16, 36);
+
+  drawPitFloor(ctx, "stone", x, w, gap.x, time);
+  ctx.fillStyle = "#2a221c";
+  for (let i = 0; i < 5; i += 1) {
+    const sx = x + 12 + ((i * 19 + gap.x) % Math.max(16, w - 24));
+    const sy = WORLD.height - 10 - (i % 3) * 3;
+    ctx.beginPath();
+    ctx.moveTo(sx - 4, sy);
+    ctx.lineTo(sx - 1, sy - 3.2);
+    ctx.lineTo(sx + 4.4, sy - 1.4);
+    ctx.lineTo(sx + 2.2, sy + 2.2);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  const lipShade = ctx.createLinearGradient(0, top, 0, top + 20);
+  lipShade.addColorStop(0, "#00000088");
+  lipShade.addColorStop(1, "#00000000");
+  ctx.fillStyle = lipShade;
+  ctx.fillRect(x - 14, top, w + 28, 20);
+
+  drawPitDetails(ctx, "stone", x, w, gap.x);
+  ctx.restore();
+
+  drawPitLip(ctx, "stone", soil, camera, x, w, gap.x);
+}
+
+function drawCloudPit(ctx: CanvasRenderingContext2D, gap: { x: number; w: number }, camera: number, time: number) {
+  const x = gap.x - camera;
+  const w = gap.w;
+  const top = WORLD.ground;
+  const mouth = pitMouth(gap.x, x, w);
+  ctx.save();
+  tracePoly(ctx, mouth);
+  ctx.clip();
+  const sky = ctx.createLinearGradient(0, top, 0, WORLD.height);
+  sky.addColorStop(0, "#e8f7ff");
+  sky.addColorStop(0.42, "#9fd4f2");
+  sky.addColorStop(1, "#6aadd4");
+  ctx.fillStyle = sky;
+  ctx.fillRect(x - 24, top - 6, w + 48, WORLD.height - top + 10);
+
+  ctx.fillStyle = "#ffffffcc";
+  for (let i = 0; i < 3; i += 1) {
+    const cx = x + w * (0.34 + i * 0.16) + Math.sin(time * 0.5 + i + gap.x) * 1.4;
+    const cy = top + 30 + i * 12;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, 9 - i, 3.2, 0.05, 0, Math.PI * 2);
+    ctx.ellipse(cx + 5, cy - 1.6, 5.5, 2.4, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  for (let i = 0; i < 5; i += 1) {
+    const wobble = pitNoise(gap.x, 50 + i) * 1.6;
+    const cy = top + 7 + i * 13;
+    ctx.fillStyle = i % 2 ? "#ffffff" : "#f4fbff";
+    ctx.beginPath();
+    ctx.ellipse(x - 2 + wobble, cy, 8.5, 6.2, 0.18, 0, Math.PI * 2);
+    ctx.ellipse(x + 3.5, cy + 3, 5.4, 4.2, -0.12, 0, Math.PI * 2);
+    ctx.ellipse(x + w + 2 - wobble, cy + 1, 8.5, 6.2, -0.18, 0, Math.PI * 2);
+    ctx.ellipse(x + w - 3.5, cy + 4, 5.4, 4.2, 0.12, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  const rim = ctx.createLinearGradient(0, top, 0, top + 16);
+  rim.addColorStop(0, "#ffffff66");
+  rim.addColorStop(1, "#ffffff00");
+  ctx.fillStyle = rim;
+  ctx.fillRect(x - 8, top, w + 16, 16);
+  drawPitFloor(ctx, "cloud", x, w, gap.x, time);
+  ctx.restore();
+  drawPitLip(ctx, "cloud", undefined, camera, x, w, gap.x);
+}
+
+function drawPit(ctx: CanvasRenderingContext2D, gap: { x: number; w: number }, camera: number, room: number, time: number) {
+  const x = gap.x - camera;
+  const w = gap.w;
+  if (x > WORLD.width + 16 || x + w < -16) return;
+  const kind = pitKind(room);
+  const soil = groundImageFor(room);
+  const top = WORLD.ground - 2;
+  const lip = Math.min(20, Math.max(13, w * 0.2));
+  const mouth = pitMouth(gap.x, x, w);
+  if (kind === "cloud") {
+    drawCloudPit(ctx, gap, camera, time);
+    return;
+  }
+  if (kind === "stone") {
+    drawStonePit(ctx, gap, camera, soil, time);
+    return;
+  }
+
+  ctx.fillStyle = "#0000002a";
+  ctx.beginPath();
+  ctx.ellipse(x - 5, WORLD.ground + 3, 16, 4.2, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.ellipse(x + w + 5, WORLD.ground + 3, 16, 4.2, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.save();
+  tracePoly(ctx, mouth);
+  ctx.clip();
+
+  const [floorTop, floorMid, floorDeep] = pitFloor(kind);
+  const base = ctx.createLinearGradient(0, top, 0, WORLD.height);
+  base.addColorStop(0, floorTop);
+  base.addColorStop(0.42, floorMid);
+  base.addColorStop(1, floorDeep);
+  ctx.fillStyle = base;
+  ctx.fillRect(x - 20, top - 4, w + 40, WORLD.height - top + 8);
+
+  if (kind === "forest") {
+    const moss = ctx.createLinearGradient(0, top, 0, WORLD.height);
+    moss.addColorStop(0, "#7a9444");
+    moss.addColorStop(0.45, "#4e642c");
+    moss.addColorStop(1, "#2e4018");
+    ctx.fillStyle = moss;
+    ctx.fillRect(x - 12, top, w + 24, WORLD.height - top + 2);
+  }
+
+  if (soil) {
+    ctx.save();
+    ctx.globalAlpha = kind === "lava" ? 0.62 : kind === "snow" || kind === "moon" ? 0.48 : kind === "forest" ? 0.55 : 0.7;
+    drawSoilInto(ctx, soil, camera, x + 10, top + 8, Math.max(8, w - 20), WORLD.height - top - 22, "face");
+    ctx.restore();
+    const depth = ctx.createLinearGradient(0, top, 0, WORLD.height);
+    depth.addColorStop(0, pitWallShade(kind, "far"));
+    depth.addColorStop(0.4, kind === "lava" ? "#4a100844" : kind === "snow" ? "#1c3c5888" : kind === "forest" ? "#3a4c2433" : "#00000055");
+    depth.addColorStop(1, kind === "lava" ? "#ff6a2038" : kind === "snow" ? "#102838aa" : kind === "forest" ? "#2a381855" : "#00000099");
+    ctx.fillStyle = depth;
+    ctx.fillRect(x - 10, top, w + 20, WORLD.height - top + 2);
+  }
+
+  drawPitFloor(ctx, kind, x, w, gap.x, time);
+
+  drawPitWall(
+    ctx,
+    soil,
+    camera,
+    [
+      [x - 20, top - 3],
+      [x + lip * 1.05, top + 1],
+      [x + lip * 0.72, top + 16],
+      [x + lip * 0.92, top + 30],
+      [x + lip * 0.5, top + 46],
+      [x + lip * 0.7, top + 62],
+      [x + lip * 0.28, WORLD.height + 2],
+      [x - 20, WORLD.height + 2],
+    ],
+    pitWallShade(kind, "left"),
+    "face",
+    kind === "forest" ? ["#6a8a3822", "#2a3c1844"] : undefined,
+  );
+  drawPitWall(
+    ctx,
+    soil,
+    camera,
+    [
+      [x + w + 20, top - 3],
+      [x + w - lip * 1.05, top + 1],
+      [x + w - lip * 0.72, top + 16],
+      [x + w - lip * 0.92, top + 30],
+      [x + w - lip * 0.5, top + 46],
+      [x + w - lip * 0.7, top + 62],
+      [x + w - lip * 0.28, WORLD.height + 2],
+      [x + w + 20, WORLD.height + 2],
+    ],
+    pitWallShade(kind, "right"),
+    "face",
+    kind === "forest" ? ["#6a8a3822", "#2a3c1844"] : undefined,
+  );
+  drawPitMasonry(ctx, kind, x, w, gap.x);
+
+  const lipShade = ctx.createLinearGradient(0, top, 0, top + 22);
+  lipShade.addColorStop(0, kind === "lava" ? "#ff6a2066" : kind === "snow" ? "#1a385888" : kind === "forest" ? "#1a281044" : "#00000078");
+  lipShade.addColorStop(1, "#00000000");
+  ctx.fillStyle = lipShade;
+  ctx.fillRect(x - 14, top, w + 28, 22);
+
+  drawPitDetails(ctx, kind, x, w, gap.x);
+  ctx.restore();
+
+  drawPitLip(ctx, kind, soil, camera, x, w, gap.x);
+}
+
 function drawRun(
   ctx: CanvasRenderingContext2D,
   state: RunState,
@@ -1657,7 +2628,7 @@ function drawRun(
   juice?: Juice,
 ) {
   ctx.imageSmoothingEnabled = true;
-  drawBackdrop(ctx, state.room, state.camera, time);
+  drawBackdrop(ctx, state.room, state.camera, time, state.gaps);
 
   const wind = windAt(state.room, state.t);
   if (wind !== 0) {
@@ -1681,45 +2652,7 @@ function drawRun(
   }
 
   for (const gap of state.gaps) {
-    const x = gap.x - state.camera;
-    if (x > WORLD.width || x + gap.w < 0) continue;
-    const pit = ctx.createLinearGradient(0, WORLD.ground, 0, WORLD.height);
-    const pitWorld = worldOf(state.room);
-    if (state.room === 4 || state.room === 7 || pitWorld === 2 || pitWorld === 4) {
-      pit.addColorStop(0, "#123848");
-      pit.addColorStop(1, "#041018");
-    } else if (state.room === 6 || pitWorld === 3) {
-      pit.addColorStop(0, "#0a1020");
-      pit.addColorStop(1, "#000000");
-    } else if (state.room === 10 || pitWorld === 10) {
-      pit.addColorStop(0, "#2a1018");
-      pit.addColorStop(1, "#080408");
-    } else if (pitWorld === 7) {
-      pit.addColorStop(0, "#ff6a2a");
-      pit.addColorStop(1, "#4a1008");
-    } else if (pitWorld === 8) {
-      pit.addColorStop(0, "#9ad8ff");
-      pit.addColorStop(1, "#3a78b0");
-    } else if (pitWorld === 9) {
-      pit.addColorStop(0, "#1a2448");
-      pit.addColorStop(1, "#050814");
-    } else {
-      pit.addColorStop(0, "#1a1008");
-      pit.addColorStop(1, "#000000");
-    }
-    ctx.fillStyle = pit;
-    ctx.fillRect(x, WORLD.ground - 1, gap.w, WORLD.height - WORLD.ground + 1);
-    ctx.fillStyle = "#000000";
-    ctx.fillRect(x + 8, WORLD.ground + 28, Math.max(0, gap.w - 16), WORLD.height - WORLD.ground - 28);
-    ctx.fillStyle = "#2a1a10";
-    ctx.fillRect(x, WORLD.ground, 8, WORLD.height - WORLD.ground);
-    ctx.fillRect(x + gap.w - 8, WORLD.ground, 8, WORLD.height - WORLD.ground);
-    ctx.fillStyle = "#00000066";
-    ctx.fillRect(x + 8, WORLD.ground, 6, WORLD.height - WORLD.ground);
-    ctx.fillRect(x + gap.w - 14, WORLD.ground, 6, WORLD.height - WORLD.ground);
-    ctx.fillStyle = "#d7ff9a";
-    ctx.fillRect(x - 3, WORLD.ground - 3, 6, 8);
-    ctx.fillRect(x + gap.w - 3, WORLD.ground - 3, 6, 8);
+    drawPit(ctx, gap, state.camera, state.room, time);
   }
 
   for (const stone of state.stones) {
@@ -2451,6 +3384,7 @@ export function AvocadoRun({
       acc += Math.min(100, now - last);
       last = now;
       const state = run.state;
+      (window as unknown as { __run?: RunState }).__run = state;
       while (acc >= STEP_MS && state.alive && !state.won && (state.t * 1000 < ROOM_MS || state.bossCheer > 0 || state.exitWalk > 0)) {
         const time = state.t * 1000;
         while (run.taken < run.inputs.length && run.inputs[run.taken].t <= time + 0.6) {
