@@ -6,9 +6,9 @@ export function CalmSky() {
       <span className="sky-blob blob-ciano" />
       <span className="sky-blob blob-magenta" />
       <span className="sky-blob blob-oro" />
-      <span className="sky-guac guac-a" />
-      <span className="sky-guac guac-b" />
-      <span className="sky-guac guac-c" />
+      {Array.from({ length: 18 }, (_, index) => (
+        <span key={index} className={`sky-guac guac-${index + 1}`} />
+      ))}
     </div>
   );
 }

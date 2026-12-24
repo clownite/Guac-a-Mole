@@ -100,16 +100,32 @@ body:has(.run-sheet) .calm-sky {
 }
 
 .sky-guac {
-  width: 10px;
-  height: 10px;
+  width: 11px;
+  height: 11px;
   border-radius: 50%;
-  background: rgba(247, 238, 0, 0.55);
-  box-shadow: 0 0 16px rgba(247, 238, 0, 0.35);
+  background: rgba(247, 238, 0, 0.88);
+  box-shadow: 0 0 16px rgba(247, 238, 0, 0.55);
+  animation: guac-drift 6.5s ease-in-out infinite alternate;
 }
 
-.guac-a { left: 18%; top: 16%; animation: guac-float 28s ease-in-out infinite alternate; }
-.guac-b { right: 16%; top: 42%; width: 7px; height: 7px; animation: guac-float 34s ease-in-out infinite alternate-reverse; }
-.guac-c { left: 28%; bottom: 18%; width: 8px; height: 8px; background: rgba(125, 255, 179, 0.5); box-shadow: 0 0 14px rgba(125, 255, 179, 0.3); animation: guac-float 31s ease-in-out infinite alternate; }
+.guac-1 { left: 8%; top: 12%; --dx: 42px; --dy: -48px; }
+.guac-2 { left: 22%; top: 28%; width: 8px; height: 8px; --dx: -36px; --dy: 40px; animation-duration: 7.5s; animation-delay: -2s; }
+.guac-3 { left: 38%; top: 8%; background: rgba(125, 255, 179, 0.9); --dx: 34px; --dy: 44px; animation-duration: 6s; animation-delay: -4s; }
+.guac-4 { left: 54%; top: 18%; width: 13px; height: 13px; --dx: -46px; --dy: -32px; animation-duration: 8s; }
+.guac-5 { left: 72%; top: 10%; width: 8px; height: 8px; background: rgba(0, 231, 237, 0.9); --dx: 28px; --dy: 52px; animation-duration: 7s; animation-delay: -3s; }
+.guac-6 { left: 86%; top: 24%; --dx: -40px; --dy: 30px; animation-duration: 6.5s; animation-delay: -1s; }
+.guac-7 { left: 12%; top: 46%; width: 9px; height: 9px; background: rgba(240, 0, 200, 0.78); --dx: 48px; --dy: -28px; animation-duration: 8.5s; }
+.guac-8 { left: 30%; top: 52%; --dx: -32px; --dy: -46px; animation-duration: 6s; animation-delay: -5s; }
+.guac-9 { left: 48%; top: 40%; width: 7px; height: 7px; --dx: 38px; --dy: 36px; animation-duration: 7s; }
+.guac-10 { left: 66%; top: 48%; background: rgba(125, 255, 179, 0.9); --dx: -44px; --dy: 34px; animation-duration: 7.5s; animation-delay: -2s; }
+.guac-11 { left: 82%; top: 56%; width: 12px; height: 12px; --dx: 30px; --dy: -50px; animation-duration: 6.5s; animation-delay: -6s; }
+.guac-12 { left: 16%; top: 72%; --dx: 46px; --dy: 28px; animation-duration: 8s; }
+.guac-13 { left: 34%; top: 78%; width: 8px; height: 8px; background: rgba(0, 231, 237, 0.86); --dx: -38px; --dy: -34px; animation-duration: 6s; animation-delay: -3s; }
+.guac-14 { left: 52%; top: 68%; --dx: 36px; --dy: -42px; animation-duration: 7s; animation-delay: -1s; }
+.guac-15 { left: 70%; top: 76%; width: 9px; height: 9px; background: rgba(240, 0, 200, 0.74); --dx: -30px; --dy: 46px; animation-duration: 8.5s; }
+.guac-16 { left: 88%; top: 70%; --dx: -42px; --dy: -30px; animation-duration: 6.5s; animation-delay: -4s; }
+.guac-17 { left: 44%; top: 88%; width: 7px; height: 7px; --dx: 40px; --dy: -36px; animation-duration: 7.5s; }
+.guac-18 { left: 60%; top: 90%; background: rgba(125, 255, 179, 0.88); --dx: -34px; --dy: -44px; animation-duration: 6s; animation-delay: -2s; }
 
 @keyframes sky-wash {
   from { transform: translate3d(-2%, -1%, 0) scale(1); }
@@ -136,9 +152,9 @@ body:has(.run-sheet) .calm-sky {
   to { transform: translate3d(48px, -24px, 0); }
 }
 
-@keyframes guac-float {
-  from { transform: translate3d(0, 0, 0); opacity: 0.45; }
-  to { transform: translate3d(12px, -22px, 0); opacity: 0.85; }
+@keyframes guac-drift {
+  from { transform: translate3d(0, 0, 0) scale(0.86); opacity: 0.45; }
+  to { transform: translate3d(var(--dx, 40px), var(--dy, -46px), 0) scale(1.18); opacity: 1; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -385,17 +401,19 @@ body:has(.run-sheet) .calm-sky {
   left: 50%;
   top: 50%;
   z-index: 4;
-  width: 34px;
-  height: 42px;
-  margin: -21px 0 0 -17px;
-  border-radius: 50% 50% 46% 46%;
-  background:
-    radial-gradient(circle at 50% 62%, #7a4a22 0 7px, transparent 8px),
-    radial-gradient(circle at 50% 42%, #f4f0c8 0 11px, #6fbf3a 12px 16px, #2f7a28 17px);
-  box-shadow: inset 0 0 0 2px #1d4d18, 2px 2px 0 #00000033;
+  width: 46px;
+  height: 56px;
+  margin: -28px 0 0 -23px;
   opacity: 0;
   pointer-events: none;
+  filter: drop-shadow(1px 2px 0 #00000040);
   transition: opacity 0.2s ease;
+}
+
+.note-stamp svg {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 
 .note-stamp.show { opacity: 1; }

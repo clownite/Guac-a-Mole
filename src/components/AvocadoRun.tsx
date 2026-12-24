@@ -48,6 +48,7 @@ type Juice = {
   bell: boolean;
   breaks: number;
   fall: number;
+  foes: number;
 };
 
 export type RunFinish = {
@@ -1846,7 +1847,7 @@ export function AvocadoRun({
   pausedRef.current = paused;
   const runRef = useRef<{ token: string; seed: string; inputs: RunInput[]; taken: number; state: RunState } | null>(null);
   const held = useRef({ left: false, right: false });
-  const juiceRef = useRef<Juice>({ bursts: [], squash: 0, grounded: true, coins: 0, hearts: 1, hits: 0, fly: false, scene: 0, bell: false, breaks: 0, fall: 0 });
+  const juiceRef = useRef<Juice>({ bursts: [], squash: 0, grounded: true, coins: 0, hearts: 1, hits: 0, fly: false, scene: 0, bell: false, breaks: 0, fall: 0, foes: 0 });
 
   useEffect(() => {
     unlockAudio();
@@ -2112,6 +2113,9 @@ export function AvocadoRun({
         juice.hits = hits;
         sfx("stomp");
       }
+      const foes = state.foes.filter((foe) => foe.alive).length;
+      if (foes < juice.foes) sfx("stomp");
+      juice.foes = foes;
       if (state.fly?.taken && !juice.fly) {
         juice.fly = true;
         sfx("fly");
@@ -2212,7 +2216,7 @@ export function AvocadoRun({
     held.current = { left: false, right: false };
     setPaused(false);
     runRef.current = { token: started.token, seed: started.seed, inputs: [], taken: 0, state: createRun(started.seed, room) };
-    juiceRef.current = { bursts: [], squash: 0, grounded: true, coins: 0, hearts: 1, hits: 0, fly: false, scene: 0, bell: false, breaks: 0, fall: 0 };
+    juiceRef.current = { bursts: [], squash: 0, grounded: true, coins: 0, hearts: 1, hits: 0, fly: false, scene: 0, bell: false, breaks: 0, fall: 0, foes: runRef.current.state.foes.length };
     setHud({ score: 0, coins: 0, hearts: 1 });
     setPaid(Number(started.paid) || 0);
     unlockAudio();

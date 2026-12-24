@@ -62,7 +62,15 @@ export function HomeNote({ name }: { name: string }) {
             <span className={`note-flap left ${closed || phase === "opening" ? "shut" : ""}`} aria-hidden="true" />
             <span className={`note-flap right ${phase === "fold-right" || phase === "shut" || phase === "opening" ? "shut" : ""}`} aria-hidden="true" />
             <span className={`note-crease ${phase === "shut" ? "show" : ""}`} aria-hidden="true" />
-            <span className={`note-stamp ${phase === "shut" ? "show" : ""}`} aria-hidden="true" />
+            <span className={`note-stamp ${phase === "shut" ? "show" : ""}`} aria-hidden="true">
+              <svg viewBox="0 0 64 78" focusable="false">
+                <ellipse cx="32" cy="40" rx="25" ry="33" fill="#1d6b2c" />
+                <ellipse cx="32" cy="40" rx="21" ry="28" fill="#3fad45" />
+                <ellipse cx="32" cy="42" rx="13.5" ry="18.5" fill="#f4f1c8" />
+                <ellipse cx="32" cy="46" rx="7.2" ry="8.4" fill="#8a4a22" />
+                <ellipse cx="29.6" cy="43.2" rx="2.1" ry="2.5" fill="#c4844a" />
+              </svg>
+            </span>
           </button>
         ) : null}
       </div>

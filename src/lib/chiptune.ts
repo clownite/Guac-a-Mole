@@ -211,8 +211,9 @@ export function sfx(kind: "jump" | "coin" | "hit" | "stomp" | "fly" | "bell" | "
     return;
   }
   if (kind === "stomp") {
-    tone(240, 0.08, "square", 0.14, sfxGain, now, -90);
-    tone(520, 0.08, "triangle", 0.1, sfxGain, now + 0.04);
+    tone(320, 0.07, "square", 0.18, sfxGain, now, -140);
+    tone(640, 0.09, "triangle", 0.14, sfxGain, now + 0.05);
+    tone(880, 0.08, "square", 0.08, sfxGain, now + 0.1);
     return;
   }
   if (kind === "break") {
