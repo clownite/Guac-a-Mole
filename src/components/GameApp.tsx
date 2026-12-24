@@ -88,6 +88,13 @@ function selectNode(node: HTMLElement | null) {
   selection?.addRange(range);
 }
 
+function toggleCard(current: Set<string>, id: string) {
+  const next = new Set(current);
+  if (next.has(id)) next.delete(id);
+  else next.add(id);
+  return next;
+}
+
 function bounceMascot(button: HTMLButtonElement, timer: { current: number }) {
   button.classList.remove("salta");
   void button.offsetWidth;
@@ -130,9 +137,10 @@ export function GameApp() {
   const [shopOpen, setShopOpen] = useState(false);
   const [movesOpen, setMovesOpen] = useState(false);
   const [saved, setSaved] = useState(false);
-  const [flipped, setFlipped] = useState<string | null>(null);
-  const [deckFlipped, setDeckFlipped] = useState<string | null>(null);
-  const [profileFlipped, setProfileFlipped] = useState<string | null>(null);
+  const [flipped, setFlipped] = useState<Set<string>>(() => new Set());
+  const [shownCard, setShownCard] = useState<string | null>(null);
+  const [deckFlipped, setDeckFlipped] = useState<Set<string>>(() => new Set());
+  const [profileFlipped, setProfileFlipped] = useState<Set<string>>(() => new Set());
   const [watching, setWatching] = useState<Card | null>(null);
   const [reveal, setReveal] = useState<Card | null>(null);
   const [telegramOpen, setTelegramOpen] = useState(false);
@@ -335,10 +343,10 @@ export function GameApp() {
   }, [maintenanceOn, owner]);
 
   useEffect(() => {
-    if (!flipped) return;
-    const button = document.querySelector(".card-show");
+    if (!shownCard) return;
+    const button = document.querySelector(`[data-card-show="${shownCard}"]`);
     button?.scrollIntoView({ block: "nearest", behavior: "smooth" });
-  }, [flipped]);
+  }, [shownCard]);
 
   useEffect(() => {
     if (tab !== "classifica") return;
@@ -487,7 +495,7 @@ export function GameApp() {
       setError(typeof data.error === "string" ? data.error : "Profilo non trovato");
       return;
     }
-    setProfileFlipped(null);
+    setProfileFlipped(new Set());
     setProfile(data.profile as PublicProfile);
   }
 
@@ -631,9 +639,9 @@ export function GameApp() {
                     key={`deck-${card.id}`}
                     card={card}
                     owned
-                    flipped={deckFlipped === card.id}
+                    flipped={deckFlipped.has(card.id)}
                     capture={player.captures?.[card.id]}
-                    onFlip={() => setDeckFlipped((current) => (current === card.id ? null : card.id))}
+                    onFlip={() => setDeckFlipped((current) => toggleCard(current, card.id))}
                   />
                 ) : (
                   <div key={`deck-${index}`} className="deck-slot">Deck</div>
@@ -669,11 +677,12 @@ export function GameApp() {
                 <CollectibleCard
                   card={card}
                   owned={have}
-                  flipped={flipped === card.id}
+                  flipped={flipped.has(card.id)}
                   capture={player.captures?.[card.id]}
                   onFlip={() => {
                     if (have) {
-                      setFlipped((current) => (current === card.id ? null : card.id));
+                      setFlipped((current) => toggleCard(current, card.id));
+                      setShownCard(flipped.has(card.id) ? null : card.id);
                       return;
                     }
                     setWatching(card);
@@ -699,8 +708,8 @@ export function GameApp() {
                       .catch(() => setError("Il video non si è aperto. Riprova."));
                   }}
                 />
-                {have && flipped === card.id ? (
-                  <button className="btn card-show" type="button" onClick={() => setShowing(card)}>
+                {have && flipped.has(card.id) ? (
+                  <button className="btn card-show" data-card-show={card.id} type="button" onClick={() => setShowing(card)}>
                     Mostra la carta
                   </button>
                 ) : null}
@@ -728,18 +737,19 @@ export function GameApp() {
                   <CollectibleCard
                     card={card}
                     owned={have}
-                    flipped={flipped === card.id}
+                    flipped={flipped.has(card.id)}
                     capture={player.captures?.[card.id]}
                     onFlip={() => {
                       if (have) {
-                        setFlipped((current) => (current === card.id ? null : card.id));
+                        setFlipped((current) => toggleCard(current, card.id));
+                        setShownCard(flipped.has(card.id) ? null : card.id);
                         return;
                       }
                       setError("Questa carta esce quando finisci i 10 mondi.");
                     }}
                   />
-                  {have && flipped === card.id ? (
-                    <button className="btn card-show" type="button" onClick={() => setShowing(card)}>
+                  {have && flipped.has(card.id) ? (
+                    <button className="btn card-show" data-card-show={card.id} type="button" onClick={() => setShowing(card)}>
                       Mostra la carta
                     </button>
                   ) : null}
@@ -798,7 +808,8 @@ export function GameApp() {
                 setWatchQuizPassed(false);
                 setReveal(watching);
                 setWatching(null);
-                setFlipped(watching.id);
+                setFlipped((current) => new Set(current).add(watching.id));
+                setShownCard(watching.id);
                 if (token) {
                   api("/api/watch", { method: "POST", body: JSON.stringify({ cardId, token, stop: true }) }).catch(() => undefined);
                 }
@@ -1235,8 +1246,8 @@ export function GameApp() {
                       key={`profile-deck-${card.id}`}
                       card={card}
                       owned
-                      flipped={profileFlipped === card.id}
-                      onFlip={() => setProfileFlipped((current) => (current === card.id ? null : card.id))}
+                      flipped={profileFlipped.has(card.id)}
+                      onFlip={() => setProfileFlipped((current) => toggleCard(current, card.id))}
                     />
                   ) : (
                     <div key={`profile-deck-${index}`} className="deck-slot">Deck</div>

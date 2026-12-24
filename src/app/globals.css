@@ -2094,53 +2094,119 @@ h2 {
 }
 
 .deck-box, .profile-sheet .deck-row, .profile-card .deck-row {
-  display: flex;
-  gap: 10px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
   margin: 8px 0 14px;
   align-items: stretch;
-  overflow-x: auto;
-  padding-bottom: 4px;
-  -webkit-overflow-scrolling: touch;
 }
 
 .deck-box .collectible,
 .profile-card .deck-row .collectible,
 .deck-box .deck-slot,
 .profile-card .deck-row .deck-slot {
-  flex: 0 0 158px;
-  width: 158px;
+  width: 100%;
+  min-width: 0;
 }
 
 .deck-box .deck-slot,
 .profile-card .deck-row .deck-slot {
-  min-height: 228px;
+  min-height: 0;
+  aspect-ratio: 2.5 / 3.6;
+  padding: 4px;
+  font-size: 11px;
+}
+
+.deck-box .collectible-front .collectible-avo,
+.profile-card .deck-row .collectible-front .collectible-avo {
+  width: 58px;
+  height: 70px;
+}
+
+.deck-box .collectible-front b,
+.profile-card .deck-row .collectible-front b {
+  font-size: 9px;
+  line-height: 1.05;
+}
+
+.deck-box .collectible-front em,
+.profile-card .deck-row .collectible-front em {
+  font-size: 8px;
+}
+
+.deck-box .collectible-back .collectible-clip,
+.profile-card .deck-row .collectible-back .collectible-clip {
+  padding: 4px;
 }
 
 .deck-box .card-window,
 .profile-card .deck-row .card-window {
-  min-height: 58px;
+  min-height: 34px;
+  margin-top: 3px;
+}
+
+.deck-box .collectible-back .card-head,
+.profile-card .deck-row .collectible-back .card-head {
+  min-height: 16px;
+  padding: 2px 3px;
 }
 
 .deck-box .collectible-back .card-head b,
 .profile-card .deck-row .collectible-back .card-head b {
-  font-size: 9px;
+  font-size: 8px;
+}
+
+.deck-box .collectible-back .card-head small,
+.profile-card .deck-row .collectible-back .card-head small {
+  font-size: 6px;
+}
+
+.deck-box .card-type,
+.profile-card .deck-row .card-type {
+  margin-top: 2px;
+  padding: 1px 3px;
+  font-size: 6px;
 }
 
 .deck-box .collectible-back .card-lore,
 .profile-card .deck-row .collectible-back .card-lore {
   min-height: 0;
-  font-size: 8px;
-  padding: 3px 4px;
+  margin-top: 2px;
+  font-size: 7px;
+  padding: 2px 3px;
 }
 
 .deck-box .collectible-back .card-stats,
 .profile-card .deck-row .collectible-back .card-stats {
-  font-size: 10px;
+  gap: 2px;
+  margin-top: 2px;
+  font-size: 8px;
+}
+
+.deck-box .collectible-back .card-stats span,
+.profile-card .deck-row .collectible-back .card-stats span {
+  padding: 2px 3px;
+}
+
+.deck-box .collectible-back .card-stats i,
+.profile-card .deck-row .collectible-back .card-stats i {
+  font-size: 6px;
 }
 
 .deck-box .card-frame,
 .profile-card .deck-row .card-frame {
-  padding: 4px;
+  padding: 3px;
+}
+
+.deck-box .collectible-back .card-foot em,
+.profile-card .deck-row .collectible-back .card-foot em {
+  font-size: 6px;
+}
+
+.deck-box .collectible-back .card-stamp,
+.profile-card .deck-row .collectible-back .card-stamp {
+  padding: 1px 3px;
+  font-size: 6px;
 }
 
 .deck-slot {
@@ -2179,8 +2245,13 @@ h2 {
   text-align: left;
 }
 
+.watch-sheet:has(.profile-card) {
+  padding: 8px;
+}
+
 .profile-card {
   text-align: center;
+  padding: 8px;
 }
 
 .profile-card .board-photo {
@@ -2190,7 +2261,6 @@ h2 {
 }
 
 .profile-card .deck-slot {
-  min-height: 132px;
   align-content: center;
   gap: 6px;
 }
