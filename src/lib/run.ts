@@ -49,7 +49,9 @@ export const DAILY_ROOM: RoomInfo = {
 
 export type Gap = { x: number; w: number };
 export type Pickup = { x: number; y: number; taken: boolean };
+export type HeartDrop = { x: number; y: number; taken: boolean };
 export type Fly = { x: number; y: number; taken: boolean };
+export const MAX_HEARTS = 3;
 export type Shot = { x: number; y: number; vx: number; vy: number; alive: boolean };
 export type Foe = { x: number; dir: number; min: number; max: number; alive: boolean; awake: boolean; w: number; h: number; kind: number };
 export type Stone = { x: number; w: number; stood: number; sink: number };
@@ -86,6 +88,8 @@ export type RunState = {
   length: number;
   gaps: Gap[];
   pickups: Pickup[];
+  heartDrops: HeartDrop[];
+  heartsTaken: number;
   foes: Foe[];
   stones: Stone[];
   fly: Fly | null;
@@ -545,6 +549,7 @@ function courseFromPlan(seed: string, room: number, plan: CoursePlan, boss: bool
     stones: room === 7 || worldOf(room) === 7 ? stonesFor(gaps) : [],
     fly: { x: plan.fly, y: WORLD.ground - 86, taken: false },
     blocks: blocksFor(room, plan.length, gaps),
+    heartDrops: heartsFor(seed, room, plan.length, gaps),
     boss: boss
       ? { x: plan.length - 300, dir: -1, hits: 0, alive: true, hurt: 0, lift: 0, vy: 0, wait: 0.8, hopIn: 1.1, throwIn: 1.4, shots: [] }
       : null,
@@ -563,7 +568,30 @@ function buildDaily(seed: string) {
   ];
   const foes: Foe[] = [foe(150, 128, 176, true, 0), foe(340, 320, 372, false, 3), foe(760, 736, 790, true, 5)];
   for (const item of foes) keepFoeOnGround(length, gaps, item);
-  return { length, gaps, pickups, foes, stones: stonesFor(gaps), fly: { x: 430, y: WORLD.ground - 78, taken: false }, blocks: blocksFor(DAILY_ROOM_ID, length, gaps), boss: null };
+  return { length, gaps, pickups, foes, stones: stonesFor(gaps), fly: { x: 430, y: WORLD.ground - 78, taken: false }, blocks: blocksFor(DAILY_ROOM_ID, length, gaps), heartDrops: heartsFor(seed, DAILY_ROOM_ID, length, gaps), boss: null };
+}
+
+function solidSpot(length: number, gaps: Gap[], x: number) {
+  const limit = Math.max(120, length - 430);
+  let spot = Math.max(90, Math.min(limit, x));
+  for (let guard = 0; guard < 8; guard += 1) {
+    const gap = gaps.find((item) => spot > item.x - 28 && spot < item.x + item.w + 28);
+    if (!gap) return spot;
+    const after = gap.x + gap.w + 42;
+    const before = gap.x - 42;
+    spot = after <= limit ? after : Math.max(90, before);
+  }
+  return spot;
+}
+
+function heartsFor(seed: string, room: number, length: number, gaps: Gap[]): HeartDrop[] {
+  const rand = rngFrom(`${seed}:cuori:${room}`);
+  const fracs = room === DAILY_ROOM_ID ? [0.46] : [0.34, 0.7];
+  return fracs.map((frac, index) => ({
+    x: solidSpot(length, gaps, Math.round(length * frac + jitter(rand, 18))),
+    y: WORLD.ground - (index % 2 === 0 ? 42 : 112),
+    taken: false,
+  }));
 }
 
 function blocksFor(room: number, length: number, gaps: Gap[]): Block[] {
@@ -663,6 +691,8 @@ export function createRun(seed: string, room: number): RunState {
     length: course.length,
     gaps: course.gaps,
     pickups: course.pickups,
+    heartDrops: course.heartDrops,
+    heartsTaken: 0,
     foes: course.foes,
     stones: course.stones,
     fly: course.fly,
@@ -683,8 +713,30 @@ export function createRun(seed: string, room: number): RunState {
   };
 }
 
+function playerLeft(state: RunState) {
+  const edge = state.camera + 20;
+  if (state.arena) return Math.max(edge, arenaStart(state.length) + 22);
+  return Math.max(16, edge);
+}
+
+function playerRight(state: RunState) {
+  return state.arena ? state.length - 22 : state.length - 16;
+}
+
+function clampPlayer(state: RunState) {
+  state.x = Math.max(playerLeft(state), Math.min(playerRight(state), state.x));
+}
+
+function followCamera(state: RunState) {
+  const next = state.arena
+    ? Math.max(0, state.length - WORLD.width)
+    : Math.max(0, Math.min(state.length - WORLD.width, state.x - 110));
+  state.camera = Math.max(state.camera, next);
+}
+
 function recover(state: RunState) {
   state.x = state.arena ? Math.max(state.safeX, arenaStart(state.length) + 22) : state.safeX;
+  clampPlayer(state);
   state.y = WORLD.ground;
   state.vx = 0;
   state.vy = 0;
@@ -699,16 +751,23 @@ function restartRoom(state: RunState) {
   state.t = t;
 }
 
+function startFall(state: RunState) {
+  state.fall = 2;
+  state.vy = 220;
+  state.grounded = false;
+}
+
 function hurt(state: RunState) {
-  if (state.invuln > 0) return;
+  if (state.invuln > 0 || state.fall > 0) return;
   if (state.fly) state.fly.taken = false;
-  if (state.hearts > 0) {
+  if (state.hearts > 1) {
     state.hearts -= 1;
     state.invuln = 1.5;
     recover(state);
     return;
   }
-  state.alive = false;
+  state.hearts = 0;
+  startFall(state);
 }
 
 function stoneUnder(state: RunState, worldX: number) {
@@ -815,7 +874,7 @@ export function stepRun(state: RunState) {
       state.celebrate = 1.7;
       state.flagDrop = 1;
     }
-    state.camera = state.arena ? Math.max(0, state.length - WORLD.width) : Math.max(0, Math.min(state.length - WORLD.width, state.x - 110));
+    followCamera(state);
     return;
   }
   if (state.celebrate > 0) {
@@ -831,7 +890,7 @@ export function stepRun(state: RunState) {
     state.vy = 36;
     state.y = Math.min(WORLD.height - 10, state.y + state.vy * dt);
     state.grounded = false;
-    state.camera = state.arena ? Math.max(0, state.length - WORLD.width) : Math.max(0, Math.min(state.length - WORLD.width, state.x - 110));
+    followCamera(state);
     if (state.fall <= 0) restartRoom(state);
     return;
   }
@@ -841,14 +900,15 @@ export function stepRun(state: RunState) {
   const move = crouched ? 0 : (state.right ? 1 : 0) - (state.left ? 1 : 0);
   state.vx = move * WORLD.speed;
   if (move !== 0) state.face = move;
-  state.x = Math.max(16, Math.min(state.length - 16, state.x + state.vx * dt));
+  state.x += state.vx * dt;
   const wind = windAt(state.room, state.t);
-  if (wind !== 0) state.x = Math.max(16, Math.min(state.length - 16, state.x + wind * dt));
+  if (wind !== 0) state.x += wind * dt;
   if (state.boss?.alive && state.x >= arenaStart(state.length) + 12) state.arena = true;
-  if (state.arena) state.x = Math.max(arenaStart(state.length) + 22, Math.min(state.length - 22, state.x));
+  clampPlayer(state);
 
   const crouchedNow = state.crouch && state.grounded;
   bumpBlocks(state, state.x - WORLD.playerW * 0.35, state.y - (crouchedNow ? WORLD.playerH * 0.58 : WORLD.playerH), crouchedNow ? WORLD.playerH * 0.58 : WORLD.playerH);
+  clampPlayer(state);
 
   const foot = state.x;
   const stone = stoneUnder(state, foot);
@@ -882,9 +942,7 @@ export function stepRun(state: RunState) {
   }
 
   if (state.y > WORLD.ground + 48) {
-    state.fall = 2;
-    state.vy = 220;
-    state.grounded = false;
+    startFall(state);
     return;
   }
 
@@ -893,6 +951,7 @@ export function stepRun(state: RunState) {
   const bodyY = state.y - bodyH;
 
   bumpBlocks(state, bodyX, bodyY, bodyH);
+  clampPlayer(state);
 
   for (const foe of state.foes) {
     if (!foe.alive) continue;
@@ -1042,6 +1101,17 @@ export function stepRun(state: RunState) {
     }
   }
 
+  for (const heart of state.heartDrops) {
+    if (heart.taken || state.hearts >= MAX_HEARTS) continue;
+    const dx = heart.x - state.x;
+    const dy = heart.y - (state.y - WORLD.playerH * 0.45);
+    if (dx * dx + dy * dy < 34 * 34) {
+      heart.taken = true;
+      state.hearts = Math.min(MAX_HEARTS, state.hearts + 1);
+      state.heartsTaken += 1;
+    }
+  }
+
   if (state.fly && !state.fly.taken) {
     const dx = state.fly.x - state.x;
     const dy = state.fly.y - (state.y - WORLD.playerH * 0.45);
@@ -1066,13 +1136,12 @@ export function stepRun(state: RunState) {
     state.x = pole;
     state.bell = height > POLE_H * 0.62;
     state.score += 20 + Math.floor(height / 8) + (state.bell ? 40 : 0);
-    state.camera = state.arena ? Math.max(0, state.length - WORLD.width) : Math.max(0, Math.min(state.length - WORLD.width, state.x - 110));
+    followCamera(state);
     return;
   }
 
-  state.camera = state.arena
-    ? Math.max(0, state.length - WORLD.width)
-    : Math.max(0, Math.min(state.length - WORLD.width, state.x - 110));
+  followCamera(state);
+  clampPlayer(state);
   state.score = Math.max(state.score, state.coins * 10 + Math.floor(state.x / 40));
 }
 

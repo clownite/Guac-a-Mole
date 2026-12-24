@@ -24,7 +24,6 @@ import {
   poleX,
   roomInfo,
   stepRun,
-  arenaStart,
   levelOf,
   roomId,
   windAt,
@@ -42,6 +41,7 @@ type Juice = {
   grounded: boolean;
   coins: number;
   hearts: number;
+  heartsTaken: number;
   hits: number;
   fly: boolean;
   scene: number;
@@ -1399,6 +1399,33 @@ function drawRun(
     ctx.restore();
   }
 
+  for (const heart of state.heartDrops) {
+    if (heart.taken) continue;
+    const x = heart.x - state.camera;
+    if (x < -24 || x > WORLD.width + 24) continue;
+    const bob = Math.sin(time * 4.2 + heart.x * 0.03) * 2;
+    const cy = heart.y + bob;
+    ctx.save();
+    const glow = ctx.createRadialGradient(x, cy, 2, x, cy, 20);
+    glow.addColorStop(0, "#ff4d6d88");
+    glow.addColorStop(1, "#ff4d6d00");
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(x, cy, 20, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#ff4d6d";
+    ctx.beginPath();
+    ctx.moveTo(x, cy + 8);
+    ctx.bezierCurveTo(x - 14, cy - 2, x - 10, cy - 14, x, cy - 6);
+    ctx.bezierCurveTo(x + 10, cy - 14, x + 14, cy - 2, x, cy + 8);
+    ctx.fill();
+    ctx.fillStyle = "#ffd0da";
+    ctx.beginPath();
+    ctx.ellipse(x - 4, cy - 4, 2.4, 1.6, -0.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
   if (state.fly && !state.fly.taken) {
     const x = state.fly.x - state.camera;
     if (x > -28 && x < WORLD.width + 28) {
@@ -1483,12 +1510,6 @@ function drawRun(
     if (fruit && fruit.complete && fruit.naturalWidth > 0) ctx.drawImage(fruit, drawX, WORLD.ground - drawH - lift, drawW, drawH);
     else if (logo && logo.complete) ctx.drawImage(logo, drawX, WORLD.ground - drawH - lift, drawW, drawH);
     ctx.restore();
-    if (!squashed && state.boss.hits >= 1) {
-      ctx.fillStyle = "#f7ee00";
-      ctx.font = "700 12px Fredoka, sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillText(state.boss.hits >= 2 ? "Più svelto" : "Svelto", x + size.w / 2, WORLD.ground - size.h - lift - 8);
-    }
     for (const shot of state.boss.shots) {
       if (!shot.alive) continue;
       const sx = shot.x - state.camera;
@@ -1502,16 +1523,6 @@ function drawRun(
       ctx.ellipse(sx, shot.y + 1, 3, 4, 0, 0, Math.PI * 2);
       ctx.fill();
     }
-  }
-
-  if (state.arena) {
-    const wall = arenaStart(state.length) - state.camera;
-    ctx.fillStyle = "#3a2414";
-    ctx.fillRect(wall, WORLD.ground - 168, 16, 168);
-    ctx.fillStyle = "#c9843a";
-    ctx.fillRect(wall + 3, WORLD.ground - 160, 10, 152);
-    ctx.fillStyle = "#f0c27a";
-    ctx.fillRect(wall + 3, WORLD.ground - 160, 10, 8);
   }
 
   if (!state.boss?.alive) {
@@ -1561,10 +1572,12 @@ function drawRun(
   if (logo && logo.complete && logo.naturalWidth > 0) ctx.drawImage(logo, -drawW / 2, -drawH, drawW, drawH);
   ctx.restore();
 
-  ctx.fillStyle = state.hearts > 0 ? "#ff4d6d" : "#ffffff55";
   ctx.font = "700 16px Fredoka, sans-serif";
   ctx.textAlign = "left";
-  ctx.fillText(state.hearts > 0 ? "♥" : "♡", 12, 24);
+  for (let i = 0; i < 3; i += 1) {
+    ctx.fillStyle = i < state.hearts ? "#ff4d6d" : "#ffffff55";
+    ctx.fillText(i < state.hearts ? "♥" : "♡", 12 + i * 16, 24);
+  }
 
   if (juice && juice.scene > 0 && state.slide <= 0) {
     ctx.fillStyle = "#120628cc";
@@ -1847,7 +1860,7 @@ export function AvocadoRun({
   pausedRef.current = paused;
   const runRef = useRef<{ token: string; seed: string; inputs: RunInput[]; taken: number; state: RunState } | null>(null);
   const held = useRef({ left: false, right: false });
-  const juiceRef = useRef<Juice>({ bursts: [], squash: 0, grounded: true, coins: 0, hearts: 1, hits: 0, fly: false, scene: 0, bell: false, breaks: 0, fall: 0, foes: 0 });
+  const juiceRef = useRef<Juice>({ bursts: [], squash: 0, grounded: true, coins: 0, hearts: 1, heartsTaken: 0, hits: 0, fly: false, scene: 0, bell: false, breaks: 0, fall: 0, foes: 0 });
 
   useEffect(() => {
     unlockAudio();
@@ -2093,7 +2106,15 @@ export function AvocadoRun({
       } else if (state.coins < juice.coins) {
         juice.coins = state.coins;
       }
-      if (state.hearts < juice.hearts) {
+      if (state.heartsTaken > juice.heartsTaken) {
+        juice.heartsTaken = state.heartsTaken;
+        juice.hearts = state.hearts;
+        juice.bursts.push({ x: state.x, y: state.y - WORLD.playerH * 0.55, life: 1 });
+        sfx("coin");
+      } else if (state.heartsTaken < juice.heartsTaken) {
+        juice.heartsTaken = state.heartsTaken;
+        juice.hearts = state.hearts;
+      } else if (state.hearts < juice.hearts) {
         juice.hearts = state.hearts;
         sfx("hit");
       } else if (state.hearts > juice.hearts) {
@@ -2216,7 +2237,7 @@ export function AvocadoRun({
     held.current = { left: false, right: false };
     setPaused(false);
     runRef.current = { token: started.token, seed: started.seed, inputs: [], taken: 0, state: createRun(started.seed, room) };
-    juiceRef.current = { bursts: [], squash: 0, grounded: true, coins: 0, hearts: 1, hits: 0, fly: false, scene: 0, bell: false, breaks: 0, fall: 0, foes: runRef.current.state.foes.length };
+    juiceRef.current = { bursts: [], squash: 0, grounded: true, coins: 0, hearts: 1, heartsTaken: 0, hits: 0, fly: false, scene: 0, bell: false, breaks: 0, fall: 0, foes: runRef.current.state.foes.length };
     setHud({ score: 0, coins: 0, hearts: 1 });
     setPaid(Number(started.paid) || 0);
     unlockAudio();
@@ -2375,7 +2396,7 @@ export function AvocadoRun({
             <div className="run-hud">
               <span><b>{hud.score}</b> punti</span>
               <span><b>{hud.coins}</b> Guac</span>
-              <span><b>{hud.hearts > 0 ? "♥" : "♡"}</b> cuore</span>
+              <span><b>{"♥".repeat(Math.max(0, hud.hearts)) || "♡"}</b> cuori</span>
               <span><b>{room === DAILY_ROOM_ID ? "Oggi" : `${worldOf(room)}-${levelOf(room)}`}</b> stanza</span>
             </div>
             {phase === "short" ? null : <p className="run-rule">{info.rule}</p>}
