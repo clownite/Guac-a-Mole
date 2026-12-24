@@ -802,9 +802,13 @@ export function createRun(seed: string, room: number): RunState {
   };
 }
 
+function arenaViewLocked(state: RunState) {
+  return Boolean(state.arena && state.x >= arenaStart(state.length) + 22);
+}
+
 function playerLeft(state: RunState) {
   const edge = state.camera + 20;
-  if (state.arena) return Math.max(edge, arenaStart(state.length) + 22);
+  if (arenaViewLocked(state)) return Math.max(edge, arenaStart(state.length) + 22);
   return Math.max(16, edge);
 }
 
@@ -817,14 +821,17 @@ function clampPlayer(state: RunState) {
 }
 
 function followCamera(state: RunState) {
-  const next = state.arena
-    ? Math.max(0, state.length - WORLD.width)
-    : Math.max(0, Math.min(state.length - WORLD.width, state.x - 110));
-  state.camera = Math.max(state.camera, next);
+  const end = Math.max(0, state.length - WORLD.width);
+  const follow = Math.max(0, Math.min(end, state.x - 110));
+  if (arenaViewLocked(state)) {
+    if (state.camera < end) state.camera = Math.min(end, state.camera + 3.2);
+    return;
+  }
+  state.camera = Math.max(state.camera, follow);
 }
 
 function recover(state: RunState) {
-  state.x = state.arena ? Math.max(state.safeX, arenaStart(state.length) + 22) : state.safeX;
+  state.x = arenaViewLocked(state) ? Math.max(state.safeX, arenaStart(state.length) + 22) : state.safeX;
   clampPlayer(state);
   state.y = WORLD.ground;
   state.vx = 0;
@@ -1106,7 +1113,6 @@ export function stepRun(state: RunState) {
       state.right = false;
       if (state.bossIntro <= 0) {
         state.fight = true;
-        state.arena = true;
       }
     }
   }
