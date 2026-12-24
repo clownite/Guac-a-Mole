@@ -392,7 +392,6 @@ const itemArt: {
   heart?: HTMLImageElement;
   wings?: HTMLImageElement;
   fly?: HTMLImageElement;
-  guacha?: HTMLImageElement;
 } = {};
 let flagArt: HTMLImageElement | null = null;
 
@@ -449,14 +448,7 @@ function loadOrchardArt() {
   itemArt.heart ??= loadImage("/game/heart.png");
   itemArt.wings ??= loadImage("/game/wings.png");
   itemArt.fly ??= loadImage("/game/fly-leaf.png");
-  itemArt.guacha ??= loadImage("/game/guacha.png");
   flagArt ??= loadImage("/game/flagpole.png");
-}
-
-function heroImage(logo: HTMLImageElement | null) {
-  if (artReady(itemArt.guacha)) return itemArt.guacha;
-  if (logo && logo.complete && logo.naturalWidth > 0) return logo;
-  return null;
 }
 
 function artReady(image: HTMLImageElement | undefined): image is HTMLImageElement {
@@ -1933,8 +1925,7 @@ function drawRun(
   ctx.translate(wingX, y);
   ctx.rotate(tilt);
   ctx.scale(facing >= 0 ? scaleX : -scaleX, scaleY);
-  const hero = heroImage(logo);
-  if (hero) ctx.drawImage(hero, -drawW / 2, -drawH, drawW, drawH);
+  if (logo && logo.complete && logo.naturalWidth > 0) ctx.drawImage(logo, -drawW / 2, -drawH, drawW, drawH);
   ctx.restore();
 
   for (let i = 0; i < 3; i += 1) {
@@ -2085,9 +2076,8 @@ function drawDoorShort(
   ctx.beginPath();
   ctx.ellipse(70, 324, 28, 7, 0, 0, Math.PI * 2);
   ctx.fill();
-  const hero = heroImage(logo);
-  if (hero) {
-    ctx.drawImage(hero, 42, 248, WORLD.playerW, WORLD.playerH);
+  if (logo && logo.complete && logo.naturalWidth > 0) {
+    ctx.drawImage(logo, 42, 248, WORLD.playerW, WORLD.playerH);
   }
   if (!waiting && filled > 0 && time < 4.4) {
     const p = Math.min(1, Math.max(0, (time - 1.05) / 3.2));
