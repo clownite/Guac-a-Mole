@@ -308,6 +308,37 @@ function foe(x: number, min: number, max: number, awake: boolean, kind: number):
   return { x, dir: 1, min, max, alive: true, awake, w: FOE_W, h: FOE_H, kind: kind % FRUIT_COUNT };
 }
 
+const FOE_EDGE = 8;
+
+function foeOverlapsGap(gaps: Gap[], foe: Foe) {
+  const left = foe.x - FOE_EDGE;
+  const right = foe.x + foe.w + FOE_EDGE;
+  return gaps.some((gap) => right > gap.x + 1 && left < gap.x + gap.w - 1);
+}
+
+function keepFoeOnGround(length: number, gaps: Gap[], foe: Foe) {
+  for (let guard = 0; guard < 8 && foeOverlapsGap(gaps, foe); guard += 1) {
+    const gap = gaps.find((item) => foe.x + foe.w + FOE_EDGE > item.x + 1 && foe.x - FOE_EDGE < item.x + item.w - 1);
+    if (!gap) break;
+    const leftX = gap.x - foe.w - FOE_EDGE - 2;
+    const rightX = gap.x + gap.w + FOE_EDGE + 2;
+    const goLeft = Math.abs(foe.x - leftX) <= Math.abs(foe.x - rightX);
+    foe.x = goLeft ? leftX : rightX;
+    foe.dir = goLeft ? -1 : 1;
+  }
+  foe.x = Math.max(18, Math.min(length - 18 - foe.w, foe.x));
+  let left = 18;
+  let right = length - 18 - foe.w;
+  for (const gap of gaps) {
+    if (gap.x + gap.w <= foe.x - FOE_EDGE) left = Math.max(left, gap.x + gap.w + FOE_EDGE + 2);
+    if (gap.x >= foe.x + foe.w + FOE_EDGE) right = Math.min(right, gap.x - foe.w - FOE_EDGE - 2);
+  }
+  foe.min = Math.max(left, Math.min(foe.min, foe.max));
+  foe.max = Math.min(right, Math.max(foe.min, foe.max));
+  if (foe.min > foe.x) foe.min = foe.x;
+  if (foe.max < foe.x) foe.max = foe.x;
+}
+
 function stonesFor(gaps: Gap[]) {
   return gaps.map((gap) => {
     const w = Math.min(58, Math.max(46, gap.w - 22));
@@ -468,7 +499,9 @@ function courseFromPlan(seed: string, room: number, plan: CoursePlan, boss: bool
   }));
   const foes = plan.foes.map((item) => {
     const x = Math.round(item.x + jitter(rand, 12));
-    return foe(x, x - item.span, x + item.span, !item.asleep, item.kind);
+    const made = foe(x, x - item.span, x + item.span, !item.asleep, item.kind);
+    keepFoeOnGround(plan.length, gaps, made);
+    return made;
   });
   const pickups = plan.coins.map(([x, lift]) => ({
     x: Math.round(x + jitter(rand, 10)),
@@ -503,6 +536,7 @@ function buildDaily(seed: string) {
     { x: 900, y: WORLD.ground - 36, taken: false },
   ];
   const foes: Foe[] = [foe(150, 128, 176, true, 0), foe(340, 320, 372, false, 3), foe(760, 736, 790, true, 5)];
+  for (const item of foes) keepFoeOnGround(length, gaps, item);
   return { length, gaps, pickups, foes, stones: stonesFor(gaps), fly: { x: 430, y: WORLD.ground - 78, taken: false }, blocks: blocksFor(DAILY_ROOM_ID, length, gaps), boss: null };
 }
 
@@ -718,7 +752,7 @@ function bumpBlocks(state: RunState, bodyX: number, bodyY: number, bodyH: number
 }
 
 function foeOverGap(state: RunState, foe: Foe) {
-  return !solidUnder(state, foe.x + 6) || !solidUnder(state, foe.x + foe.w - 6);
+  return foeOverlapsGap(state.gaps, foe);
 }
 
 function overlaps(ax: number, ay: number, aw: number, ah: number, bx: number, by: number, bw: number, bh: number) {
@@ -850,6 +884,7 @@ export function stepRun(state: RunState) {
       foe.x = before;
       foe.dir *= -1;
     }
+    if (foeOverGap(state, foe)) keepFoeOnGround(state.length, state.gaps, foe);
     const hit = overlaps(bodyX, bodyY, WORLD.playerW * 0.7, bodyH, foe.x, WORLD.ground - foe.h, foe.w, foe.h);
     if (!hit) continue;
     if (state.y <= WORLD.ground - foe.h + 24) {

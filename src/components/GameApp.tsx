@@ -131,6 +131,8 @@ export function GameApp() {
   const [movesOpen, setMovesOpen] = useState(false);
   const [saved, setSaved] = useState(false);
   const [flipped, setFlipped] = useState<string | null>(null);
+  const [deckFlipped, setDeckFlipped] = useState<string | null>(null);
+  const [profileFlipped, setProfileFlipped] = useState<string | null>(null);
   const [watching, setWatching] = useState<Card | null>(null);
   const [reveal, setReveal] = useState<Card | null>(null);
   const [telegramOpen, setTelegramOpen] = useState(false);
@@ -485,6 +487,7 @@ export function GameApp() {
       setError(typeof data.error === "string" ? data.error : "Profilo non trovato");
       return;
     }
+    setProfileFlipped(null);
     setProfile(data.profile as PublicProfile);
   }
 
@@ -623,23 +626,18 @@ export function GameApp() {
               const id = (player.favoriteDeck ?? [])[index];
               const card = id ? cardById(id) : undefined;
               return (
-                <button
-                  key={`deck-${index}`}
-                  className={`deck-slot ${card ? "filled" : ""}`}
-                  type="button"
-                  style={card ? { ["--glow" as string]: card.glow } : undefined}
-                  onClick={() => {
-                    if (!id) return;
-                    void saveFavorite((player.favoriteDeck ?? []).filter((item) => item !== id));
-                  }}
-                >
-                  {card ? (
-                    <>
-                      {card.fruit ? <img src={`/game/foe-${card.fruit}.png`} alt="" /> : <img src="/logo.png" alt="" />}
-                      <span>{card.title}</span>
-                    </>
-                  ) : "Deck"}
-                </button>
+                card ? (
+                  <CollectibleCard
+                    key={`deck-${card.id}`}
+                    card={card}
+                    owned
+                    flipped={deckFlipped === card.id}
+                    capture={player.captures?.[card.id]}
+                    onFlip={() => setDeckFlipped((current) => (current === card.id ? null : card.id))}
+                  />
+                ) : (
+                  <div key={`deck-${index}`} className="deck-slot">Deck</div>
+                )
               );
             })}
           </div>
@@ -975,7 +973,23 @@ export function GameApp() {
               </button>
             </div>
             <div className="wallet-hero">
-              <AvocadoCoin className="coin" />
+              <button
+                className="wallet-avo"
+                type="button"
+                aria-label="Tocca Guacha"
+                onPointerDown={(event) => {
+                  if (event.button !== 0) return;
+                  bounceMascot(event.currentTarget, mascotTimer);
+                }}
+                onClick={(event) => {
+                  if (event.detail !== 0) return;
+                  bounceMascot(event.currentTarget, mascotTimer);
+                }}
+              >
+                <span className="mascot-face">
+                  <AvocadoLogo className="logo-img" alt="" />
+                </span>
+              </button>
               <div className="big">{player.guac}</div>
             </div>
             {player.playerCode ? (
@@ -1216,14 +1230,17 @@ export function GameApp() {
               {Array.from({ length: DECK_SIZE }, (_, index) => {
                 const card = profile.deck[index] ? cardById(profile.deck[index]) : undefined;
                 return (
-                  <div key={`profile-deck-${index}`} className={`deck-slot ${card ? "filled" : ""}`} style={card ? { ["--glow" as string]: card.glow } : undefined}>
-                    {card ? (
-                      <>
-                        {card.fruit ? <img src={`/game/foe-${card.fruit}.png`} alt="" /> : <img src="/logo.png" alt="" />}
-                        <span>{card.title}</span>
-                      </>
-                    ) : "Deck"}
-                  </div>
+                  card ? (
+                    <CollectibleCard
+                      key={`profile-deck-${card.id}`}
+                      card={card}
+                      owned
+                      flipped={profileFlipped === card.id}
+                      onFlip={() => setProfileFlipped((current) => (current === card.id ? null : card.id))}
+                    />
+                  ) : (
+                    <div key={`profile-deck-${index}`} className="deck-slot">Deck</div>
+                  )
                 );
               })}
             </div>

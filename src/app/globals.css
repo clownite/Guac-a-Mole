@@ -162,7 +162,7 @@ body:has(.run-sheet) .calm-sky {
   .sky-blob,
   .sky-guac,
   .mascot,
-  .wallet-hero .coin {
+  .wallet-avo {
     animation: none;
   }
 }
@@ -284,7 +284,8 @@ body:has(.run-sheet) .calm-sky {
   filter: drop-shadow(4px 6px 0 rgba(0,0,0,.45));
 }
 
-.mascot.salta .mascot-face { animation: salto 0.7s ease; }
+.mascot.salta .mascot-face,
+.wallet-avo.salta .mascot-face { animation: salto 0.7s ease; }
 
 .gate-logo {
   width: 168px;
@@ -2093,10 +2094,53 @@ h2 {
 }
 
 .deck-box, .profile-sheet .deck-row, .profile-card .deck-row {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
+  display: flex;
+  gap: 10px;
   margin: 8px 0 14px;
+  align-items: stretch;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  -webkit-overflow-scrolling: touch;
+}
+
+.deck-box .collectible,
+.profile-card .deck-row .collectible,
+.deck-box .deck-slot,
+.profile-card .deck-row .deck-slot {
+  flex: 0 0 158px;
+  width: 158px;
+}
+
+.deck-box .deck-slot,
+.profile-card .deck-row .deck-slot {
+  min-height: 228px;
+}
+
+.deck-box .card-window,
+.profile-card .deck-row .card-window {
+  min-height: 58px;
+}
+
+.deck-box .collectible-back .card-head b,
+.profile-card .deck-row .collectible-back .card-head b {
+  font-size: 9px;
+}
+
+.deck-box .collectible-back .card-lore,
+.profile-card .deck-row .collectible-back .card-lore {
+  min-height: 0;
+  font-size: 8px;
+  padding: 3px 4px;
+}
+
+.deck-box .collectible-back .card-stats,
+.profile-card .deck-row .collectible-back .card-stats {
+  font-size: 10px;
+}
+
+.deck-box .card-frame,
+.profile-card .deck-row .card-frame {
+  padding: 4px;
 }
 
 .deck-slot {
@@ -2238,12 +2282,26 @@ h2 {
   flex: 0 0 auto;
 }
 
-.wallet-hero .coin {
+.wallet-avo {
   width: 96px;
   height: 96px;
   margin: 0 auto 8px;
   display: block;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+  outline: none;
+  box-shadow: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
   animation: mascot-bob 3.8s ease-in-out infinite;
+}
+
+.wallet-avo .mascot-face {
+  height: 100%;
 }
 
 .wallet-hero {
